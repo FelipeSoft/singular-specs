@@ -6,16 +6,6 @@ Repositório central de governança, modelagem de domínio (DDD), contratos téc
 
 ---
 
-## Sumário de Navegação
-
-- [1. Visão Geral e Propósito](#-1-visão-geral-e-propósito)
-- [2. Estrutura do Repositório](#-2-estrutura-do-repositório)
-- [3. Ordem de Leitura ("Do Miolo para Fora")](#-3-ordem-de-leitura-do-miolo-para-fora)
-- [4. Fluxo de Trabalho com AI Coding Agents](#-4-fluxo-de-trabalho-com-ai-coding-agents)
-- [5. Governança e Alteração de Especificações](#-5-governança-e-alteração-de-especificações)
-
----
-
 ## 1. Visão Geral e Propósito
 
 Este repositório foi desenhado para viabilizar o desenvolvimento paralelo e seguro entre múltiplos integrantes da equipe, utilizando **Spec-Driven Development** aliado a **AI Coding Agents** (Claude Code, Cursor, Codex).
