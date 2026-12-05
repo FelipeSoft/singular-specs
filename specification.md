@@ -63,7 +63,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 * **Fora do Escopo (Não Implementar):** Recursos de ensino remoto (aulas online, videoaulas, transmissões ao vivo ou salas virtuais) e integrações financeiras/biblioteca nesta versão.
 
 ## 1.2 Linguagem Ubíqua (Glossário de Domínio)
-* **Disciplina (`Discipline`):** Unidade curricular que compõe a matriz de um curso.
+* **Disciplina (`Subject`):** Unidade curricular que compõe a matriz de um curso.
 * **Turma (`ClassroomGroup`):** Grupo de alunos vinculados a uma disciplina em um determinado período letivo (semestre/trimestre).
 * **Aula: (`Lesson`)** Aula planejada, efetivamente realizada (com conteúdo e anexos) ou suspensa mediante registro/justificativa.
 * **Plano de Aula (`LessonPlan`):** Registro antecipado de uma aula (data, horário, local, conteúdo previsto e recursos).
@@ -124,114 +124,198 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 - **Rastreabilidade de Erros:** Todas as violações de regras de negócio ou transições inválidas de estado devem retornar mensagens padronizadas e legíveis, acompanhadas de um código de correlação (`correlationId`) para suporte técnico.
 
 # 4. Modelo de Domínio (DDD)
+
 ## 4.1 Bounded Context: Enrollments
-Contexto delimitado para agência das matrículas.
+Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, enturmação e vínculo do aluno com suas disciplinas.
 
 ### 4.1.1 Enrollment `«Aggregate Root»`
 #### Atributos
 * `- props: EnrollmentProps`  
   Informações necessárias para compor uma matrícula.
-  
+
 #### Métodos
 * `+ static create(input: CreateEnrollmentInput): Enrollment`  
-  Cria uma nova matrícula para o aluno.
+  Cria uma nova matrícula para o aluno com status inicial `PENDING` e identificador `UUIDv7`.
 * `+ static with(input: EnrollmentProps): Enrollment`  
-  Reidrata os dados atuais da matrícula, caso a entidade já exista.
+  Reidrata os dados atuais da matrícula a partir do banco de dados, caso a entidade já exista.
+* `+ addSubject(subjectId: string): void`  
+  Adiciona uma disciplina ofertada pela turma à matrícula do aluno (permitido apenas enquanto `PENDING` ou `ACTIVE`).
+* `+ removeSubject(subjectId: string): void`  
+  Remove uma disciplina da matrícula do aluno, respeitando os limites mínimos de créditos/disciplinas do período.
 * `+ activate(): void`  
-  Realiza o ativamento da matrícula.
-* `+ cancel(): void`  
-  Encerra o ciclo de vida da matrícula realizando o cancelamento dela.
-* `+ lock(): void`  
-  Realiza o trancamento da matrícula.
+  Realiza a ativação da matrícula (`PENDING` → `ACTIVE`).
+* `+ cancel(reason: string): void`  
+  Encerra definitivamente o ciclo de vida da matrícula, exigindo o registro do motivo do cancelamento.
+* `+ lock(reason?: string): void`  
+  Realiza o trancamento temporário da matrícula (`ACTIVE` → `LOCKED`), registrando motivo opcional.
 * `+ reactivate(): void`  
-  Realiza o reativamento da matrícula após um período de trancamento.
+  Realiza a reativação da matrícula após um período de trancamento (`LOCKED` → `ACTIVE`).
 * `+ complete(): void`  
-  Encerra o ciclo de vida da matrícula sem pendências.
+  Encerra o ciclo de vida da matrícula por conclusão e aprovação (`ACTIVE` → `COMPLETED`).
 * `+ fail(): void`  
-  Encerra o ciclo de vida da matrícula devido a uma reprovação ou carregamento de pendências.
+  Encerra o ciclo de vida da matrícula devido a reprovação por nota ou frequência (`ACTIVE` → `FAILED`).
 * `+ get enrollmentId(): string`  
   Retorna o identificador único da matrícula.
 * `+ get status(): EnrollmentStatus`  
   Retorna o estado atual da matrícula.
 * `+ get studentId(): string`  
-  Retorna o identificador do aluno vinculado à matrícula.
+  Retorna o identificador do membro (perfil aluno) vinculado à matrícula.
 * `+ get courseId(): string`  
   Retorna o identificador do curso vinculado à matrícula.
 * `+ get classroomGroupId(): string`  
   Retorna o identificador da turma vinculada à matrícula.
+* `+ get subjectIds(): string[]`  
+  Retorna a lista de identificadores das disciplinas vinculadas a esta matrícula.
 * `+ get sortKey(): number`  
   Retorna a chave de ordenação (semestre/período) da matrícula.
+* `+ get statusReason(): string | null`  
+  Retorna o motivo registrado no último cancelamento ou trancamento, quando aplicável.
 * `+ get createdAt(): datetime`  
   Retorna a data e hora de criação da matrícula.
 * `+ get updatedAt(): datetime`  
   Retorna a data e hora da última atualização da matrícula.
 * `+ toSnapshot(): EnrollmentProps`  
   Retorna uma cópia imutável dos dados atuais da matrícula para persistência.
-  
+
 ### 4.1.2 EnrollmentProps `«Snapshot»`
 #### Atributos
 * `+ enrollmentId: string`  
-  Identificador único da matrícula do aluno (UUIDv7).
+  Identificador único da matrícula do aluno (`UUIDv7`).
 * `+ status: EnrollmentStatus`  
-  Estado atual da matrícula (ex.: `ACTIVE`, `PENDING`, `CANCELED`, `COMPLETED`).
+  Estado atual da matrícula (`PENDING`, `ACTIVE`, `LOCKED`, `CANCELED`, `COMPLETED`, `FAILED`).
 * `+ studentId: string`  
-  Referência ao `Student` do Bounded Context de *People Management*.
+  Referência ao `Member` (perfil aluno) do Bounded Context de *People Management*.
 * `+ courseId: string`  
   Referência ao `Course` do Bounded Context de *Academic Catalog*.
 * `+ classroomGroupId: string`  
   Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectIds: string[]`  
+  Lista de referências às `Subject` do Bounded Context de *Academic Catalog* cursadas nesta matrícula.
 * `+ sortKey: number`  
-  Chave de ordenação (ex.: matrícula de disciplinas do terceiro semestre, logo `sortKey = 3`).
+  Chave de ordenação cronológica do período (ex.: terceiro semestre, logo `sortKey = 3`).
+* `+ statusReason: string | null`  
+  Motivo obrigatório em caso de cancelamento (`CANCELED`) ou opcional em caso de trancamento (`LOCKED`).
 * `+ createdAt: datetime`  
-  Data de criação da matrícula.
+  Data e hora de criação da matrícula.
 * `+ updatedAt: datetime`  
-  Data da última atualização na matrícula.
-  
+  Data e hora da última atualização na matrícula.
+
 ### 4.1.3 CreateEnrollmentInput `«DTO»`
 #### Atributos
 * `+ studentId: string`  
-  Referência ao `Student` do Bounded Context de *People Management*.
+  Referência ao `Member` (perfil aluno) do Bounded Context de *People Management*.
 * `+ courseId: string`  
   Referência ao `Course` do Bounded Context de *Academic Catalog*.
 * `+ classroomGroupId: string`  
   Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectIds: string[]`  
+  Lista inicial de disciplinas selecionadas dentro da turma.
 * `+ sortKey: number`  
-  Chave de ordenação (ex.: matrícula de disciplinas do terceiro semestre, logo `sortKey = 3`).
-  
+  Chave de ordenação cronológica do período (ex.: `sortKey = 3`).
+
 ### 4.1.4 EnrollmentStatus `«Enum»`
 #### Valores
 * `PENDING`  
-  Matrícula solicitada ou iniciada, mas ainda aguardando confirmação (ex.: análise documental ou pagamento).
+  Matrícula solicitada ou iniciada, mas ainda aguardando confirmação documental ou administrativa.
 * `ACTIVE`  
   Matrícula confirmada e vigente; o aluno está regularmente inscrito e apto a cursar.
 * `LOCKED`  
   Matrícula trancada temporariamente pelo aluno ou pela instituição, mantendo o vínculo sem cursar o período atual.
 * `CANCELED`  
-  Matrícula cancelada definitivamente antes ou durante o período letivo (por desistência, inadimplência ou indeferimento).
+  Matrícula cancelada definitivamente antes ou durante o período letivo, liberando a vaga na turma.
 * `COMPLETED`  
-  Matrícula encerrada com aprovação na turma/disciplina.
+  Matrícula encerrada com aprovação nas atividades do período.
 * `FAILED`  
   Matrícula encerrada por reprovação (nota ou frequência insuficiente), exigindo nova matrícula em turma futura.
 
 ### 4.1.5 EnrollmentEvent `«Domain Event»`
-  
+#### Eventos Emitidos
+* `EnrollmentCreated` — Disparado na criação da matrícula (`PENDING`).
+* `EnrollmentActivated` — Disparado na ativação da matrícula (`ACTIVE`).
+* `EnrollmentLocked` — Disparado no trancamento (`LOCKED`), contendo `reason`.
+* `EnrollmentCanceled` — Disparado no cancelamento (`CANCELED`), contendo `reason` para liberação de vaga na `ClassroomGroup`.
+* `EnrollmentCompleted` / `EnrollmentFailed` — Disparados no encerramento letivo.
+
+---
+
 ## 4.2 Bounded Context: Lessons
+Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
+
+### 4.2.1 Lesson `«Aggregate Root»`
+*(Detalhamento a ser preenchido com atributos de turma, disciplina, professor, data/horário, conteúdo planejado/ministrado, anexos e máquina de estados `SCHEDULED`, `TAUGHT`, `CANCELED`).*
+
+---
+
 ## 4.3 Bounded Context: Attendance Tracking
+Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
+
+### 4.3.1 Attendance `«Aggregate Root»`
+*(Detalhamento a ser preenchido com referência à `Lesson`, `Member` [aluno] e `AttendanceStatus`: `PRESENT = 1`, `ABSENT = 2`, `PARTIAL_ABSENCE = 3`, `EXCUSED_ABSENCE = 4`).*
+
+### 4.3.2 AbsenceJustification `«Entity»`
+*(Detalhamento a ser preenchido com vínculo à `Attendance`, documento comprobatório no S3, motivo do aluno, parecer da secretaria/coordenação e status `PENDING`, `APPROVED`, `REJECTED`).*
+
+---
+
 ## 4.4 Bounded Context: People Management
+Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
+
+### 4.4.1 Member `«Aggregate Root»`
+*(Detalhamento a ser preenchido com `memberId` [UUIDv7], referência ao `userId` do IAM, dados pessoais, tipo de vínculo `STUDENT | TEACHER | STAFF` e situação cadastral).*
+
+---
+
 ## 4.5 Bounded Context: Identity & Access Management
-### User
-- **userId:** identificador único de acesso do usuário
-- **email:** endereço de e-mail para acesso do usuário
-- **role:** nível de permissão para o sistema (possíveis valores: `teacher`, `coordinator`)
-- **status:** estado de disponibilidade do acesso do usuário (possívels valores: `active`, `inactive`)
-- **passwordHash:** hash da senha para acesso do usuário
-- **createdAt:** data de criação do acesso do usuário
-- **updatedAt:** data da última modificação no acesso do usuário
+Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC).
+
+### 4.5.1 User `«Aggregate Root»`
+#### Atributos
+* `- props: UserProps`  
+  Credenciais e metadados de controle de acesso do usuário.
+
+### 4.5.2 UserProps `«Snapshot»`
+#### Atributos
+* `+ userId: string`  
+  Identificador único de acesso do usuário (`UUIDv7`).
+* `+ email: string`  
+  Endereço de e-mail único utilizado para autenticação.
+* `+ passwordHash: string`  
+  Hash criptográfico da senha do usuário.
+* `+ role: UserRole`  
+  Nível de permissão no sistema (`STUDENT`, `TEACHER`, `SECRETARY`, `COORDINATOR`).
+* `+ status: UserStatus`  
+  Estado de disponibilidade do acesso (`ACTIVE`, `INACTIVE`).
+* `+ createdAt: datetime`  
+  Data e hora de criação da conta de acesso.
+* `+ updatedAt: datetime`  
+  Data e hora da última modificação na conta de acesso.
+
+### 4.5.3 UserRole `«Enum»`
+#### Valores
+* `STUDENT` — Perfil Aluno.
+* `TEACHER` — Perfil Professor.
+* `SECRETARY` — Perfil Funcionário da Secretaria.
+* `COORDINATOR` — Perfil Coordenador Pedagógico.
+
+### 4.5.4 UserStatus `«Enum»`
+#### Valores
+* `ACTIVE` — Acesso habilitado para autenticação e operação conforme `role`.
+* `INACTIVE` — Acesso bloqueado/revogado.
+
+---
 
 ## 4.6 Bounded Context: Academic Catalog
+Contexto delimitado responsável pela estrutura pedagógica do colégio: cursos, matriz de disciplinas, pré-requisitos, turmas ofertadas e controle de vagas.
 
-### Lesson
-### Student
+### 4.6.1 Course `«Aggregate Root»`
+*(Detalhamento a ser preenchido com dados do curso, matriz curricular e regras de pré-requisitos entre disciplinas).*
+
+### 4.6.2 ClassroomGroup `«Aggregate Root»`
+*(Detalhamento a ser preenchido com vínculo ao `Course`, período letivo, grade horária de disciplinas/professores, capacidade máxima e controle de concorrência otimista via `version`).*
+
+### 4.6.3 Subject `«Entity»`
+*(Detalhamento a ser preenchido com nome, código, carga horária e pré-requisitos da disciplina).*
+
 
 # 5. Contratos de Operação (Restrições e Garantias)
 ## 5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)
