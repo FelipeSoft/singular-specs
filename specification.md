@@ -119,7 +119,7 @@ Contexto delimitado para agência das matrículas.
 ### 4.1.2 EnrollmentProps `«Snapshot»`
 #### Atributos
 * `+ enrollmentId: string`  
-  Identificador único da matrícula do aluno (UUID).
+  Identificador único da matrícula do aluno (UUIDv7).
 * `+ status: EnrollmentStatus`  
   Estado atual da matrícula (ex.: `ACTIVE`, `PENDING`, `CANCELED`, `COMPLETED`).
 * `+ studentId: string`  
@@ -400,3 +400,21 @@ src/
 * **Trade-offs (Consequências):**
   * *Prós:* Excelente DevEx com tipagem estrita sem etapa extra de geração de código em cada alteração de query, baixíssimo consumo de memória RAM, SQL previsível e controle total sobre transações e locks do PostgreSQL.
   * *Contras / Riscos:* Por ser mais próximo do SQL (*thin wrapper*), exige que os desenvolvedores tenham domínio básico de SQL relacional (JOINs, índices e transações) e não oferece recursos automáticos de *lazy loading* de relacionamentos (o que, na prática, ajuda a evitar o antipadrão de queries N+1).
+ 
+### ADR-008: Adoção de UUIDv7 para Chaves Primárias (Substituindo IDs Auto-Incrementais e UUIDv4)
+* **Status:** Aceito
+* **Contexto:** As entidades de domínio do **Singular** (`Enrollment`, `ClassroomGroup`, `Student`, `Attendance`, etc.) precisam de identificadores únicos globais que possam ser gerados na camada de aplicação/domínio (`Enrollment.create()`), expostos de forma segura nas URLs/APIs para diferentes perfis de acesso (RBAC) e indexados de forma eficiente no **PostgreSQL** (instância de **2 vCPU e 2 GB RAM**).
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **UUIDv7** (identificador de 128 bits ordenado cronologicamente por *timestamp* Unix em milissegundos + bits aleatórios).
+  * *Opção B:* **IDs Numéricos Auto-Incrementais** (`SERIAL` / `BIGINT IDENTITY` sequenciais: `1, 2, 3...`).
+  * *Opção C:* **UUIDv4** (identificador de 128 bits totalmente aleatório).
+* **Decisão:** Utilizar **UUIDv7** gerado na camada de domínio (via biblioteca padrão `uuidv7` ou suporte nativo) como chave primária (`UUID`) em todas as tabelas do PostgreSQL.
+* **Justificativa (Por que essa decisão?):**
+  1. **Alinhamento ao DDD (Independência do Banco na Criação):** Com IDs auto-incrementais (`SERIAL`), a entidade só descobre seu próprio ID *depois* de ser inserida no PostgreSQL, acoplando o ciclo de vida do domínio à persistência. O **UUIDv7** permite que `Enrollment.create()` nasça com um `enrollmentId` válido e imutável em memória antes mesmo de tocar no banco.
+  2. **Segurança e Prevenção contra Enumeração (IDOR):** IDs sequenciais (`GET /enrollments/1042`) expõem o volume real de alunos/matrículas da escola e facilitam ataques de enumeração onde um aluno tenta adivinhar o ID de outro (`1043`). O componente aleatório do UUIDv7 torna os identificadores imprevisíveis na API.
+  3. **Performance de Índices B-Tree no PostgreSQL (Vantagem sobre UUIDv4):** Diferente do UUIDv4 — que é totalmente aleatório e causa fragmentação severa de páginas (*page splits*) e alto consumo de cache/I/O nos índices B-Tree do PostgreSQL — o **UUIDv7** possui prefixo temporal monotônico (crescente). Isso faz com que novos registros sejam inseridos sempre ao final do índice, mantendo a localidade de cache em memória RAM (crucial na máquina de **2 GB RAM**) e oferecendo velocidade de escrita próxima à de um `BIGINT` sequencial.
+  4. **Ordenação Cronológica Implícita:** Como os primeiros 48 bits representam o *timestamp* de criação, os registros já possuem ordenação temporal natural e servem como cursores eficientes para paginação e retomada de *jobs* (ADR-006).
+* **Trade-offs (Consequências):**
+  * *Prós:* Desacoplamento entre domínio e banco de dados, proteção contra enumeração de registros na URL, baixa fragmentação de índices no PostgreSQL e paginação por cursor simplificada.
+  * *Contras / Riscos:* Ocupa **16 bytes** por chave (contra 4 ou 8 bytes de um `INTEGER`/`BIGINT`), aumentando levemente o tamanho dos índices em disco (impacto irrelevante para a volumetria de um único colégio), e expõe de forma aproximada o *timestamp* de criação do registro a quem decodificar o UUID (aceitável para o domínio acadêmico).
+
