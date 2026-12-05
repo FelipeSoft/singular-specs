@@ -379,3 +379,23 @@ src/
 * **Trade-offs (Consequências):**
   * *Prós:* Economia mensal de infraestrutura, proteção contra queda de memória (OOM) em máquinas enxutas, tolerância a falhas com retomada granular e preservação do tempo de resposta da API principal.
   * *Contras / Riscos:* Pequena carga adicional de escrita (`UPDATE` de progresso a cada lote) no PostgreSQL durante a execução de relatórios extensos e latência inicial de alguns segundos entre a solicitação e a disponibilidade do download (mitigado pelo disparo *on-demand* em memória logo após o `INSERT` do job e feedback visual de progresso no frontend).
+ 
+ ### ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados
+* **Status:** Proposto
+* **Contexto:** A camada de persistência (`Repositories`) precisa conectar o backend em Node.js/TypeScript + Fastify ao **PostgreSQL**, respeitando o estilo funcional da equipe (sem *decorators* ou reflexão), mantendo baixo consumo de memória RAM na instância de **2 vCPU e 2 GB de RAM**, facilitando a reidratação limpa das entidades de domínio (`Enrollment.with()`) e suportando recursos específicos do PostgreSQL exigidos nas ADRs anteriores (como Lock Otimista e `FOR UPDATE SKIP LOCKED` para a fila de relatórios).
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Drizzle ORM** (ORM leve *SQL-like* com schemas em TypeScript puro e `drizzle-kit` para migrations).
+  * *Opção B:* **Prisma ORM** (ORM tradicional com *schema DSL* próprio e *Query Engine* binário).
+  * *Opção C:* **TypeORM** (ORM baseado em classes e *decorators*).
+  * *Opção D:* **Kysely** (*Query Builder* puro, sem camada de abstração de schema/migrations integrada).
+* **Decisão:** Adotar o **Drizzle ORM** (acompanhado do driver nativo `pg` / `postgres.js` e `drizzle-kit`) como ferramenta padrão de modelagem de tabelas, migrations e construção de queries tipadas nos repositórios.
+* **Justificativa (Por que essa decisão?):**
+  1. **Alinhamento ao Paradigma Funcional e Ausência de Decorators (ADR-001):** Diferente do TypeORM, o Drizzle define tabelas e relações através de funções puras em TypeScript (`pgTable`), sem exigir classes acopladas ao banco ou *decorators*, mantendo total coerência com o estilo funcional e a composição explícita do Fastify.
+  2. **DevEx Superior com Transparência SQL (*If you know SQL, you know Drizzle*):** O Drizzle oferece autocompletar estrito de ponta a ponta (inferindo tipos diretamente do schema para o resultado da query) sem esconder o SQL real gerado. Isso facilita o ajuste fino de índices compostos (ADR-004) e a escrita de consultas analíticas para os relatórios pedagógicos, além de ser altamente previsível para geração de código por agentes de AI Coding.
+  3. **Zero Overhead de Binário / Baixo Consumo de RAM (Hardware de 2 GB):** Diferente do Prisma — que executa um *Query Engine* binário paralelo consumindo dezenas de megabytes de RAM e adicionando latência de serialização entre Node.js e Rust — o Drizzle compila diretamente para SQL leve em JavaScript, deixando a memória da instância livre para o PostgreSQL e para o *Event Loop* do Fastify.
+  4. **Aderência Nativa ao DDD e às ADRs 003 e 006:**
+     * *Reidratação Limpa:* Retorna objetos planos (*Plain Old JavaScript Objects*) que mapeiam 1:1 para os *Snapshots* (`EnrollmentProps`), permitindo chamar `Enrollment.with(row)` sem precisar converter instâncias pesadas de ORM.
+     * *Recursos Avançados do PostgreSQL:* Suporta nativamente cláusulas `.for('update', { skipLocked: true })` (essencial para o consumo seguro da fila `report_jobs` da ADR-006) e condições atômicas de versão (`WHERE version = currentVersion`) para o Lock Otimista (ADR-003), sem recorrer a strings SQL brutas sem tipagem.
+* **Trade-offs (Consequências):**
+  * *Prós:* Excelente DevEx com tipagem estrita sem etapa extra de geração de código em cada alteração de query, baixíssimo consumo de memória RAM, SQL previsível e controle total sobre transações e locks do PostgreSQL.
+  * *Contras / Riscos:* Por ser mais próximo do SQL (*thin wrapper*), exige que os desenvolvedores tenham domínio básico de SQL relacional (JOINs, índices e transações) e não oferece recursos automáticos de *lazy loading* de relacionamentos (o que, na prática, ajuda a evitar o antipadrão de queries N+1).
