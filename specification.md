@@ -443,8 +443,25 @@ src/
 * **Armazenamento de Anexos:** Persistência apenas dos metadados e URLs assinadas no PostgreSQL; binários (atestados e materiais) residem no *Object Storage*.
 
 ## 7.4 Segurança, Autenticação e Observabilidade
-* **Autenticação e RBAC:** Autenticação via JWT com *hooks* (`preHandler`) do Fastify validando o perfil (`Secretary`, `Coordinator`, `Teacher`, `Student`) e o escopo de propriedade dos dados (ex.: aluno acessando apenas seu próprio `studentId`).
-* **Rastreabilidade:** Injeção de `correlationId` em todas as requisições HTTP e logs estruturados em JSON com mascaramento de dados sensíveis (LGPD).
+
+### Autenticação e Controle de Acesso (RBAC)
+* **Autenticação via JWT:** O login valida as credenciais no Bounded Context de *Identity & Access Management* (senhas armazenadas com hash via **`Argon2id`**) e emite um token JWT contendo `userId`, `memberId` e `role` (`STUDENT`, `TEACHER`, `SECRETARY`, `COORDINATOR`).
+* **Autorização em Camadas:**
+  * *Nível de Rota (RBAC):* Hooks `preHandler` do Fastify bloqueiam perfis não autorizados antes de acionar o Controller.
+  * *Nível de Dados (Ownership):* Nos serviços de consulta e alteração, valida-se a propriedade do recurso (ex.: perfil `STUDENT` só acessa matrículas, aulas e frequências vinculadas ao seu próprio `memberId`).
+
+### Conformidade e Proteção de Dados (LGPD)
+* **Mascaramento de Logs (*Redaction*):** O logger nativo do Fastify (Pino) aplica regras estritas de censura (`redact`) para ocultar `password`, `passwordHash`, tokens JWT (`authorization` header), `cpf` e URLs pré-assinadas antes de persistir qualquer linha de log.
+* **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`, `attendance_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
+
+### Observabilidade e Retenção de Logs (S3 Log Archive)
+* **Logs Estruturados em JSON (Pino + `AsyncLocalStorage`):** Toda requisição HTTP recebe um `X-Correlation-Id` (UUIDv4) na entrada e propaga esse identificador automaticamente em todas as linhas de log (`NDJSON`) emitidas pelos *Controllers*, *Services*, *Facades* e *Repositories*, gravadas localmente com rotação horária.
+* **Arquivamento em Lote no Amazon S3:** Os arquivos rotacionados são compactados (`gzip`) e enviados em lote (a cada hora ou na janela noturna) para um bucket dedicado no **Amazon S3** particionado por data (`year=YYYY/month=MM/day=DD/`), sendo removidos do disco local após confirmação do upload. Isso garante histórico auditável de longo prazo a custo mínimo, permitindo consultas SQL sob demanda por `correlationId` via **AWS Athena** sem manter agentes de APM (Datadog/ELK) consumindo RAM da instância.
+* **Monitoramento de Saúde (`GET /health`):** Endpoint público leve que valida a conexão ativa com o PostgreSQL (`SELECT 1`) e a acessibilidade ao bucket do Amazon S3, acionando *auto-restart* da instância em caso de falha crítica.
+
+### Trade-offs de Segurança e Observabilidade
+* **O que ganhamos (Prós):** Rastreabilidade de ponta a ponta (via `X-Correlation-Id`), retenção histórica de logs no S3 a centavos/mês, conformidade com a LGPD e preservação total dos **2 GB de RAM** da instância (sem agentes externos de monitoramento).
+* **O que abrimos mão (Contras e Riscos):** Ausência de *dashboards* visuais em tempo real de APM e atraso de até 1 hora para logs recentes aparecerem no S3/Athena (mitigado pela consulta direta ao arquivo local da hora corrente em caso de incidente imediato).
 
 ---
 
