@@ -1,9 +1,61 @@
 # Especificação Técnica — Singular
 > **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
 
+# Sumário
+
+- [1. Contexto](#1-contexto)
+  - [1.1 Visão Geral e Escopo](#11-visão-geral-e-escopo)
+  - [1.2 Linguagem Ubíqua (Glossário de Domínio)](#12-linguagem-ubíqua-glossário-de-domínio)
+  - [1.3 Atores e Permissões (RBAC)](#13-atores-e-permissões-rbac)
+- [2. Requisitos Funcionais](#2-requisitos-funcionais)
+  - [2.1 Gestão de Matrículas](#21-gestão-de-matrículas)
+  - [2.2 Gestão de Aulas](#22-gestão-de-aulas)
+  - [2.3 Controle de Frequência](#23-controle-de-frequência)
+- [3. Requisitos Não Funcionais](#3-requisitos-não-funcionais)
+  - [3.1 Desempenho e Concorrência](#31-desempenho-e-concorrência)
+  - [3.2 Segurança e Controle de Acesso](#32-segurança-e-controle-de-acesso)
+  - [3.3 Disponibilidade e Confiabilidade](#33-disponibilidade-e-confiabilidade)
+  - [3.4 Usabilidade e Interoperabilidade](#34-usabilidade-e-interoperabilidade)
+- [4. Modelo de Domínio (DDD)](#4-modelo-de-domínio-ddd)
+  - [4.1 Bounded Context: Enrollments](#41-bounded-context-enrollments)
+    - [4.1.1 Enrollment «Aggregate Root»](#411-enrollment-aggregate-root)
+    - [4.1.2 EnrollmentProps «Snapshot»](#412-enrollmentprops-snapshot)
+    - [4.1.3 CreateEnrollmentInput «DTO»](#413-createenrollmentinput-dto)
+    - [4.1.4 EnrollmentStatus «Enum»](#414-enrollmentstatus-enum)
+    - [4.1.5 EnrollmentEvent «Domain Event»](#415-enrollmentevent-domain-event)
+  - [4.2 Bounded Context: Lessons](#42-bounded-context-lessons)
+  - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
+  - [4.4 Bounded Context: People Management](#44-bounded-context-people-management)
+  - [4.5 Bounded Context: Identity & Access Management](#45-bounded-context-identity--access-management)
+    - [User](#user)
+  - [4.6 Bounded Context: Academic Catalog](#46-bounded-context-academic-catalog)
+- [5. Contratos de Operação (Restrições e Garantias)](#5-contratos-de-operação-restrições-e-garantias)
+  - [5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)](#51-contratos-de-matrículas-pré-condiçõesrestrições-e-pós-condiçõesgarantias)
+  - [5.2 Contratos de Aulas](#52-contratos-de-aulas)
+  - [5.3 Contratos de Frequência](#53-contratos-de-frequência)
+- [6. Máquinas de Estados](#6-máquinas-de-estados)
+  - [6.1 Ciclo de Vida da Matrícula (EnrollmentStatus — Permitidas e Proibidas)](#61-ciclo-de-vida-da-matrícula-enrollmentstatus--permitidas-e-proibidas)
+  - [6.2 Ciclo de Vida da Aula (Agendada, Ministrada, Cancelada)](#62-ciclo-de-vida-da-aula-agendada-ministrada-cancelada)
+  - [6.3 Ciclo de Vida da Justificativa de Falta (Pendente, Aprovada, Rejeitada)](#63-ciclo-de-vida-da-justificativa-de-falta-pendente-aprovada-rejeitada)
+- [7. Desenho Arquitetural](#7-desenho-arquitetural)
+  - [7.1 Visão Macro (System Design e Topologia)](#71-visão-macro-system-design-e-topologia)
+  - [7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)](#72-visão-micro-arquitetura-interna-e-bounded-contexts)
+  - [7.3 Estratégia de Persistência e Banco de Dados](#73-estratégia-de-persistência-e-banco-de-dados)
+  - [7.4 Segurança, Autenticação e Observabilidade](#74-segurança-autenticação-e-observabilidade)
+  - [7.5 Registros de Decisão Arquitetural (ADRs)](#75-registros-de-decisão-arquitetural-adrs)
+    - [ADR-001: Escolha da Stack Tecnológica (React + Node.js/Fastify + PostgreSQL)](#adr-001-escolha-da-stack-tecnológica-react--nodejsfastify--postgresql)
+    - [ADR-002: Adoção de MVC Adaptado com DDD e Isolamento via Facades](#adr-002-adoção-de-mvc-adaptado-com-ddd-e-isolamento-via-facades)
+    - [ADR-003: Controle de Concorrência Otimista no Saldo de Vagas](#adr-003-controle-de-concorrência-otimista-no-saldo-de-vagas)
+    - [ADR-004: Estratégia de Indexação e Paginação (Sem Cache Distribuído)](#adr-004-estratégia-de-indexação-e-paginação-sem-cache-distribuído)
+    - [ADR-005: Comunicação Síncrona em Memória entre Módulos (Sem Mensageria Externa)](#adr-005-comunicação-síncrona-em-memória-entre-módulos-sem-mensageria-externa)
+    - [ADR-006: Geração Assíncrona de Relatórios com Fila e Checkpoints no PostgreSQL](#adr-006-geração-assíncrona-de-relatórios-com-fila-e-checkpoints-no-postgresql)
+    - [ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados](#adr-007-adoção-do-drizzle-orm-como-camada-de-acesso-a-dados)
+    - [ADR-008: Adoção de UUIDv7 para Chaves Primárias](#adr-008-adoção-de-uuidv7-para-chaves-primárias)
+    - [ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria](#adr-009-idempotência-via-header-http-e-restrição-única-nas-tabelas-de-domínioauditoria)
+
 # 1. Contexto
 
-## 1.1 Visão Geral e Escopo (Dentro e Fora do Escopo)
+## 1.1 Visão Geral e Escopo
 Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanquim** (Mogi Mirim – SP), abrangendo Ensino Fundamental II, Ensino Médio, pré-vestibular e cursos livres de empreendedorismo.
 * **Horário de Operação:** Segunda a sexta-feira (07h00 às 17h00) e sábados (07h00 às 14h00).
 * **Idioma e Plataforma:** Língua portuguesa (`pt-BR`), acessível via navegadores modernos (Chrome, Firefox, Edge, Safari) exclusivamente por usuários autenticados.
@@ -401,7 +453,7 @@ src/
   * *Prós:* Excelente DevEx com tipagem estrita sem etapa extra de geração de código em cada alteração de query, baixíssimo consumo de memória RAM, SQL previsível e controle total sobre transações e locks do PostgreSQL.
   * *Contras / Riscos:* Por ser mais próximo do SQL (*thin wrapper*), exige que os desenvolvedores tenham domínio básico de SQL relacional (JOINs, índices e transações) e não oferece recursos automáticos de *lazy loading* de relacionamentos (o que, na prática, ajuda a evitar o antipadrão de queries N+1).
  
-### ADR-008: Adoção de UUIDv7 para Chaves Primárias (Substituindo IDs Auto-Incrementais e UUIDv4)
+### ADR-008: Adoção de UUIDv7 para Chaves Primárias
 * **Status:** Aceito
 * **Contexto:** As entidades de domínio do **Singular** (`Enrollment`, `ClassroomGroup`, `Student`, `Attendance`, etc.) precisam de identificadores únicos globais que possam ser gerados na camada de aplicação/domínio (`Enrollment.create()`), expostos de forma segura nas URLs/APIs para diferentes perfis de acesso (RBAC) e indexados de forma eficiente no **PostgreSQL** (instância de **2 vCPU e 2 GB RAM**).
 * **Alternativas Consideradas:**
