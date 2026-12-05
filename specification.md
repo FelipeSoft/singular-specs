@@ -62,6 +62,7 @@
     - [ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados](#adr-007-adoção-do-drizzle-orm-como-camada-de-acesso-a-dados)
     - [ADR-008: Adoção de UUIDv7 para Chaves Primárias](#adr-008-adoção-de-uuidv7-para-chaves-primárias)
     - [ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria](#adr-009-idempotência-via-header-http-e-restrição-única-nas-tabelas-de-domínioauditoria)
+    - [ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)](#adr-010-observabilidade-com-pino-s3-log-archive-e-script-cli-local-sem-apm-ou-aws-athena)
 
 # 1. Contexto
 
@@ -389,7 +390,7 @@ flowchart TD
 ```
 
 ### Topologia de Implantação e Operação
-* **Hospedagem Enxuta (Orçamento de ~R$ 140/mês):** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API (Fastify) e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`), garantindo baixa latência de rede (< 50 ms) para Mogi Mirim.
+* **Hospedagem (Orçamento de ~R$ 140/mês):** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API (Fastify) e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`), garantindo baixa latência de rede (< 50 ms) para Mogi Mirim.
 * **Alinhamento ao Horário Escolar:** Como o Colégio Sanquim opera de segunda a sexta (07h00 às 17h00) e aos sábados (07h00 às 14h00), rotinas pesadas — como **backups automatizados diários do PostgreSQL**, limpeza de arquivos temporários e processamento de relatórios extensos — são agendadas para a janela noturna (a partir das 02h00) e aos domingos, eliminando concorrência de recursos durante o expediente.
 * **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada (`FJ`) e materiais de apoio das aulas são gravados em *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
 
@@ -455,15 +456,9 @@ src/
 * **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`, `attendance_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
 
 ### Observabilidade e Retenção de Logs (S3 Log Archive)
-* **Logs Estruturados em JSON (Pino + `AsyncLocalStorage`):** Toda requisição HTTP recebe um `X-Correlation-Id` (UUIDv4) na entrada e propaga esse identificador automaticamente em todas as linhas de log (`NDJSON`) emitidas pelos *Controllers*, *Services*, *Facades* e *Repositories*, gravadas localmente com rotação horária.
-* **Arquivamento em Lote no Amazon S3:** Os arquivos rotacionados são compactados (`gzip`) e enviados em lote (a cada hora ou na janela noturna) para um bucket dedicado no **Amazon S3** particionado por data (`year=YYYY/month=MM/day=DD/`), sendo removidos do disco local após confirmação do upload. Isso garante histórico auditável de longo prazo a custo mínimo, permitindo consultas SQL sob demanda por `correlationId` via **AWS Athena** sem manter agentes de APM (Datadog/ELK) consumindo RAM da instância.
-* **Monitoramento de Saúde (`GET /health`):** Endpoint público leve que valida a conexão ativa com o PostgreSQL (`SELECT 1`) e a acessibilidade ao bucket do Amazon S3, acionando *auto-restart* da instância em caso de falha crítica.
-
-### Trade-offs de Segurança e Observabilidade
-* **O que ganhamos (Prós):** Rastreabilidade de ponta a ponta (via `X-Correlation-Id`), retenção histórica de logs no S3 a centavos/mês, conformidade com a LGPD e preservação total dos **2 GB de RAM** da instância (sem agentes externos de monitoramento).
-* **O que abrimos mão (Contras e Riscos):** Ausência de *dashboards* visuais em tempo real de APM e atraso de até 1 hora para logs recentes aparecerem no S3/Athena (mitigado pela consulta direta ao arquivo local da hora corrente em caso de incidente imediato).
-
----
+* **Logs Estruturados e Rastreamento (`Pino` + `AsyncLocalStorage`):** Toda requisição HTTP recebe um `X-Correlation-Id` (UUIDv4) na entrada e propaga esse identificador automaticamente em todas as linhas de log (`NDJSON`) emitidas pelos *Controllers*, *Services*, *Facades* e *Repositories*, gravadas localmente com rotação horária.
+* **Arquivamento e Inspeção Sob Demanda:** Os arquivos rotacionados são compactados (`gzip`) e enviados em lote (a cada hora ou na janela noturna) para um bucket dedicado no **Amazon S3** particionado por data (`year=YYYY/month=MM/day=DD/`), sendo removidos do disco local após confirmação do upload. A investigação de incidentes históricos ocorre sob demanda via **script CLI local** (`scripts/debug-logs.ts`), que baixa a partição da data do incidente e filtra as entradas pelo `correlationId`.
+* **Monitoramento de Saúde (`GET /health`):** Endpoint público leve que valida a conectividade ativa com o PostgreSQL (`SELECT 1`) e o acesso ao Amazon S3, acionando *auto-restart* da instância em caso de falha crítica.
 
 ## 7.5 Registros de Decisão Arquitetural (ADRs)
 
@@ -542,7 +537,7 @@ src/
 
 ### ADR-006: Geração Assíncrona de Relatórios com Fila e Checkpoints no PostgreSQL
 * **Status:** Proposto
-* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais, a exportação de relatórios pedagógicos e históricos (PDF ou CSV) que ultrapassem **1.000 linhas** deve ocorrer de forma assíncrona, respeitando o orçamento enxuto da infraestrutura (~R$ 140/mês, operando em instância com **2 vCPU e 2 GB de RAM**) sem adicionar *brokers* de mensageria ou servidores de cache externos.
+* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais, a exportação de relatórios pedagógicos e históricos (PDF ou CSV) que ultrapassem **1.000 linhas** deve ocorrer de forma assíncrona, respeitando um orçamento menor da infraestrutura (~R$ 140/mês, operando em instância com **2 vCPU e 2 GB de RAM**) sem adicionar *brokers* de mensageria ou servidores de cache externos.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Fila persistida no PostgreSQL** com processamento via *workers/jobs* internos (*on-demand* / *polling* leve), leitura em lotes (*chunks*) com *checkpoints* e armazenamento do arquivo final no **Amazon S3**.
   * *Opção B:* Fila dedicada baseada em Redis (BullMQ) + Amazon S3.
@@ -556,7 +551,7 @@ src/
   3. **Resiliência e Retomada (Checkpoints):** Persistir o cursor do último lote processado no PostgreSQL permite que, em caso de queda ou reinício do servidor, o *job* retome a geração exatamente do ponto onde parou sem reprocessar todo o histórico desde o início.
   4. **Desacoplamento de Entrega via Amazon S3:** Gravar o CSV/PDF diretamente no S3 evita consumir o disco local da instância e permite que o usuário baixe o arquivo posteriormente sem onerar a API.
 * **Trade-offs (Consequências):**
-  * *Prós:* Economia mensal de infraestrutura, proteção contra queda de memória (OOM) em máquinas enxutas, tolerância a falhas com retomada granular e preservação do tempo de resposta da API principal.
+  * *Prós:* Economia mensal de infraestrutura, proteção contra queda de memória (OOM) em máquinas modestas, tolerância a falhas com retomada granular e preservação do tempo de resposta da API principal.
   * *Contras / Riscos:* Pequena carga adicional de escrita (`UPDATE` de progresso a cada lote) no PostgreSQL durante a execução de relatórios extensos e latência inicial de alguns segundos entre a solicitação e a disponibilidade do download (mitigado pelo disparo *on-demand* em memória logo após o `INSERT` do job e feedback visual de progresso no frontend).
  
  ### ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados
@@ -598,7 +593,7 @@ src/
 
 ### ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria
 * **Status:** Aceito
-* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais (Seção 3.3), operações críticas de escrita e mudança de estado — como criação de matrícula, trancamento/cancelamento, lançamento de frequência e solicitação de relatórios — devem ser **idempotentes** contra retentativas de rede e cliques duplos, mantendo o esquema do banco enxuto sem Redis e sem criar uma tabela global genérica de chaves HTTP.
+* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais (Seção 3.3), operações críticas de escrita e mudança de estado — como criação de matrícula, trancamento/cancelamento, lançamento de frequência e solicitação de relatórios — devem ser **idempotentes** contra retentativas de rede e cliques duplos, mantendo o esquema do banco mínimo sem Redis e sem criar uma tabela global genérica de chaves HTTP.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Header HTTP `X-Idempotency-Key` (UUIDv4)** persistido diretamente como coluna `UNIQUE` nas próprias **tabelas de domínio (para criações)** e nas **tabelas de histórico/eventos (*Outbox*/Auditoria, para mudanças de estado)**.
   * *Opção B:* Tabela global dedicada (`idempotency_keys`) interceptando todas as rotas HTTP.
@@ -611,4 +606,20 @@ src/
 * **Trade-offs (Consequências):**
   * *Prós:* Esquema de banco mais limpo, ausência de consultas extras de verificação antes da escrita, atomicidade garantida pelo PostgreSQL e zero necessidade de jobs de limpeza de chaves antigas.
   * *Contras / Riscos:* Operações de atualização (`PATCH`/`PUT`) sobre uma mesma entidade exigem que a chave seja armazenada em uma tabela de histórico/eventos (estilo *Outbox*) em vez da tabela principal da entidade (para não perder o histórico de chaves anteriores), e o frontend (React) precisa gerenciar o ciclo de vida do `X-Idempotency-Key` por tentativa de formulário.
+ 
+### ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)
+* **Status:** Aceito
+* **Contexto:** O sistema precisa garantir rastreabilidade de ponta a ponta entre Bounded Contexts (via `X-Correlation-Id`) e retenção histórica de logs para diagnóstico de incidentes e auditoria, respeitando um orçamento menor (~R$ 140/mês) e a capacidade limitada de memória da instância (**2 vCPU e 2 GB RAM**).
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Pino (logger nativo do Fastify) + `AsyncLocalStorage`**, rotação local horária compactada em `gzip` para o **Amazon S3** e **script CLI manual** para consulta sob demanda.
+  * *Opção B:* Plataformas de APM / Observabilidade gerenciada (Datadog, New Relic) ou *stack* auto-hospedada (ELK / Grafana Loki).
+  * *Opção C:* Arquivamento no Amazon S3 com consultas via **AWS Athena** + AWS Glue Data Catalog.
+* **Decisão:** Utilizar o logger **Pino** integrado ao `AsyncLocalStorage` do Node.js para gerar logs estruturados (`NDJSON`), rotacionando e compactando os arquivos localmente para envio em lote ao **Amazon S3** (particionado por data). Descartar agentes de APM, servidores de indexação e AWS Athena, realizando a depuração de logs históricos através de um **script CLI local** que baixa apenas os arquivos `.gz` da data específica do incidente e filtra pelo `correlationId`.
+* **Justificativa (Por que essa decisão?):**
+  1. **Preservação de Memória RAM (Hardware de 2 GB):** Agentes de APM e *stacks* como ELK/Loki consomem dezenas ou centenas de megabytes de RAM para coleta e indexação em tempo real, o que comprometeria a estabilidade do PostgreSQL e do Fastify na instância de 2 GB. O Pino possui overhead praticamente nulo.
+  2. **Custo Operacional Próximo de Zero (FinOps):** O armazenamento de logs de texto compactados (`gzip`) no S3 custa centavos por mês. Além disso, dispensar o AWS Athena elimina o custo de configuração/manutenção do Glue Data Catalog e cobranças por varredura de queries, já que o volume diário de logs de um único colégio ocupa poucos megabytes e pode ser baixado e filtrado localmente em segundos.
+  3. **Rastreabilidade Limpa no Código:** O uso do `AsyncLocalStorage` propaga o `correlationId` através de toda a pilha de execução (*Controller* → *Service* → *Facade* → *Repository*) sem poluir as assinaturas dos métodos de domínio.
+* **Trade-offs (Consequências):**
+  * *Prós:* Custo adicional próximo de zero, zero impacto na memória RAM da aplicação, retenção histórica de longo prazo no S3 e depuração simples via linha de comando.
+  * *Contras / Riscos:* Ausência de *dashboards* visuais em tempo real ou alertas automáticos complexos de métricas, incapacidade de executar consultas analíticas agregadas sobre meses inteiros de logs de uma só vez e atraso de até 1 hora entre o evento ocorrer e o arquivo aparecer no S3 (mitigado pela leitura direta do arquivo de log local da hora corrente em incidentes imediatos).
 
