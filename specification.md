@@ -24,8 +24,16 @@
 ## 2. Requisitos Não Funcionais
 ## 3. Modelo de Domínio
 
+## Bounded Context: Enrollments
+
+## Bounded Context: Lessons
+## Bounded Context: Attendance Tracking
+## Bounded Context: People Management
+## Bounded Context: Identity & Access Management
+## Bounded Context: Academic Catalog
+
 ### 3.1 Enrollment
-### 3.2 Class
+### 3.2 Lesson
 ### 3.3 User
 - **role:** nível de permissão para o sistema (possíveis valores: `teacher`, `coordinator`)
 - id BIGINT PRIMARY KEY AUTO_INCREMENT,
