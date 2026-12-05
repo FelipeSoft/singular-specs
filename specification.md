@@ -408,17 +408,32 @@ flowchart TD
 * **Estrutura de Pastas Padrão:**
 ```text
 src/
-├── bootstrap.ts                      # Composição manual de dependências (DI explícita) e registro de rotas
-├── shared/                           # Kernel compartilhado (Erros base, CorrelationId, RBAC middlewares)
+├── bootstrap.ts                          # Composição manual de dependências (DI explícita) e registro de rotas
+├── shared/                               # Kernel compartilhado (Erros base, CorrelationId, RBAC middlewares, DB/S3 clients)
 └── modules/
-    └── enrollments/                  # Bounded Context: Enrollments
-        ├── controllers/              # [C] Rotas Fastify, validação de schema e chamada aos Services
-        ├── views/                    # [V] Presenters JSON e geradores de relatórios (PDF / CSV)
-        ├── facades/                  # Contrato público exposto para outros Bounded Contexts
-        └── models/                   # [M] Camada de Negócio e Dados
-            ├── domain/               # Entidades puras (Enrollment), Snapshots, DTOs e Enums
-            ├── services/             # Casos de uso (CreateEnrollment, LockEnrollment)
-            └── repositories/         # Implementação PostgreSQL (reidratação via Enrollment.with())
+    ├── enrollments/                      # Bounded Context: Enrollments
+    │   ├── models/                       # [M] Camada de Negócio e Dados
+    │   │   ├── domain/                   # Entidades puras (Enrollment), Snapshots, DTOs, Events e Enums
+    │   │   ├── services/                 # Casos de uso (CreateEnrollment, LockEnrollment, CancelEnrollment)
+    │   │   └── repositories/             # Implementação Drizzle/PostgreSQL (reidratação via Enrollment.with())
+    │   ├── views/                        # [V] Presenters JSON e geradores de relatórios (PDF / CSV)
+    │   ├── controllers/                  # [C] Rotas Fastify, validação de schema e chamada aos Services
+    │   └── facades/                      # Contrato público exposto para outros Bounded Contexts
+    │
+    ├── lessons/                          # Bounded Context: Lessons (Mesma estrutura MVC + DDD)
+    │   └── ...                           # domain (Lesson), services (ScheduleLesson, MarkLessonTaught), views (PDF/CSV), facades
+    │
+    ├── attendance-tracking/              # Bounded Context: Attendance Tracking (Mesma estrutura MVC + DDD)
+    │   └── ...                           # domain (Attendance, AbsenceJustification), services, views (Relatórios), facades
+    │
+    ├── people-management/                # Bounded Context: People Management (Mesma estrutura MVC + DDD)
+    │   └── ...                           # domain (Member), services (RegisterMember), repositories, controllers, facades
+    │
+    ├── identity-access-management/       # Bounded Context: Identity & Access Management (Mesma estrutura MVC + DDD)
+    │   └── ...                           # domain (User, UserRole), services (AuthenticateUser), controllers, facades (RBAC)
+    │
+    └── academic-catalog/                 # Bounded Context: Academic Catalog (Mesma estrutura MVC + DDD)
+        └── ...                           # domain (Course, ClassroomGroup, Subject), services (ReserveSeat), facades
 ```
 
 ## 7.3 Estratégia de Persistência e Banco de Dados
