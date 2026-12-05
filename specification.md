@@ -115,30 +115,6 @@ Contexto delimitado para agência das matrículas.
   Retorna a data e hora da última atualização da matrícula.
 * `+ toSnapshot(): EnrollmentProps`  
   Retorna uma cópia imutável dos dados atuais da matrícula para persistência.
-
-#### Máquina de Estados
-* **Estados:** `PENDING`, `ACTIVE`, `COMPLETED`, `FAILED`, `LOCKED`, `CANCELED`
-* **Estado Inicial:** `PENDING`
-* **Estados Terminais:** `CANCELED`, `COMPLETED`, `FAILED`
-
-#### Transições Permitidas
-* `PENDING` → `ACTIVE` (via `activate()`)
-* `PENDING` → `CANCELED` (via `cancel()`)
-* `ACTIVE` → `LOCKED` (via `lock()`)
-* `ACTIVE` → `CANCELED` (via `cancel()`)
-* `ACTIVE` → `COMPLETED` (via `complete()`)
-* `ACTIVE` → `FAILED` (via `fail()`)
-* `LOCKED` → `ACTIVE` (via `reactivate()`)
-* `LOCKED` → `CANCELED` (via `cancel()`)
-
-#### Transições Proibidas
-* **Qualquer Estado Final (`CANCELED`, `COMPLETED`, `FAILED`) → Qualquer outro estado:** Estados finais são imutáveis.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a matrícula já se encontra (ex.: `ACTIVE` → `ACTIVE`, `LOCKED` → `LOCKED`).
-* `PENDING` → `LOCKED`: Não é possível trancar uma matrícula que ainda não foi ativada.
-* `PENDING` → `COMPLETED` / `FAILED`: Uma matrícula não pode ser concluída ou reprovada sem antes ter sido ativada (`ACTIVE`).
-* `ACTIVE` → `PENDING`: Uma matrícula ativa não pode retroceder para o estado de pendente.
-* `LOCKED` → `PENDING`: Uma matrícula que já foi ativada não pode voltar para o estado de pendente.
-* `LOCKED` → `COMPLETED` / `FAILED`: Um aluno com matrícula trancada não pode ser aprovado ou reprovado sem antes reativar a matrícula.
   
 ### 4.1.2 EnrollmentProps `«Snapshot»`
 #### Atributos
@@ -212,16 +188,40 @@ Contexto delimitado para agência das matrículas.
 
 # 6. Máquinas de Estados
 ## 6.1 Ciclo de Vida da Matrícula (EnrollmentStatus — Permitidas e Proibidas)
+* **Estados:** `PENDING`, `ACTIVE`, `COMPLETED`, `FAILED`, `LOCKED`, `CANCELED`
+* **Estado Inicial:** `PENDING`
+* **Estados Terminais:** `CANCELED`, `COMPLETED`, `FAILED`
+
+#### Transições Permitidas
+* `PENDING` → `ACTIVE` (via `activate()`)
+* `PENDING` → `CANCELED` (via `cancel()`)
+* `ACTIVE` → `LOCKED` (via `lock()`)
+* `ACTIVE` → `CANCELED` (via `cancel()`)
+* `ACTIVE` → `COMPLETED` (via `complete()`)
+* `ACTIVE` → `FAILED` (via `fail()`)
+* `LOCKED` → `ACTIVE` (via `reactivate()`)
+* `LOCKED` → `CANCELED` (via `cancel()`)
+
+#### Transições Proibidas
+* **Qualquer Estado Final (`CANCELED`, `COMPLETED`, `FAILED`) → Qualquer outro estado:** Estados finais são imutáveis.
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a matrícula já se encontra (ex.: `ACTIVE` → `ACTIVE`, `LOCKED` → `LOCKED`).
+* `PENDING` → `LOCKED`: Não é possível trancar uma matrícula que ainda não foi ativada.
+* `PENDING` → `COMPLETED` / `FAILED`: Uma matrícula não pode ser concluída ou reprovada sem antes ter sido ativada (`ACTIVE`).
+* `ACTIVE` → `PENDING`: Uma matrícula ativa não pode retroceder para o estado de pendente.
+* `LOCKED` → `PENDING`: Uma matrícula que já foi ativada não pode voltar para o estado de pendente.
+* `LOCKED` → `COMPLETED` / `FAILED`: Um aluno com matrícula trancada não pode ser aprovado ou reprovado sem antes reativar a matrícula.
+
 ## 6.2 Ciclo de Vida da Aula (Agendada, Ministrada, Cancelada)
 ## 6.3 Ciclo de Vida da Justificativa de Falta (Pendente, Aprovada, Rejeitada)
 
 # 7. Desenho Arquitetural
+
 ## 7.1 Visão Macro (System Design e Topologia)
 
 ### Estilo Arquitetural
-O **Singular** adota uma arquitetura **Client-Server** com backend estruturado como um **Monólito Modular** (organizado por *Bounded Contexts* do DDD e padrão MVC adaptado). 
+O **Singular** adota uma arquitetura **Client-Server** com backend estruturado como um **Monólito Modular** (organizado por *Bounded Contexts* do DDD e padrão MVC adaptado).
 
-Essa escolha evita a sobrecarga operacional de microsserviços distribuídos, mantendo o isolamento lógico entre os domínios (`Enrollments`, `Academic Catalog`, `People Management` e `Attendance`) dentro de uma única unidade de implantação (*deploy*).
+Essa escolha evita a sobrecarga operacional de sistemas distribuídos, mantendo o isolamento lógico entre os domínios (`Enrollments`, `Academic Catalog`, `People Management` e `Attendance`) dentro de uma única unidade de implantação (*deploy*), com fronteiras rígidas via *Facades*.
 
 ### Diagrama de Contêineres (C4 Model — Nível 2)
 
@@ -231,96 +231,151 @@ flowchart TD
 
     subgraph Singular ["Singular"]
         SPA["Frontend Web (SPA)\n[React + TypeScript]\nInterface responsiva e controle de visão por perfil"]
-        API["Backend API\n[Node.js + NestJS (MVC Adaptado)]\nRegras de domínio, RBAC e orquestração"]
-        DB[("Banco de Dados Relacional\n[PostgreSQL]\nPersistência transacional e histórico")]
+        API["Backend API\n[Node.js + Fastify (MVC Adaptado + DDD)]\nRegras de domínio, RBAC, Facades e geração de PDF/CSV"]
+        DB[("Banco de Dados Relacional\n[PostgreSQL]\nPersistência transacional, integridade e histórico")]
         Storage[("Object Storage\n[S3 / Local Bucket]\nAnexos de aulas e atestados (FJ)")]
     end
 
     User -->|"HTTPS (TLS 1.2+)"| SPA
-    SPA -->|"REST API / JSON (HTTPS)"| API
-    API -->|"TCP / SQL"| DB
+    SPA -->|"REST API / JSON / Arquivos (HTTPS)"| API
+    API -->|"TCP / SQL (Lock Otimista)"| DB
     API -->|"HTTPS / SDK"| Storage
 ```
 
 ### Topologia de Implantação e Operação
-* **Hospedagem Enxuta:** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`) para garantir baixa latência (< 50 ms de rede) em Mogi Mirim.
-* **Alinhamento ao Horário Escolar:** Como o Colégio Sanquim opera de segunda a sexta (07h00 às 17h00) e aos sábados (07h00 às 14h00), as rotinas pesadas — como **backups automatizados diários do PostgreSQL**, limpeza de arquivos temporários e geração de relatórios consolidados — são agendadas para a janela noturna (a partir das 02h00) e aos domingos, eliminando concorrência de recursos durante o expediente.
-* **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada (`FJ`) e materiais de apoio das aulas são gravados em um *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
+* **Hospedagem Enxuta (Orçamento de ~R$ 140/mês):** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API (Fastify) e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`), garantindo baixa latência de rede (< 50 ms) para Mogi Mirim.
+* **Alinhamento ao Horário Escolar:** Como o Colégio Sanquim opera de segunda a sexta (07h00 às 17h00) e aos sábados (07h00 às 14h00), rotinas pesadas — como **backups automatizados diários do PostgreSQL**, limpeza de arquivos temporários e processamento de relatórios extensos — são agendadas para a janela noturna (a partir das 02h00) e aos domingos, eliminando concorrência de recursos durante o expediente.
+* **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada (`FJ`) e materiais de apoio das aulas são gravados em *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
 
 ### Trade-offs da Visão Macro
 * **O que ganhamos (Prós):**
-  * **Baixo custo de infraestrutura:** Não exige *clusters* complexos, balanceadores de carga multi-zona ou *brokers* de mensageria externos para a escala de um único colégio.
-  * **Consistência transacional simples:** Operações que envolvem matrícula e verificação de vagas ocorrem na mesma base de dados com transações ACID nativas.
-  * **Velocidade de desenvolvimento:** Deploy único e depuração centralizada, ideal para equipes enxutas e agentes de AI Coding.
+  * **Custo operacional mínimo:** Opera confortavelmente dentro do orçamento previsto de infraestrutura sem exigir *clusters*, *brokers* de mensageria ou balanceadores complexos.
+  * **Consistência transacional nativa:** Operações críticas (como matrícula e atualização de vagas) ocorrem sob transações ACID na mesma base de dados.
+  * **Baixo overhead de memória e CPU:** O Fastify possui footprint reduzido comparado a frameworks pesados, extraindo máxima performance de instâncias de entrada.
 * **O que abrimos mão (Contras e Riscos):**
-  * **Escalabilidade granular:** Não é possível escalar apenas o módulo de matrículas independentemente do módulo de aulas; qualquer aumento de recursos escala o backend inteiro (mitigado pelo baixo volume simultâneo da instituição).
-  * **Ponto único de falha na janela ativa:** Por não haver redundância ativa multi-servidor (para respeitar o orçamento e o RNF de 99,0%), uma falha grave no servidor exigirá reinicialização automática (*health check* / *auto-restart*), podendo gerar indisponibilidade pontual de alguns minutos.
+  * **Escalabilidade granular:** Não é possível escalar isoladamente o módulo de matrículas sem escalar o restante da API (risco mitigado pela baixa concorrência simultânea de um único colégio).
+  * **Ponto único de falha na janela ativa:** Por não haver redundância multi-servidor ativa (alinhado ao RNF de 99,0%), falhas críticas dependem de *health checks* e reinicialização automática (*auto-restart*), podendo gerar indisponibilidade pontual de alguns minutos.
 
 ## 7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)
-* **Organização Interna (MVC + DDD):** [Como o padrão MVC se integra às camadas de Domínio, Aplicação e Infraestrutura sem vazar regras de banco para as entidades].
-* **Comunicação entre Bounded Contexts:** [Como `Enrollments`, `Academic Catalog` e `People Management` trocam informações — ex.: chamadas síncronas entre serviços vs. Eventos de Domínio em memória].
-* **Estrutura de Pastas:** [Árvore de diretórios padrão para orientar a geração de código].
-* **Trade-offs da Visão Micro:** [Custo de manutenção e boilerplate vs. isolamento de regras de negócio].
+* **Organização Interna (MVC Adaptado + DDD):** O backend separa estritamente a entrega HTTP (`Controllers`), a renderização de saídas documentais/relatórios (`Views` para PDF/CSV e *Presenters* JSON) e o núcleo de negócio (`Models` subdividido em `Domain`, `Application/Services` e `Infrastructure/Repositories`). A composição de dependências é feita explicitamente via funções de inicialização (`bootstrap()`), sem mágica de contêineres automáticos.
+* **Comunicação entre Bounded Contexts:** Os módulos são isolados e **proibidos de realizar consultas SQL cruzadas** nas tabelas de outros contextos. Toda interação entre contextos (ex.: `Enrollments` consultando vagas em `Academic Catalog`) ocorre em memória através de **Facades** públicas expostas por cada módulo.
+* **Estrutura de Pastas Padrão:**
+```text
+src/
+├── bootstrap.ts                      # Composição manual de dependências (DI explícita) e registro de rotas
+├── shared/                           # Kernel compartilhado (Erros base, CorrelationId, RBAC middlewares)
+└── modules/
+    └── enrollments/                  # Bounded Context: Enrollments
+        ├── controllers/              # [C] Rotas Fastify, validação de schema e chamada aos Services
+        ├── views/                    # [V] Presenters JSON e geradores de relatórios (PDF / CSV)
+        ├── facades/                  # Contrato público exposto para outros Bounded Contexts
+        └── models/                   # [M] Camada de Negócio e Dados
+            ├── domain/               # Entidades puras (Enrollment), Snapshots, DTOs e Enums
+            ├── services/             # Casos de uso (CreateEnrollment, LockEnrollment)
+            └── repositories/         # Implementação PostgreSQL (reidratação via Enrollment.with())
+```
 
 ## 7.3 Estratégia de Persistência e Banco de Dados
-* **Modelagem Relacional e Integridade:** [Estratégia de chaves primárias (UUIDs), chaves estrangeiras, soft-delete vs. histórico imutável e auditoria].
-* **Estratégia de Indexação (Atendimento ao RNF de 500 ms):** [Quais colunas receberão índices simples ou compostos para acelerar consultas e listagens paginadas].
-* **Controle de Concorrência:** [Mecanismo escolhido para evitar excesso de vagas em turmas simultâneas].
-* **Armazenamento de Anexos (Materiais de Aula e Justificativas):** [Estratégia de storage para arquivos enviados por professores e alunos].
-* **Trade-offs de Persistência:** [Impacto de índices e versionamento na escrita (`INSERT`/`UPDATE`) vs. ganho de velocidade e segurança na leitura (`SELECT`)].
+* **Modelagem Relacional e Integridade:** Uso de UUIDs gerados na aplicação (`Enrollment.create()`), chaves estrangeiras explícitas dentro do mesmo contexto, referências por ID entre contextos distintos e trilha de auditoria imutável para alterações de estado.
+* **Estratégia de Indexação (Atendimento ao RNF de 500 ms):** Criação de índices B-Tree compostos nas colunas de filtragem e ordenação mais frequentes (`(student_id, sort_key)`, `(classroom_group_id, status)` e `(aula_id, student_id)`), combinados com paginação obrigatória nas listagens.
+* **Controle de Concorrência:** Versionamento otimista (`version: integer`) na tabela de turmas (`classroom_groups`) para controlar o saldo de vagas sem bloqueios de leitura.
+* **Armazenamento de Anexos:** Persistência apenas dos metadados e URLs assinadas no PostgreSQL; binários (atestados e materiais) residem no *Object Storage*.
 
 ## 7.4 Segurança, Autenticação e Observabilidade
-* **Fluxo de Autenticação e Autorização (RBAC):** [Mecanismo de sessão/token e como os perfis — Secretaria, Coordenador, Professor, Aluno — são validados nas rotas].
-* **Rastreabilidade e Logs:** [Padronização de `correlationId`, logs de erro e trilha de auditoria].
-* **Trade-offs de Segurança:** [Fricção/latência adicional nas requisições vs. conformidade com LGPD e rastreabilidade].
+* **Autenticação e RBAC:** Autenticação via JWT com *hooks* (`preHandler`) do Fastify validando o perfil (`Secretary`, `Coordinator`, `Teacher`, `Student`) e o escopo de propriedade dos dados (ex.: aluno acessando apenas seu próprio `studentId`).
+* **Rastreabilidade:** Injeção de `correlationId` em todas as requisições HTTP e logs estruturados em JSON com mascaramento de dados sensíveis (LGPD).
 
 ---
 
 ## 7.5 Registros de Decisão Arquitetural (ADRs)
 
-> *Template padrão aplicado a todas as decisões técnicas relevantes do projeto:*
-
-### ADR-001: Escolha da Stack Tecnológica (Frontend, Backend e Banco de Dados)
-* **Status:** [Proposto / Aceito]
-* **Contexto:** [Cenário do projeto, prazo, escala do Colégio Sanquim e perfil técnico/familiaridade da equipe de desenvolvimento].
+### ADR-001: Escolha da Stack Tecnológica (React + Node.js/Fastify + PostgreSQL)
+* **Status:** Proposto
+* **Contexto:** O sistema substitui um MVP legado desenvolvido em PHP puro + MySQL (escolha originalmente motivada apenas pela afinidade histórica entre PHP e MySQL, sem critérios arquiteturais). Para a versão definitiva do **Singular**, busca-se uma stack moderna, independente de legado, com alta produtividade para a equipe e robustez transacional.
 * **Alternativas Consideradas:**
-  * *Opção A:* [Ex.: Node.js/TypeScript + React + PostgreSQL]
-  * *Opção B:* [Ex.: Java/Spring + React + PostgreSQL]
-  * *Opção C:* [Ex.: C#/.NET + React + PostgreSQL]
-* **Decisão:** [Qual stack foi escolhida].
-* **Justificativa (Por que essa decisão?):** [Motivos técnicos e humanos — ex.: domínio prévio da equipe em TypeScript, reaproveitamento de tipos entre front e back, menor curva de aprendizado].
+  * *Opção A (Escolhida):* React + Node.js/TypeScript com **Fastify** + **PostgreSQL**.
+  * *Opção B:* React + Node.js/TypeScript com **NestJS** + PostgreSQL.
+  * *Opção C:* Evolução do legado em PHP + MySQL.
+* **Decisão:** Adotar **React + TypeScript** no frontend, **Node.js + TypeScript com Fastify** (com injeção de dependência manual via funções `bootstrap()`) no backend, e **PostgreSQL** como banco de dados relacional.
+* **Justificativa (Por que essa decisão?):**
+  1. **Alinhamento Cognitivo da Equipe:** React e Node.js/TypeScript já são domínio comum da maioria dos integrantes, eliminando curva de aprendizado de uma nova linguagem.
+  2. **Estilo Funcional e Clareza de Composição:** O time possui maior familiaridade com programação funcional e composição explícita. O **Fastify** permite registrar rotas e injetar dependências manualmente via funções `bootstrap()`, evitando a complexidade, o acoplamento a *decorators* e a "mágica" em tempo de execução dos contêineres de DI do NestJS. A Orientação a Objetos fica restrita exatamente onde agrega valor real: na modelagem rica das entidades de domínio e *services*.
+  3. **Robustez Relacional (Migração do MySQL para PostgreSQL):** Diferente do MVP em PHP+MySQL, o PostgreSQL oferece suporte superior a tipos de dados, integridade referencial rigorosa, consultas analíticas para relatórios pedagógicos e controle transacional mais maduro.
 * **Trade-offs (Consequências):**
-  * *Prós:* [O que ganhamos com essa escolha].
-  * *Contras / Riscos:* [O que perdemos ou quais cuidados precisaremos ter].
+  * *Prós:* Baixíssimo overhead de execução no Fastify, código explícito e fácil de rastrear (sem reflexão/decorators), compartilhamento de tipagem TypeScript entre front e back e alta confiabilidade dos dados no PostgreSQL.
+  * *Contras / Riscos:* A injeção manual de dependências exige disciplina na organização dos arquivos `bootstrap()` para evitar que a inicialização fique extensa à medida que novos módulos surgirem.
 
-### ADR-002: Adoção do Padrão MVC Adaptado com DDD
-* **Status:** [Proposto / Aceito]
-* **Contexto:** [Necessidade de seguir o padrão MVC exigido pelo projeto sem comprometer o isolamento das regras de negócio ricas do domínio].
-* **Alternativas Consideradas:** [MVC tradicional acoplado ao ORM vs. Clean Architecture pura vs. MVC adaptado com camada de Domínio isolada].
-* **Decisão:** [A definir].
-* **Justificativa:** [A definir].
-* **Trade-offs (Consequências):** [Prós e contras].
+### ADR-002: Adoção de MVC Adaptado com DDD e Isolamento via Facades
+* **Status:** Proposto
+* **Contexto:** O projeto exige a estruturação em padrão MVC, porém o sistema possui regras de negócio complexas (máquinas de estado de matrícula, cálculo de frequência, pré-requisitos). O uso de MVC tradicional ("Model ativo" acoplado ao banco) tende a gerar transações locais acopladas, onde um módulo acessa diretamente tabelas ou modelos de outro, misturando regras de negócio com persistência.
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **MVC Adaptado + DDD**, com camada de Domínio pura e comunicação entre módulos via **Facades**.
+  * *Opção B:* MVC tradicional puro (Controllers chamando Models acoplados diretamente ao ORM).
+  * *Opção C:* Clean Architecture / Hexagonal estrita com múltiplas camadas de abstração.
+* **Decisão:** Estruturar o backend seguindo a divisão macro do MVC (`Controllers`, `Views` e `Models`), mas subdividir a camada `Model` seguindo princípios táticos de DDD (`Domain`, `Services` e `Repositories`). A camada `View` no backend fica restrita aos *Presenters* de resposta JSON e aos geradores de documentos/relatórios exportáveis (**PDF e CSV**), já que toda a UI/UX interativa reside na SPA em React. Módulos só se comunicam expondo **Facades**.
+* **Justificativa (Por que essa decisão?):**
+  * Impede que regras de negócio (como transições de `EnrollmentStatus`) vazem para dentro de queries SQL ou controllers HTTP.
+  * O uso obrigatório de **Facades** proíbe transações locais cruzadas entre módulos, garantindo que cada *Bounded Context* seja dono exclusivo de suas tabelas.
+* **Trade-offs (Consequências):**
+  * *Prós:* Proteção total das invariantes de negócio, facilidade para escrever testes unitários puros na camada de domínio e fronteiras claras para geração de código por AI Coding.
+  * *Contras / Riscos:* Maior volume de código estrutural (*boilerplate* de Snapshots, DTOs de entrada e Facades) e necessidade de disciplina rigorosa da equipe durante revisões de código (*code review*) para não furar o isolamento entre módulos.
 
-### ADR-003: Controle de Concorrência em Vagas (Lock Otimista vs. Pessimista)
-* **Status:** [Proposto / Aceito]
-* **Contexto:** [Risco de dois funcionários matricularem alunos na última vaga da mesma turma simultaneamente, considerando baixa contenção real].
-* **Alternativas Consideradas:** [Lock Otimista via versionamento vs. Lock Pessimista (`SELECT FOR UPDATE`) vs. Fila sequencial].
-* **Decisão:** [A definir].
-* **Justificativa:** [A definir].
-* **Trade-offs (Consequências):** [Prós e contras — ex.: necessidade de tratar erro de conflito no cliente vs. ausência de deadlocks no banco].
+### ADR-003: Controle de Concorrência Otimista no Saldo de Vagas
+* **Status:** Proposto
+* **Contexto:** Durante períodos de matrícula, dois funcionários da secretaria podem tentar matricular alunos simultaneamente na última vaga disponível de uma turma (`ClassroomGroup`).
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Lock Otimista** (via coluna de versão `version` no registro da turma).
+  * *Opção B:* Lock Pessimista (`SELECT ... FOR UPDATE` bloqueando a linha da turma no banco).
+  * *Opção C:* Filas assíncronas sequenciais.
+* **Decisão:** Utilizar **Lock Otimista** na atualização do saldo de vagas da turma.
+* **Justificativa (Por que essa decisão?):**
+  * O cenário operacional é o de um único colégio em uma cidade do interior (Mogi Mirim), sem múltiplas franquias ou tráfego massivo. A probabilidade estatística de colisão no mesmo milissegundo na mesma turma é baixíssima.
+  * Diferente de domínios de alta contenção (como plataformas de *iGaming*, onde uma mesma carteira digital sofre rajadas simultâneas de requisições exigindo bloqueios rígidos para não duplicar o *ledger*), aqui o Lock Pessimista adicionaria risco de *deadlocks* e latência desnecessária nas leituras.
+* **Trade-offs (Consequências):**
+  * *Prós:* Zero bloqueio de leitura no PostgreSQL, implementação nativa e leve via incremento de versão no `UPDATE` e ausência de *deadlocks*.
+  * *Contras / Riscos:* Em caso raro de colisão real, a segunda transação falhará com erro de conflito (`OptimisticLockError`), exigindo que o frontend exiba uma mensagem clara para o operador tentar novamente.
 
-### ADR-004: Estratégia de Indexação e Paginação para Consultas
-* **Status:** [Proposto / Aceito]
-* **Contexto:** [Necessidade de cumprir o RNF de 500 ms (p95) em consultas de histórico de matrículas, aulas e frequência].
-* **Alternativas Consideradas:** [Índices compostos no banco relacional + paginação vs. Cache em memória (Redis)].
-* **Decisão:** [A definir].
-* **Justificativa:** [A definir].
-* **Trade-offs (Consequências):** [Prós e contras — ex.: maior consumo de disco e leve custo em escritas vs. eliminação da complexidade de invalidar cache].
+### ADR-004: Estratégia de Indexação e Paginação (Sem Cache Distribuído)
+* **Status:** Proposto
+* **Contexto:** O RNF de desempenho exige tempo de resposta de até **500 ms (p95)** nas consultas de matrículas, cronogramas e frequência, dentro de um orçamento de infraestrutura de ~R$ 140/mês.
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Índices compostos no PostgreSQL + Paginação obrigatória**.
+  * *Opção B:* Introdução de servidor de cache em memória (Redis).
+* **Decisão:** Atender ao SLA de 500 ms exclusivamente através de modelagem relacional otimizada, índices estratégicos e paginação nas rotas de listagem.
+* **Justificativa (Por que essa decisão?):**
+  * Para o volume de registros de uma instituição escolar local, o PostgreSQL indexado responde em dezenas de milissegundos. Adicionar Redis aumentaria o custo mensal de nuvem e introduziria complexidade de invalidação de cache (especialmente crítico em dados mutáveis como vagas e frequência).
+* **Trade-offs (Consequências):**
+  * *Prós:* Arquitetura mais simples, menor custo mensal de hospedagem e garantia de dados sempre atualizados (sem *stale cache*).
+  * *Contras / Riscos:* Pequeno acréscimo de tempo nas operações de escrita (`INSERT`/`UPDATE`) devido à atualização das árvores de índices (insignificante para o volume de escrita do colégio).
 
-### ADR-005: Comunicação entre Bounded Contexts (Monólito Modular)
-* **Status:** [Proposto / Aceito]
-* **Contexto:** [Interação entre `Enrollments`, `Academic Catalog` e `People Management` sem gerar acoplamento direto entre tabelas].
-* **Alternativas Consideradas:** [Eventos de Domínio em memória vs. Chamadas de serviço via interfaces públicas vs. Mensageria externa (RabbitMQ/Kafka)].
-* **Decisão:** [A definir].
-* **Justificativa:** [A definir].
-* **Trade-offs (Consequências):** [Prós e contras].
+### ADR-005: Comunicação Síncrona em Memória entre Módulos (Sem Mensageria Externa)
+* **Status:** Proposto
+* **Contexto:** Os *Bounded Contexts* precisam coordenar ações (ex.: validar pré-requisitos e abater vaga na turma ao efetivar uma matrícula, ou consolidar dados para relatórios).
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Chamadas síncronas em memória via Services/Facades** dentro da mesma transação de banco quando necessário.
+  * *Opção B:* *Message Broker* externo (RabbitMQ / Kafka / SQS) com consistência eventual.
+* **Decisão:** Toda comunicação entre módulos será realizada via **chamadas diretas em memória através de Facades/Services**, persistindo diretamente no PostgreSQL, sem uso de *brokers* de mensageria.
+* **Justificativa (Por que essa decisão?):**
+  * Como o sistema é um Monólito Modular conectado a um único banco PostgreSQL, introduzir mensageria distribuída adicionaria pontos de falha de rede, necessidade de padrão *Outbox*, tratamento de consistência eventual e custos adicionais de infraestrutura sem nenhum benefício prático para a escala do colégio.
+* **Trade-offs (Consequências):**
+  * *Prós:* Fluxo de execução 100% determinístico e fácil de depurar (*stack trace* único), consistência imediata (sem atraso entre matricular e atualizar a vaga) e custo zero de infraestrutura extra.
+  * *Contras / Riscos:* Acoplamento temporal durante a requisição HTTP (se a chamada interna demorar, a resposta ao usuário aguarda sua conclusão), mitigado pelo baixo tempo de resposta das operações locais em banco.
+
+### ADR-006: Geração Assíncrona de Relatórios com Fila e Checkpoints no PostgreSQL
+* **Status:** Proposto
+* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais, a exportação de relatórios pedagógicos e históricos (PDF ou CSV) que ultrapassem **1.000 linhas** deve ocorrer de forma assíncrona, respeitando o orçamento enxuto da infraestrutura (~R$ 140/mês, operando em instância com **2 vCPU e 2 GB de RAM**) sem adicionar *brokers* de mensageria ou servidores de cache externos.
+* **Alternativas Consideradas:**
+  * *Opção A (Escolhida):* **Fila persistida no PostgreSQL** com processamento via *workers/jobs* internos (*on-demand* / *polling* leve), leitura em lotes (*chunks*) com *checkpoints* e armazenamento do arquivo final no **Amazon S3**.
+  * *Opção B:* Fila dedicada baseada em Redis (BullMQ) + Amazon S3.
+  * *Opção C:* Geração síncrona direta na requisição HTTP com aumento de *timeout*.
+* **Decisão:** Utilizar uma tabela dedicada no **PostgreSQL** (`report_jobs`) atuando como fila e máquina de estados do relatório (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), processando os dados em **lotes de 250 registros** com gravação de *checkpoints* (`lastProcessedCursor` / `progressPercentage`) para retomada em caso de falhas, realizando o upload do arquivo resultante (CSV/PDF) para o **Amazon S3** e entregando-o via URL pré-assinada (*Presigned URL*).
+* **Justificativa (Por que essa decisão?):**
+  1. **Dimensionamento de Hardware (Limiar de 1.000 Linhas):** Em uma instância de **2 vCPU e 2 GB de RAM**, o corte em **1.000 registros** protege dois gargalos críticos:
+     * *Memória RAM (Prevenção de OOM):* Enquanto exportações CSV são leves, a renderização síncrona de relatórios PDF estilizados acima de 1.000 linhas consome dezenas de megabytes de *heap* no Node.js (e *buffers* de ordenação `work_mem` no PostgreSQL), oferecendo risco de *Out of Memory* (OOM Kill) na máquina de 2 GB. O processamento assíncrono paginado em **lotes de 250 registros** mantém o consumo de RAM baixo, constante e previsível.
+     * *Proteção do Event Loop:* Evita que a serialização e formatação de grandes volumes bloqueiem a *thread* principal do Fastify por vários segundos, preservando o SLA de **500 ms (p95)** para os demais usuários da secretaria e docentes.
+  2. **Zero Custo Adicional de Infraestrutura:** Reutiliza o próprio PostgreSQL como mecanismo de fila e estado (utilizando `SELECT ... FOR UPDATE SKIP LOCKED` para consumo seguro), eliminando o custo e a complexidade operacional de manter uma instância Redis ou RabbitMQ apenas para relatórios esporádicos.
+  3. **Resiliência e Retomada (Checkpoints):** Persistir o cursor do último lote processado no PostgreSQL permite que, em caso de queda ou reinício do servidor, o *job* retome a geração exatamente do ponto onde parou sem reprocessar todo o histórico desde o início.
+  4. **Desacoplamento de Entrega via Amazon S3:** Gravar o CSV/PDF diretamente no S3 evita consumir o disco local da instância e permite que o usuário baixe o arquivo posteriormente sem onerar a API.
+* **Trade-offs (Consequências):**
+  * *Prós:* Economia mensal de infraestrutura, proteção contra queda de memória (OOM) em máquinas enxutas, tolerância a falhas com retomada granular e preservação do tempo de resposta da API principal.
+  * *Contras / Riscos:* Pequena carga adicional de escrita (`UPDATE` de progresso a cada lote) no PostgreSQL durante a execução de relatórios extensos e latência inicial de alguns segundos entre a solicitação e a disponibilidade do download (mitigado pelo disparo *on-demand* em memória logo após o `INSERT` do job e feedback visual de progresso no frontend).
