@@ -4968,7 +4968,7 @@ flowchart TD
         SPA["Frontend Web (SPA)\n[React + TypeScript]\nInterface responsiva e controle de visão por perfil"]
         API["Backend API\n[Node.js + Fastify (MVC Adaptado + DDD)]\nRegras de domínio, RBAC, Facades e geração de PDF/CSV"]
         DB[("Banco de Dados Relacional\n[PostgreSQL]\nPersistência transacional, integridade e histórico")]
-        Storage[("Object Storage\n[S3 / Local Bucket]\nAnexos de aulas e atestados (FJ)")]
+        Storage[("Object Storage\n[S3 / Local Bucket]\nAnexos de aulas e atestados")]
     end
 
     User -->|"HTTPS (TLS 1.2+)"| SPA
@@ -4980,7 +4980,7 @@ flowchart TD
 ### Topologia de Implantação e Operação
 * **Hospedagem (Orçamento de ~R$ 140/mês):** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API (Fastify) e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`), garantindo baixa latência de rede (< 50 ms) para Mogi Mirim.
 * **Alinhamento ao Horário Escolar:** Como o Colégio Sanquim opera de segunda a sexta (07h00 às 17h00) e aos sábados (07h00 às 14h00), rotinas pesadas — como **backups automatizados diários do PostgreSQL**, limpeza de arquivos temporários e processamento de relatórios extensos — são agendadas para a janela noturna (a partir das 02h00) e aos domingos, eliminando concorrência de recursos durante o expediente.
-* **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada (`FJ`) e materiais de apoio das aulas são gravados em *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
+* **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada e materiais de apoio das aulas são gravados em *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
 
 ### Trade-offs da Visão Macro
 * **O que ganhamos (Prós):**
