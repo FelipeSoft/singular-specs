@@ -239,23 +239,34 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 # 3. Requisitos Não Funcionais
 
 ## 3.1 Desempenho e Concorrência
-- **Controle de Concorrência em Vagas:** O sistema deve garantir consistência transacional e controle de concorrência (lock otimista ou pessimista) durante o processo de matrícula e cancelamento, impedindo que o limite de vagas de uma turma (`ClassroomGroup`) seja excedido em acessos simultâneos.
-- **Tempo de Resposta em Consultas:** As operações de leitura de matrículas, cronograma de aulas e frequência devem responder em até **500 ms** (p95) em condições normais de uso.
-- **Escalabilidade em Picos:** A arquitetura deve suportar picos de acesso simultâneo durante os períodos oficiais de abertura de matrículas sem degradação de serviço ou perda de transações.
+
+* **Controle de Concorrência em Vagas:** O sistema deve garantir consistência transacional e controle de concorrência (lock otimista via versão de registro ou lock pessimista transacional conforme o fluxo de escrita) durante a matrícula, alteração de disciplinas e cancelamento, impedindo que o limite de vagas de uma turma (`ClassroomGroup`) seja excedido em acessos simultâneos.
+* **Tempo de Resposta em Consultas:** As operações de leitura de matrículas, cronograma de aulas e frequência devem responder em até **500 ms** (p95) em condições normais de uso.
+* **Escalabilidade em Picos:** A arquitetura deve suportar picos de acesso simultâneo durante os períodos oficiais de abertura de matrículas e fechamento de diários/frequência sem degradação de serviço ou perda de transações.
 
 ## 3.2 Segurança e Controle de Acesso
-- **Controle de Acesso Baseado em Perfis (RBAC):** O sistema deve restringir o acesso e a exibição de dados conforme o perfil do usuário autenticado (Aluno, Professor, Funcionário da Secretaria ou Coordenador), garantindo que alunos visualizem apenas seus próprios registros.
-- **Trilha de Auditoria:** Todas as operações críticas de alteração de estado — como cancelamento ou trancamento de matrícula, alteração de aulas e justificativa de faltas — devem registrar de forma imutável o autor da ação, a data/hora e o motivo informado.
-- **Proteção de Dados Pessoais (LGPD):** Dados sensíveis de alunos e docentes devem ser trafegados exclusivamente via HTTPS (TLS 1.2+) e armazenados com criptografia em repouso, além de mascarados em logs de aplicação.
+
+* **Controle de Acesso Baseado em Perfis (RBAC):** O sistema deve restringir o acesso e a exibição de dados conforme o perfil do usuário autenticado (`Student`, `Teacher`, `Administrative Staff` ou `Coordinator`), garantindo que alunos visualizem apenas seus próprios registros e que operações administrativas sensíveis sejam restritas aos perfis autorizados.
+* **Trilha de Auditoria:** Todas as operações críticas de alteração de estado — como cancelamento, trancamento ou conclusão de matrícula, alteração/cancelamento de aulas, lançamento/retificação de frequência e análise/decisão de justificativas de faltas — devem registrar de forma imutável o autor da ação, a data/hora (`UTC`) e o motivo informado.
+* **Proteção de Dados Pessoais (LGPD):** Dados pessoais e sensíveis de alunos, responsáveis e docentes devem ser trafegados exclusivamente via HTTPS (TLS 1.2+) e armazenados com criptografia em repouso, além de mascarados em logs de aplicação e protegidos por controle de acesso explícito aos artefatos gerados.
 
 ## 3.3 Disponibilidade e Confiabilidade
-- **Disponibilidade Operacional:** O sistema deve garantir disponibilidade mínima de **99,0%** durante o horário de expediente e atividades letivas do colégio (**segunda a sexta-feira, das 07h00 às 17h00, e aos sábados, das 07h00 às 14h00**, horários de funcionamento consultados na data de 05/12/2026), utilizando o período noturno e os domingos como janelas livres para atualizações, backups e manutenções programadas.
-- **Integridade de Dados e Idempotência:** Operações de mudança de estado (como ativação ou cancelamento de matrícula) e emissão de eventos de domínio devem ser idempotentes, evitando duplicidade de registros ou inconsistência entre os Bounded Contexts em caso de falhas de rede ou retentativas.
-- **Backup e Recuperação:** O banco de dados deve possuir rotina automatizada de backup diário com retenção mínima de 30 dias e capacidade de recuperação pontual (Point-in-Time Recovery).
+
+* **Disponibilidade Operacional:** O sistema deve garantir disponibilidade mínima de **99,0%** durante o horário de expediente e atividades letivas do colégio (**segunda a sexta-feira, das 07h00 às 17h00, e aos sábados, das 07h00 às 14h00**, horários de funcionamento consultados na data de 05/12/2026), utilizando o período noturno e os domingos como janelas livres para atualizações, backups e manutenções programadas.
+* **Integridade de Dados e Idempotência:** Operações de mudança de estado (como criação, ativação, trancamento ou cancelamento de matrícula, lançamento/retificação de chamada e envio de justificativas) e o processamento de jobs/eventos devem ser idempotentes, evitando duplicidade de registros ou inconsistência entre os *Bounded Contexts* em caso de falhas de rede ou retentativas.
+* **Backup e Recuperação:** O banco de dados deve possuir rotina automatizada de backup diário com retenção mínima de 30 dias e capacidade de recuperação pontual (*Point-in-Time Recovery* / PITR).
 
 ## 3.4 Usabilidade e Interoperabilidade
-- **Exportação de Relatórios:** A exportação de históricos de aulas ministradas e relatórios de frequência deve ser processada de forma assíncrona caso o volume de registros ultrapasse 1.000 linhas, notificando o usuário quando o arquivo (CSV/PDF) estiver disponível.
-- **Rastreabilidade de Erros:** Todas as violações de regras de negócio ou transições inválidas de estado devem retornar mensagens padronizadas e legíveis, acompanhadas de um código de correlação (`correlationId`) para suporte técnico.
+
+* **Exportação de Relatórios e Retenção:** A exportação de históricos de aulas ministradas e relatórios de frequência deve ser processada de forma assíncrona caso o volume de registros ultrapasse **1.000 linhas**, processando em lotes e notificando o usuário quando o arquivo (CSV/PDF) estiver disponível para download, com retenção/TTL padrão de **7 dias** no armazenamento de objetos (S3) e *presigned URL* de curta duração (**15 minutos**), configuráveis via ambiente.
+* **Rastreabilidade de Erros:** Todas as violações de regras de negócio, conflitos de concorrência ou transições inválidas de estado devem retornar mensagens padronizadas e legíveis, acompanhadas de um código de correlação (`correlationId`) para suporte técnico.
+
+## 3.5 Premissas Operacionais e Parâmetros Configuráveis
+
+* **Liberdade Operacional na Chamada e Justificativas:** O sistema prioriza flexibilidade para o usuário registrar, retomar, retificar chamada ou enviar/avaliar justificativa de falta sem bloqueio rígido por prazo curto, evitando perda de dados ou retrabalho. Prazos eventuais de referência permanecem desacoplados e configuráveis (nunca *hardcoded*), mantendo apenas travas de integridade (como bloquear retificação conflitante enquanto houver justificativa pendente) e registrando autoria, carimbo de data/hora (`UTC`) e motivo na trilha de auditoria.
+* **Limiar de Alerta de Frequência:** Adota-se como *default* configurável o alerta preventivo em **80%** de frequência (margem de segurança acima do limite crítico de **75%**), disparando notificação para acompanhamento pedagógico/administrativo na transição para a faixa de atenção e evitando alertas repetidos a cada aula sem mudança de estado.
+* **TTL de Relatórios no S3:** Adota-se como *default* configurável a retenção de **7 dias** para os artefatos gerados no S3 (com política de *lifecycle* / expiração alinhada e *presigned URL* de curta duração), refletindo o estado expirado no ciclo de vida do *job* e nas respostas da API de relatórios.
+
 ---
 # 4. Modelo de Domínio (DDD)
 
@@ -707,10 +718,6 @@ Executa `INSERT` atômico do `enrollment.toSnapshot()` (com `idempotency_key` ú
 * `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
 Executa `UPDATE` na tabela `enrollments` a partir de `enrollment.toSnapshot()` e, quando aplicável, realiza `INSERT` imutável na tabela `enrollment_events` com `actorId`, `correlationId`, `idempotencyKey` e `statusReason`.
 
-Seguindo na seção **4.1 Bounded Context: Enrollments**, a Facade interna de leitura/consulta que o `CreateEnrollmentService` referencia é a **`EnrollmentsQueryFacade`** (para verificar duplicidade de matrícula ativa/pendente no período/`sortKey` ou idempotência, apoiando-se na leitura de `EnrollmentRepository`).
-
-Mantendo o padrão de formatação da sua especificação e continuando a numeração da seção **4.1** a partir de `### 4.1.16 DrizzleORMEnrollmentRepository`:
-
 ### 4.1.17 EnrollmentsQueryFacade `«Facade»`
 
 #### Atributos
@@ -746,15 +753,6 @@ Indica se já existe matrícula `PENDING` ou `ACTIVE` para o aluno na turma/per�
 Identificador da matrícula existente (`PENDING` ou `ACTIVE`), quando `hasDuplicate` for `true`.
 * `+ existingStatus: EnrollmentStatus | null`
 Estado da matrícula existente (`PENDING` ou `ACTIVE`), quando aplicável.
-
-Para os outros módulos consumirem **Enrollments** sem acessar `EnrollmentRepository` diretamente, a **`EnrollmentsFacade`** precisa expor apenas contratos de leitura/verificação focados no que cada Bounded Context consumidor exige:
-
-1. **Attendance Tracking (`InitializeLessonAttendanceService` / chamada):** descobrir quais alunos (`studentId`) têm matrícula `ACTIVE` na turma e na disciplina quando uma aula é marcada como `TAUGHT` (e validar vínculo ativo em consultas de frequência).
-2. **Lessons (`ValidateStudentLessonAccess` / consultas e planejamento):** verificar se o aluno possui vínculo ativo/elegível na turma/disciplina da aula, além de poder checar se existem matrículas ativas vinculadas a uma turma/disciplina quando o catálogo ou aulas precisarem validar alterações.
-3. **Academic Catalog:** checar se existem matrículas ativas/vinculadas antes de fechar turma ou alterar oferta, quando a regra de catálogo exigir isso.
-4. **Reports:** consultar dados consolidados de matrículas por curso, turma, disciplina, período (`sortKey`) ou aluno (respeitando escopo/permissões).
-
-Mantendo a numeração da seção **4.1** a partir de `### 4.1.17 EnrollmentsQueryFacade «Facade»` e o padrão de formatação da sua especificação:
 
 ### 4.1.18 EnrollmentsFacade `«Facade»`
 
@@ -1388,8 +1386,6 @@ Indica se a aula está com status `TAUGHT` (requisito para lançamento de frequ�
 Data e hora da aula para verificação de prazos regimentais de lançamento, retificação e justificativa.
 * `+ assignedTeacherId: string | null`
 Identificador do docente responsável/alocado na aula.
-
-Completando a **`LessonsFacade`** (`4.2.15`) com os DTOs restantes dos métodos já declarados nela (`hasLessonsForSubjectInCourse`, `areAllScheduledLessonsCompletedForClassroom` e `validateStudentLessonAccess`), seguindo o padrão da sua especificação:
 
 #### HasLessonsForSubjectInCourseInput `«DTO»`
 
@@ -3810,8 +3806,6 @@ Atualiza os dados/ofertas/status da turma via `classroomGroup.toSnapshot()` e gr
 * `+ saveWithOptimisticLock(classroomGroup: ClassroomGroup, expectedVersion: number, auditMetadata?: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
 Executa `UPDATE classroom_groups SET enrolled_count = ..., version = expectedVersion + 1, updated_at = ... WHERE classroom_group_id = ... AND version = expectedVersion`; se nenhuma linha for afetada, lança `OptimisticLockError`.
 
-Seguindo a numeração a partir de `### 4.6.29 DrizzleORMClassroomGroupRepository «Repository Implementation»` e mantendo o padrão de formatação da sua especificação, abaixo está a **`AcademicCatalogFacade`** cobrindo o que `Enrollments` exige (validação de curso/turma/vagas/disciplinas/pré-requisitos/horários/mínimos, reserva otimista com `version` e liberação de vagas `enrolledCount +/- 1`, `version + 1`) e as demais costuras mapeadas (`Lessons`, `Attendance Tracking` e `Reports`):
-
 ### 4.6.30 AcademicCatalogFacade `«Facade»`
 
 #### Atributos
@@ -4099,6 +4093,10 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
   Retorna a data e a hora em que a solicitação do relatório foi criada.
 * `+ get updatedAt(): datetime`  
   Retorna a data e a hora da última atualização no registro do relatório.
+* `+ get progress(): int`  
+  Retorna o progresso atual para completude do relatório.
+* `+ get lastProcessedCursor(): int`  
+  Retorna o último ponteiro de processamento para retomar do ponto de parada/interrupção em caso de falhas.
 * `+ toSnapshot(): ReportProps`  
   Retorna uma cópia imutável dos dados atuais do relatório para persistência.
 
@@ -4132,6 +4130,10 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
   Data e hora de criação da solicitação.
 * `+ updatedAt: datetime`  
   Data e hora da última atualização do relatório.
+* `+ progress: int`  
+  Progresso para completar o relatório.
+* `+ lastProcessedCursor: int`  
+  Último ponteiro para retomar o processamento em caso de falhas.
 
 ### 4.7.3 CreateReportInput `«DTO»`
 #### Atributos
