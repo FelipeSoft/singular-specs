@@ -284,6 +284,343 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `EnrollmentCanceled` — Disparado no cancelamento (`CANCELED`), contendo `statusReason` para liberação de vaga na `ClassroomGroup`.
 * `EnrollmentCompleted` / `EnrollmentFailed` — Disparados no encerramento letivo.
 
+### 4.1.6 CreateEnrollmentService `«Application Service»`
+
+#### Atributos
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar existência, status e vínculo (`STUDENT`) do membro.
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar curso ativo, turma aberta/vagas, disciplinas da matriz/oferta, pré-requisitos e horários.
+* `- enrollmentsQueryFacade: EnrollmentsQueryFacade`
+Contrato interno/de leitura para verificar duplicidade de matrícula ativa/pendente no período (`sortKey`) ou idempotência.
+
+#### Métodos
+
+* `+ execute(input: CreateEnrollmentInput): Promise<CreateEnrollmentOutput>`
+Valida pré-condições, garante idempotência pela `X-Idempotency-Key` e cria uma `Enrollment` com status inicial `PENDING` e identificador `UUIDv7`.
+
+#### CreateEnrollmentInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ actorId: string`
+Identificador do ator autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ studentId: string`
+Identificador do `Member` aluno.
+* `+ courseId: string`
+Identificador do `Course`.
+* `+ classroomGroupId: string`
+Identificador da `ClassroomGroup`.
+* `+ subjectIds: string[]`
+Lista de identificadores das disciplinas (`Subject`) selecionadas.
+* `+ sortKey: number`
+Chave numérica do período/semestre da matrícula.
+
+#### CreateEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador (`UUIDv7`) da matrícula criada ou já existente para a `idempotencyKey`.
+* `+ status: EnrollmentStatus`
+Estado resultante da matrícula (`PENDING`).
+
+### 4.1.7 ActivateEnrollmentService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para verificar disponibilidade e reservar vaga na `ClassroomGroup` com controle de concorrência otimista (`version`).
+
+#### Métodos
+
+* `+ execute(input: ActivateEnrollmentInput): Promise<ActivateEnrollmentOutput>`
+Transita a matrícula de `PENDING` para `ACTIVE` e reserva vaga na turma sob lock otimista.
+
+#### ActivateEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula a ser ativada.
+* `+ actorId: string`
+Identificador do ator autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) da operação.
+
+#### ActivateEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula ativada.
+* `+ status: EnrollmentStatus`
+Novo estado da matrícula (`ACTIVE`).
+* `+ classroomGroupId: string`
+Identificador da turma onde a vaga foi reservada.
+* `+ classroomVersion: number`
+Nova versão da turma após a reserva otimista.
+
+### 4.1.8 AddEnrollmentSubjectService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar se a disciplina é ofertada na turma, checar pré-requisitos cumpridos e detectar conflito de horário (`scheduleSlot`).
+
+#### Métodos
+
+* `+ execute(input: AddEnrollmentSubjectInput): Promise<EnrollmentSubjectsOutput>`
+Adiciona uma disciplina à matrícula (em estado `PENDING` ou `ACTIVE`) após validar oferta, pré-requisitos e grade horária.
+
+#### AddEnrollmentSubjectInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula alvo.
+* `+ subjectId: string`
+Identificador da disciplina a ser adicionada.
+* `+ actorId: string`
+Identificador do ator autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EnrollmentSubjectsOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula atualizada.
+* `+ subjectIds: string[]`
+Lista atualizada de disciplinas vinculadas à matrícula.
+
+### 4.1.9 RemoveEnrollmentSubjectService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para consultar regras de mínimo de créditos/disciplinas do período quando aplicável.
+
+#### Métodos
+
+* `+ execute(input: RemoveEnrollmentSubjectInput): Promise<EnrollmentSubjectsOutput>`
+Remove uma disciplina da matrícula (em estado `PENDING` ou `ACTIVE`), garantindo `subjectIds.length > 1` e limites mínimos do período.
+
+#### RemoveEnrollmentSubjectInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula alvo.
+* `+ subjectId: string`
+Identificador da disciplina a ser removida.
+* `+ actorId: string`
+Identificador do ator autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EnrollmentSubjectsOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula atualizada.
+* `+ subjectIds: string[]`
+Lista atualizada de disciplinas vinculadas à matrícula.
+
+### 4.1.10 LockEnrollmentService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para liberar a vaga ocupada pelo aluno na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`).
+
+#### Métodos
+
+* `+ execute(input: LockEnrollmentInput): Promise<LockEnrollmentOutput>`
+Tranca uma matrícula `ACTIVE` (respeitando titularidade quando acionado por `STUDENT`), registra `statusReason` opcional e libera a vaga na turma.
+
+#### LockEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula a ser trancada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (obrigatório para validar titularidade quando `actorRole === STUDENT`).
+* `+ reason?: string | null`
+Motivo opcional do trancamento.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LockEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula trancada.
+* `+ status: EnrollmentStatus`
+Novo estado da matrícula (`LOCKED`).
+* `+ statusReason: string | null`
+Motivo registrado no trancamento.
+
+### 4.1.11 ReactivateEnrollmentService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para verificar se a turma está `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` e reservar novamente a vaga (`enrolledCount + 1`, `version + 1`).
+
+#### Métodos
+
+* `+ execute(input: ReactivateEnrollmentInput): Promise<ReactivateEnrollmentOutput>`
+Reativa uma matrícula `LOCKED` para `ACTIVE`, limpa `statusReason` e reserva vaga na turma sob lock otimista.
+
+#### ReactivateEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula a ser reativada.
+* `+ actorId: string`
+Identificador do ator autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ReactivateEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula reativada.
+* `+ status: EnrollmentStatus`
+Novo estado da matrícula (`ACTIVE`).
+* `+ statusReason: string | null`
+Motivo limpo (`null`).
+
+### 4.1.12 CancelEnrollmentService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para liberar a vaga na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`) caso a matrícula estivesse `ACTIVE`.
+
+#### Métodos
+
+* `+ execute(input: CancelEnrollmentInput): Promise<CancelEnrollmentOutput>`
+Cancela definitivamente uma matrícula não terminal (`PENDING`, `ACTIVE` ou `LOCKED`) exigindo `reason` não vazio e liberando vaga se estava `ACTIVE`.
+
+#### CancelEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula a ser cancelada.
+* `+ reason: string`
+Motivo obrigatório do cancelamento.
+* `+ actorId: string`
+Identificador do ator autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CancelEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula cancelada.
+* `+ status: EnrollmentStatus`
+Estado final da matrícula (`CANCELED`).
+* `+ statusReason: string`
+Motivo persistido do cancelamento.
+
+### 4.1.13 ConcludeEnrollmentService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para verificar se existem aulas ainda `SCHEDULED` nas disciplinas da matrícula.
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Contrato para verificar se existem registros de frequência (`Attendance`) em status `PENDING` ou apurar frequência mínima regimental.
+
+#### Métodos
+
+* `+ execute(input: ConcludeEnrollmentInput): Promise<ConcludeEnrollmentOutput>`
+Encerra uma matrícula `ACTIVE` como `COMPLETED` ou `FAILED` após validar ausência de aulas `SCHEDULED` e chamadas `PENDING`.
+
+#### ConcludeEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula em fechamento letivo.
+* `+ outcome: 'APPROVED' | 'FAILED'`
+Resultado de fechamento avaliado para a matrícula (aprovação ou reprovação por nota/frequência).
+* `+ actorId: string`
+Identificador do ator autenticado (`COORDINATOR` ou rotina autorizada).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ConcludeEnrollmentOutput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula encerrada.
+* `+ status: EnrollmentStatus`
+Estado final da matrícula (`COMPLETED` ou `FAILED`).
+
+### 4.1.14 GetEnrollmentService `«Application Service»`
+#### Atributos
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar vínculo de membro (`memberId`) quando o perfil solicitante for `STUDENT`.
+
+#### Métodos
+* `+ execute(input: GetEnrollmentInput): Promise<GetEnrollmentOutput>`
+Consulta uma matrícula (ativa ou histórica) aplicando isolamento de acesso por perfil (`STUDENT` acessa apenas a própria matrícula) e retornando os dados conforme o perfil autenticado.
+
+#### GetEnrollmentInput `«DTO»`
+* `+ enrollmentId: string`
+Identificador único da matrícula consultada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao usuário autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetEnrollmentOutput `«DTO»`
+* `+ enrollment: EnrollmentProps`
+Snapshot dos dados da matrícula filtrados/exibidos de acordo com o perfil de acesso do usuário.
+
+### 4.1.15 EnrollmentRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(enrollmentId: string): Promise<Enrollment null |>`
+Busca uma matrícula pelo identificador único (`UUIDv7`) e reidrata o agregado via `Enrollment.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment null |>`
+Busca uma matrícula previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
+* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment null |>`
+Verifica se já existe matrícula `PENDING` ou `ACTIVE` do aluno na mesma turma/período (`sortKey`).
+* `+ findCompletedSubjectIdsByStudent(studentId: string): Promise<string[]>`
+Retorna os identificadores das disciplinas (`subjectIds`) de matrículas concluídas com aprovação (`COMPLETED`) pelo aluno para validação de pré-requisitos.
+* `+ findManyByStudentId(studentId: string, page: number, pageSize: number): Promise<{ items: Enrollment[]; totalItems: number }>`
+Lista de forma paginada as matrículas ativas e históricas de um aluno.
+* `+ findActiveByClassroomAndSubject(classroomGroupId: string, subjectId: string): Promise<Enrollment[]>`
+Retorna todas as matrículas em estado `ACTIVE` vinculadas a uma turma e disciplina específicas (ex.: geração de chamada e validação de encerramento).
+* `+ create(enrollment: Enrollment, auditMetadata: EnrollmentAuditMetadata): Promise<Enrollment>`
+Persiste o snapshot inicial da matrícula (`toSnapshot()`) junto com `idempotencyKey` e o registro imutável de auditoria (`EnrollmentCreated`).
+* `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
+Persiste alterações de estado ou disciplinas do agregado (`toSnapshot()`) e grava o evento correspondente na trilha de auditoria quando informado.
+
+### 4.1.16 DrizzleORMEnrollmentRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(enrollmentId: string): Promise<Enrollment null |>`
+Executa consulta SQL via Drizzle na tabela `enrollments` e suas disciplinas vinculadas, reidratando a entidade via `Enrollment.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment null |>`
+Consulta a coluna `idempotency_key` indexada na tabela `enrollments` e reidrata a entidade existente via `Enrollment.with(snapshot)`.
+* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment null |>`
+Executa busca filtrando por `(student_id, classroom_group_id, sort_key)` e status em `('PENDING', 'ACTIVE')` utilizando os índices B-Tree compostos.
+* `+ findCompletedSubjectIdsByStudent(studentId: string): Promise<string[]>`
+Consulta os identificadores de disciplinas vinculadas a registros da tabela `enrollments` do aluno com status `COMPLETED`.
+* `+ findManyByStudentId(studentId: string, page: number, pageSize: number): Promise<{ items: Enrollment[]; totalItems: number }>`
+Executa consulta paginada (`LIMIT` / `OFFSET`) ordenada por `sort_key` e reidrata cada registro via `Enrollment.with(snapshot)`.
+* `+ findActiveByClassroomAndSubject(classroomGroupId: string, subjectId: string): Promise<Enrollment[]>`
+Consulta matrículas com `status = 'ACTIVE'` filtrando por `classroom_group_id` e presença de `subjectId`, reidratando os agregados.
+* `+ create(enrollment: Enrollment, auditMetadata: EnrollmentAuditMetadata): Promise<Enrollment>`
+Executa `INSERT` atômico do `enrollment.toSnapshot()` (com `idempotency_key` única; em caso de violação `23505`, recupera e retorna o registro original) e insere o registro *append-only* na tabela `enrollment_events`.
+* `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
+Executa `UPDATE` na tabela `enrollments` a partir de `enrollment.toSnapshot()` e, quando aplicável, realiza `INSERT` imutável na tabela `enrollment_events` com `actorId`, `correlationId`, `idempotencyKey` e `statusReason`.
+
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
 
@@ -388,6 +725,683 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Aula já foi ministrada.
 * `CANCELED`  
   Aula cancelada.
+
+### 4.2.5 ScheduleLessonService `«Application Service»`
+
+#### Atributos
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar turma (`OPEN` ou `IN_PROGRESS`), vínculo da disciplina na oferta da turma e alocação do docente (`memberId`).
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar se o docente (`memberId`) existe, está `ACTIVE` e possui vínculo `TEACHER`.
+* `- lessonsQueryFacade: LessonsQueryFacade`
+Contrato interno/de leitura para checar conflito de horário (`scheduledFor`, `startTime`, `endTime`) na mesma turma ou mesmo docente em aulas `SCHEDULED` ou `TAUGHT`, bem como idempotência pela `X-Idempotency-Key`.
+
+#### Métodos
+* `+ execute(input: ScheduleLessonInput): Promise<ScheduleLessonOutput>`
+Valida permissões, idempotência, janela operacional do colégio, duração, conflitos de horário e alocações, criando uma `Lesson` com status `SCHEDULED` e identificador `UUIDv7`.
+
+#### ScheduleLessonInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`).
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`).
+* `+ memberId: string`
+Identificador do professor (`Member`) responsável pela aula.
+* `+ content: string`
+Conteúdo planejado da aula.
+* `+ scheduledFor: date`
+Data agendada para a aula.
+* `+ startTime: time`
+Horário de início da aula.
+* `+ endTime: time`
+Horário de término da aula.
+* `+ lessonDurationMinutes: int`
+Duração total da aula em minutos.
+
+#### ScheduleLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador (`UUIDv7`) da aula criada ou já existente para a `idempotencyKey`.
+* `+ status: LessonStatus`
+Estado resultante da aula (`SCHEDULED`).
+
+### 4.2.6 UpdateLessonService `«Application Service»`
+
+#### Atributos
+* `- lessonsQueryFacade: LessonsQueryFacade`
+Contrato interno/de leitura para verificar sobreposição de horário da turma ou do docente quando data/horário forem alterados.
+#### Métodos
+* `+ execute(input: UpdateLessonInput): Promise<UpdateLessonOutput>`
+Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando janela operacional e conflitos de horário se necessário.
+
+#### UpdateLessonInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula planejada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular da aula).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ content?: string`
+Novo conteúdo planejado.
+* `+ scheduledFor?: date`
+Nova data agendada.
+* `+ startTime?: time`
+Novo horário de início.
+* `+ endTime?: time`
+Novo horário de término.
+* `+ lessonDurationMinutes?: int`
+Nova duração em minutos.
+
+#### UpdateLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula atualizada.
+* `+ status: LessonStatus`
+Estado atual da aula (`SCHEDULED`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.2.7 AttachLessonMaterialService `«Application Service»`
+#### Atributos
+* `- storageFacade: ObjectStorageFacade`
+Contrato para verificar se o arquivo (`fileId`) existe no *Object Storage* (S3) com metadados válidos e dentro dos limites de tamanho/extensão.
+
+#### Métodos
+* `+ execute(input: AttachLessonMaterialInput): Promise<LessonMaterialsOutput>`
+Anexa um arquivo (`fileId`) a uma aula em estado `SCHEDULED` ou `TAUGHT` após validar a existência e os metadados do objeto no storage.
+
+#### AttachLessonMaterialInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula alvo.
+* `+ fileId: string`
+Identificador do arquivo previamente enviado ao *Object Storage*.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LessonMaterialsOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ fileIds: string[]`
+Coleção atualizada de identificadores de materiais anexados na aula.
+
+### 4.2.8 RemoveLessonMaterialService `«Application Service»`
+#### Atributos
+* `- storageFacade: ObjectStorageFacade`
+Contrato para tratar/remover referência do objeto no *Object Storage* quando aplicável.
+
+#### Métodos
+* `+ execute(input: RemoveLessonMaterialInput): Promise<LessonMaterialsOutput>`
+Remove um arquivo (`fileId`) da coleção `fileIds` de uma aula em estado `SCHEDULED` ou `TAUGHT`.
+
+#### RemoveLessonMaterialInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula alvo.
+* `+ fileId: string`
+Identificador do arquivo a ser removido.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LessonMaterialsOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ fileIds: string[]`
+Coleção atualizada de identificadores de materiais anexados na aula.
+
+### 4.2.9 MarkLessonAsTaughtService `«Application Service»`
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para obter os alunos com matrícula `ACTIVE` na turma e disciplina da aula.
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Contrato para gerar/habilitar os registros de chamada (`Attendance` com status inicial `PENDING`) para os alunos ativos da aula.
+
+#### Métodos
+* `+ execute(input: MarkLessonAsTaughtInput): Promise<MarkLessonAsTaughtOutput>`
+Valida se a aula está `SCHEDULED`, se `scheduledFor` não é data futura e se `content` não está vazio, transita para `TAUGHT` e aciona o *Attendance Tracking* para habilitar a chamada.
+
+#### MarkLessonAsTaughtInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula a ser marcada como ministrada.
+* `+ content: string`
+Descrição não vazia do conteúdo ministrado na aula.
+* `+ referenceDate: date`
+Data corrente de execução para impedir marcação de aula com data futura.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### MarkLessonAsTaughtOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ status: LessonStatus`
+Novo estado da aula (`TAUGHT`).
+* `+ attendanceSheetCount: number`
+Quantidade de registros de chamada (`PENDING`) gerados/habilitados no *Attendance Tracking*.
+
+### 4.2.10 CancelLessonService `«Application Service»`
+
+#### Atributos
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Contrato para garantir que a aula cancelada não gere pendência de chamada no *Attendance Tracking*.
+#### Métodos
+* `+ execute(input: CancelLessonInput): Promise<CancelLessonOutput>`
+Cancela uma aula em estado `SCHEDULED` (exigindo justificativa quando no mesmo dia ou conforme regra institucional), libera o horário na grade e remove pendência de chamada.
+
+#### CancelLessonInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula a ser cancelada.
+* `+ reason?: string | null`
+Justificativa do cancelamento (obrigatória no mesmo dia da aula ou conforme regra institucional).
+* `+ referenceDate: date`
+Data corrente para verificar se o cancelamento ocorre no mesmo dia de `scheduledFor`.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CancelLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula cancelada.
+* `+ status: LessonStatus`
+Estado final da aula (`CANCELED`).
+* `+ reason: string | null`
+Justificativa registrada, quando informada.
+
+### 4.2.11 GetLessonDetailsService `«Application Service»`
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para verificar se o aluno (`STUDENT`) possui matrícula `ACTIVE` na turma da aula e gerar/autorizar acesso aos materiais anexados.
+* `- storageFacade: ObjectStorageFacade`
+Contrato para fornecer URLs pré-assinadas dos materiais anexados conforme permissão do perfil.
+
+#### Métodos
+* `+ execute(input: GetLessonDetailsInput): Promise<GetLessonDetailsOutput>`
+Retorna os detalhes de uma aula agendada, ministrada ou cancelada aplicando as regras de visibilidade e acesso a materiais conforme o perfil autenticado.
+
+#### GetLessonDetailsInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula consultada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetLessonDetailsOutput `«DTO»`
+* `+ lesson: LessonProps`
+Snapshot da aula consultada.
+* `+ materialDownloadUrls: Array<{ fileId: string; url: string }>`
+URLs pré-assinadas para download dos materiais quando o ator for autorizado.
+
+### 4.2.12 ListTaughtLessonsHistoryService `«Application Service»`
+
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para restringir o escopo aos alunos/turmas vinculados quando o perfil for `STUDENT`.
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar vínculos de turma/disciplina/docente conforme o perfil solicitante.
+
+#### Métodos
+* `+ execute(input: ListTaughtLessonsHistoryInput): Promise<ListTaughtLessonsHistoryOutput>`
+Consulta o histórico de aulas ministradas (`TAUGHT`) com dados agregados e detalhados, paginação e respeitando as regras de visibilidade por perfil.
+
+#### ListTaughtLessonsHistoryInput `«DTO»`
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ classroomGroupId?: string`
+Filtro opcional por turma.
+* `+ subjectId?: string`
+Filtro opcional por disciplina.
+* `+ teacherId?: string`
+Filtro opcional por docente.
+* `+ startDate?: date`
+Data inicial opcional do período.
+* `+ endDate?: date`
+Data final opcional do período.
+* `+ page: number`
+Número da página para listagem paginada.
+* `+ pageSize: number`
+Tamanho da página.
+
+#### ListTaughtLessonsHistoryOutput `«DTO»`
+* `+ items: LessonProps[]`
+Lista paginada de aulas ministradas (`TAUGHT`).
+* `+ totalItems: number`
+Total de registros encontrados.
+* `+ totalWorkloadMinutes: number`
+Carga horária total agregada em minutos das aulas ministradas no filtro.
+
+## 4.2 Bounded Context: Lessons
+Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
+
+### 4.2.1 Lesson `«Aggregate Root»`
+#### Atributos
+* `- props: LessonProps`  
+  Informações necessárias para compor uma aula.
+
+#### Métodos
+* `+ static create(input: CreateLessonInput): Lesson`  
+  Cria uma nova aula para uma disciplina e turma com status inicial `SCHEDULED` e identificador `UUIDv7`.
+* `+ static with(input: LessonProps): Lesson`  
+  Reidrata os dados atuais da aula a partir do banco de dados, caso a entidade já exista.
+* `+ teach(): void`  
+  Marca a aula como ministrada no banco de dados, saindo do status `SCHEDULED` para o `TAUGHT`.
+* `+ addFile(): void`  
+  Anexa um arquivo na aula (pode ser anexado mais de um arquivo na aula) que serve como material de aula.
+* `+ removeFile(fileId: string): void`  
+  Remove um arquivo dos anexos.
+* `+ cancel(): void`  
+  Marca a aula como cancelada no banco de dados, saindo do status `SCHEDULED` para o `CANCELED`.
+* `+ get lessonId(): string`  
+  Retorna o identificador único da aula (`UUIDv7`).
+* `+ get status(): LessonStatus`  
+  Retorna o estado atual da aula (`SCHEDULED`, `TAUGHT` ou `CANCELED`).
+* `+ get classroomGroupId(): string`  
+  Retorna o identificador da turma (`ClassroomGroup`) vinculada à aula.
+* `+ get subjectId(): string`  
+  Retorna o identificador da disciplina (`Subject`) ministrada na aula.
+* `+ get memberId(): string`  
+  Retorna o identificador do professor/membro (`Member`) responsável pela aula.
+* `+ get content(): string`  
+  Retorna o conteúdo planejado ou ministrado na aula.
+* `+ get scheduledFor(): date`  
+  Retorna a data para a qual a aula foi agendada.
+* `+ get startTime(): time`  
+  Retorna o horário de início da aula.
+* `+ get endTime(): time`  
+  Retorna o horário de término da aula.
+* `+ get lessonDurationMinutes(): int`  
+  Retorna a duração total da aula em minutos.
+* `+ get fileIds(): string[]`  
+  Retorna os identificadores dos arquivos anexados na aula (materiais).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora em que o registro da aula foi criado.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização realizada na aula.
+
+### 4.2.2 LessonProps `«Snapshot»`
+#### Atributos
+* `+ lessonId: string`  
+  Identificador único da aula (`UUIDv7`).
+* `+ status: LessonStatus`  
+  Estado atual da aula (`SCHEDULED`, `TAUGHT`, `CANCELED`).
+* `+ classroomGroupId: string`  
+  Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectId: string`  
+  Referência ao `Subject` do Bounded Context de *Academic Catalog*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ content: string`  
+  Conteúdo planejado/ministrado na aula.
+* `+ scheduledFor: date`  
+  Data que a aula foi agendada.
+* `+ startTime: time`  
+  Horário de início da aula.
+* `+ endTime: time`  
+  Horário de término da aula.
+* `+ lessonDurationMinutes: int`  
+  Duração da aula.
+* `+ fileIds: string[]`  
+  Identificadores dos arquivos anexados na aula.
+* `+ createdAt: datetime`  
+  Data e hora de criação da aula.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da aula.
+
+### 4.2.3 CreateLessonInput `«DTO»`
+#### Atributos
+* `+ classroomGroupId: string`  
+  Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectId: string`  
+  Referência ao `Subject` do Bounded Context de *Academic Catalog*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ content: string`  
+  Conteúdo planejado/ministrado na aula.
+* `+ scheduledFor: date`  
+  Data que a aula foi agendada.
+* `+ startTime: time`  
+  Horário de início da aula.
+* `+ endTime: time`  
+  Horário de término da aula.
+* `+ lessonDurationMinutes: int`  
+  Duração da aula.
+
+### 4.2.4 LessonStatus `«Enum»`
+#### Valores
+* `SCHEDULED`  
+  Aula agendada.
+* `TAUGHT`  
+  Aula já foi ministrada.
+* `CANCELED`  
+  Aula cancelada.
+
+### 4.2.5 ScheduleLessonService `«Application Service»`
+
+#### Atributos
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar turma (`OPEN` ou `IN_PROGRESS`), vínculo da disciplina na oferta da turma e alocação do docente (`memberId`).
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar se o docente (`memberId`) existe, está `ACTIVE` e possui vínculo `TEACHER`.
+* `- lessonsQueryFacade: LessonsQueryFacade`
+Contrato interno/de leitura para checar conflito de horário (`scheduledFor`, `startTime`, `endTime`) na mesma turma ou mesmo docente em aulas `SCHEDULED` ou `TAUGHT`, bem como idempotência pela `X-Idempotency-Key`.
+
+#### Métodos
+* `+ execute(input: ScheduleLessonInput): Promise<ScheduleLessonOutput>`
+Valida permissões, idempotência, janela operacional do colégio, duração, conflitos de horário e alocações, criando uma `Lesson` com status `SCHEDULED` e identificador `UUIDv7`.
+
+#### ScheduleLessonInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`).
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`).
+* `+ memberId: string`
+Identificador do professor (`Member`) responsável pela aula.
+* `+ content: string`
+Conteúdo planejado da aula.
+* `+ scheduledFor: date`
+Data agendada para a aula.
+* `+ startTime: time`
+Horário de início da aula.
+* `+ endTime: time`
+Horário de término da aula.
+* `+ lessonDurationMinutes: int`
+Duração total da aula em minutos.
+
+#### ScheduleLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador (`UUIDv7`) da aula criada ou já existente para a `idempotencyKey`.
+* `+ status: LessonStatus`
+Estado resultante da aula (`SCHEDULED`).
+
+### 4.2.6 UpdateLessonService `«Application Service»`
+
+#### Atributos
+* `- lessonsQueryFacade: LessonsQueryFacade`
+Contrato interno/de leitura para verificar sobreposição de horário da turma ou do docente quando data/horário forem alterados.
+#### Métodos
+* `+ execute(input: UpdateLessonInput): Promise<UpdateLessonOutput>`
+Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando janela operacional e conflitos de horário se necessário.
+
+#### UpdateLessonInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula planejada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular da aula).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ content?: string`
+Novo conteúdo planejado.
+* `+ scheduledFor?: date`
+Nova data agendada.
+* `+ startTime?: time`
+Novo horário de início.
+* `+ endTime?: time`
+Novo horário de término.
+* `+ lessonDurationMinutes?: int`
+Nova duração em minutos.
+
+#### UpdateLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula atualizada.
+* `+ status: LessonStatus`
+Estado atual da aula (`SCHEDULED`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.2.7 AttachLessonMaterialService `«Application Service»`
+#### Atributos
+* `- storageFacade: ObjectStorageFacade`
+Contrato para verificar se o arquivo (`fileId`) existe no *Object Storage* (S3) com metadados válidos e dentro dos limites de tamanho/extensão.
+
+#### Métodos
+* `+ execute(input: AttachLessonMaterialInput): Promise<LessonMaterialsOutput>`
+Anexa um arquivo (`fileId`) a uma aula em estado `SCHEDULED` ou `TAUGHT` após validar a existência e os metadados do objeto no storage.
+
+#### AttachLessonMaterialInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula alvo.
+* `+ fileId: string`
+Identificador do arquivo previamente enviado ao *Object Storage*.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LessonMaterialsOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ fileIds: string[]`
+Coleção atualizada de identificadores de materiais anexados na aula.
+
+### 4.2.8 RemoveLessonMaterialService `«Application Service»`
+#### Atributos
+* `- storageFacade: ObjectStorageFacade`
+Contrato para tratar/remover referência do objeto no *Object Storage* quando aplicável.
+
+#### Métodos
+* `+ execute(input: RemoveLessonMaterialInput): Promise<LessonMaterialsOutput>`
+Remove um arquivo (`fileId`) da coleção `fileIds` de uma aula em estado `SCHEDULED` ou `TAUGHT`.
+
+#### RemoveLessonMaterialInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula alvo.
+* `+ fileId: string`
+Identificador do arquivo a ser removido.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar se é o docente titular).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LessonMaterialsOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ fileIds: string[]`
+Coleção atualizada de identificadores de materiais anexados na aula.
+
+### 4.2.9 MarkLessonAsTaughtService `«Application Service»`
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para obter os alunos com matrícula `ACTIVE` na turma e disciplina da aula.
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Contrato para gerar/habilitar os registros de chamada (`Attendance` com status inicial `PENDING`) para os alunos ativos da aula.
+
+#### Métodos
+* `+ execute(input: MarkLessonAsTaughtInput): Promise<MarkLessonAsTaughtOutput>`
+Valida se a aula está `SCHEDULED`, se `scheduledFor` não é data futura e se `content` não está vazio, transita para `TAUGHT` e aciona o *Attendance Tracking* para habilitar a chamada.
+
+#### MarkLessonAsTaughtInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula a ser marcada como ministrada.
+* `+ content: string`
+Descrição não vazia do conteúdo ministrado na aula.
+* `+ referenceDate: date`
+Data corrente de execução para impedir marcação de aula com data futura.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### MarkLessonAsTaughtOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula.
+* `+ status: LessonStatus`
+Novo estado da aula (`TAUGHT`).
+* `+ attendanceSheetCount: number`
+Quantidade de registros de chamada (`PENDING`) gerados/habilitados no *Attendance Tracking*.
+
+### 4.2.10 CancelLessonService `«Application Service»`
+
+#### Atributos
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Contrato para garantir que a aula cancelada não gere pendência de chamada no *Attendance Tracking*.
+#### Métodos
+* `+ execute(input: CancelLessonInput): Promise<CancelLessonOutput>`
+Cancela uma aula em estado `SCHEDULED` (exigindo justificativa quando no mesmo dia ou conforme regra institucional), libera o horário na grade e remove pendência de chamada.
+
+#### CancelLessonInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula a ser cancelada.
+* `+ reason?: string | null`
+Justificativa do cancelamento (obrigatória no mesmo dia da aula ou conforme regra institucional).
+* `+ referenceDate: date`
+Data corrente para verificar se o cancelamento ocorre no mesmo dia de `scheduledFor`.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar titularidade quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CancelLessonOutput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula cancelada.
+* `+ status: LessonStatus`
+Estado final da aula (`CANCELED`).
+* `+ reason: string | null`
+Justificativa registrada, quando informada.
+
+### 4.2.11 GetLessonDetailsService `«Application Service»`
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para verificar se o aluno (`STUDENT`) possui matrícula `ACTIVE` na turma da aula e gerar/autorizar acesso aos materiais anexados.
+* `- storageFacade: ObjectStorageFacade`
+Contrato para fornecer URLs pré-assinadas dos materiais anexados conforme permissão do perfil.
+
+#### Métodos
+* `+ execute(input: GetLessonDetailsInput): Promise<GetLessonDetailsOutput>`
+Retorna os detalhes de uma aula agendada, ministrada ou cancelada aplicando as regras de visibilidade e acesso a materiais conforme o perfil autenticado.
+
+#### GetLessonDetailsInput `«DTO»`
+* `+ lessonId: string`
+Identificador da aula consultada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetLessonDetailsOutput `«DTO»`
+* `+ lesson: LessonProps`
+Snapshot da aula consultada.
+* `+ materialDownloadUrls: Array<{ fileId: string; url: string }>`
+URLs pré-assinadas para download dos materiais quando o ator for autorizado.
+
+### 4.2.12 ListTaughtLessonsHistoryService `«Application Service»`
+
+#### Atributos
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para restringir o escopo aos alunos/turmas vinculados quando o perfil for `STUDENT`.
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar vínculos de turma/disciplina/docente conforme o perfil solicitante.
+
+#### Métodos
+* `+ execute(input: ListTaughtLessonsHistoryInput): Promise<ListTaughtLessonsHistoryOutput>`
+Consulta o histórico de aulas ministradas (`TAUGHT`) com dados agregados e detalhados, paginação e respeitando as regras de visibilidade por perfil.
+
+#### ListTaughtLessonsHistoryInput `«DTO»`
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ classroomGroupId?: string`
+Filtro opcional por turma.
+* `+ subjectId?: string`
+Filtro opcional por disciplina.
+* `+ teacherId?: string`
+Filtro opcional por docente.
+* `+ startDate?: date`
+Data inicial opcional do período.
+* `+ endDate?: date`
+Data final opcional do período.
+* `+ page: number`
+Número da página para listagem paginada.
+* `+ pageSize: number`
+Tamanho da página.
+
+#### ListTaughtLessonsHistoryOutput `«DTO»`
+* `+ items: LessonProps[]`
+Lista paginada de aulas ministradas (`TAUGHT`).
+* `+ totalItems: number`
+Total de registros encontrados.
+* `+ totalWorkloadMinutes: number`
+Carga horária total agregada em minutos das aulas ministradas no filtro.
 
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
@@ -521,6 +1535,627 @@ Contexto delimitado responsável pelo registro diário de chamada, cálculo de f
   Justificativa aprovada.
 * `REJECTED`  
   Justificativa reprovada.
+
+### 4.3.9 RecordAttendanceService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para validar se a aula (`lessonId`) está no estado `TAUGHT`, obter data de realização (prazo regimental) e checar titularidade do docente (`TEACHER`).
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para validar se o aluno (`memberId`) possui matrícula `ACTIVE` na turma e disciplina da aula.
+
+#### Métodos
+
+* `+ execute(input: RecordAttendanceInput): Promise<RecordAttendanceOutput>`
+Valida aula `TAUGHT`, matrícula `ACTIVE`, prazo regimental e permissão do ator, transicionando a frequência de `PENDING` para `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE` e recalculando o percentual acumulado do aluno.
+
+#### RecordAttendanceInput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência (`UUIDv7`).
+* `+ status: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
+Status lançado na chamada (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ referenceDate: datetime`
+Data e hora correntes para validar o prazo regimental de lançamento.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade da aula quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RecordAttendanceOutput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência atualizado.
+* `+ status: AttendanceStatus`
+Novo status da frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência do aluno na disciplina após o lançamento.
+* `+ belowMinimumAlert: boolean`
+Sinaliza se o índice acumulado ficou abaixo do mínimo regimental exigido.
+
+### 4.3.10 UpdateAttendanceService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para obter a data da aula e validar titularidade do docente e prazo regimental (dispensado para `COORDINATOR` com autorização especial).
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para verificar se existe `AbsenceJustification` em estado `PENDING` vinculada ao `attendanceId`.
+
+#### Métodos
+
+* `+ execute(input: UpdateAttendanceInput): Promise<UpdateAttendanceOutput>`
+Retifica um registro de frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`), bloqueando alterações em `EXCUSED_ABSENCE` ou com justificativa `PENDING`, e recalcula o percentual de frequência.
+
+#### UpdateAttendanceInput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência a ser retificado.
+* `+ newStatus: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
+Novo status de frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ specialAuthorization?: boolean`
+Indica autorização especial de coordenação para retificação fora do prazo padrão.
+* `+ referenceDate: datetime`
+Data e hora correntes para validação de prazo regimental.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### UpdateAttendanceOutput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência retificado.
+* `+ previousStatus: AttendanceStatus`
+Status anterior antes da retificação.
+* `+ currentStatus: AttendanceStatus`
+Novo status aplicado (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência recalculado.
+
+### 4.3.11 RequestAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para consultar a data da aula (`scheduledFor`) e validar o prazo limite de submissão quando acionado por `STUDENT`.
+* `- storageFacade: ObjectStorageFacade`
+Contrato para validar a existência prévia do documento comprobatório (`fileId`) no *Object Storage* (S3), quando informado.
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e impedir duplicidade de justificativa `PENDING` ou `APPROVED` para o mesmo `attendanceId`.
+
+#### Métodos
+
+* `+ execute(input: RequestAbsenceJustificationInput): Promise<RequestAbsenceJustificationOutput>`
+Valida idempotência, titularidade, prazo limite, status da frequência (`ABSENT` ou `PARTIAL_ABSENCE`) e documento no S3, criando uma `AbsenceJustification` em status `PENDING`.
+
+#### RequestAbsenceJustificationInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ attendanceId: string`
+Identificador da frequência (`ABSENT` ou `PARTIAL_ABSENCE`) alvo da justificativa.
+* `+ reason: string`
+Motivo obrigatório informado para a ausência.
+* `+ fileId: string | null`
+Identificador opcional do documento comprobatório previamente enviado ao S3.
+* `+ referenceDate: date`
+Data corrente para validar o prazo de submissão contado a partir da data da aula.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade quando `actorRole === STUDENT`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RequestAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador (`UUIDv7`) da justificativa criada ou já existente para a `idempotencyKey`.
+* `+ attendanceId: string`
+Identificador da frequência vinculada.
+* `+ status: AbsenceJustificationStatus`
+Estado inicial da justificativa (`PENDING`).
+
+### 4.3.12 ApproveAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para recalcular o índice acumulado de frequência do aluno na disciplina após o abono.
+
+#### Métodos
+
+* `+ execute(input: ApproveAbsenceJustificationInput): Promise<ApproveAbsenceJustificationOutput>`
+Aprova uma justificativa `PENDING` (`APPROVED`), transita atomicamente a frequência vinculada para `EXCUSED_ABSENCE`, grava o parecer e recalcula o percentual de frequência.
+
+#### ApproveAbsenceJustificationInput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa pendente a ser aprovada.
+* `+ response?: string | null`
+Parecer administrativo/pedagógico sobre o deferimento.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ApproveAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa aprovada.
+* `+ justificationStatus: AbsenceJustificationStatus`
+Estado final da justificativa (`APPROVED`).
+* `+ attendanceId: string`
+Identificador da frequência abonada.
+* `+ attendanceStatus: AttendanceStatus`
+Estado final da frequência (`EXCUSED_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência recalculado após o abono.
+
+### 4.3.13 RejectAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para consultar o índice atual de frequência do aluno sem aplicação de abono.
+
+#### Métodos
+
+* `+ execute(input: RejectAbsenceJustificationInput): Promise<RejectAbsenceJustificationOutput>`
+Indefere uma justificativa `PENDING` (`REJECTED`) exigindo parecer explicativo (`response` não vazio) e mantendo inalterado o status da frequência (`ABSENT` ou `PARTIAL_ABSENCE`).
+
+#### RejectAbsenceJustificationInput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa pendente a ser indeferida.
+* `+ response: string`
+Parecer obrigatório informando o motivo do indeferimento ao aluno.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RejectAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa indeferida.
+* `+ justificationStatus: AbsenceJustificationStatus`
+Estado final da justificativa (`REJECTED`).
+* `+ attendanceId: string`
+Identificador da frequência vinculada.
+* `+ attendanceStatus: AttendanceStatus`
+Status mantido da frequência (`ABSENT` ou `PARTIAL_ABSENCE`).
+
+### 4.3.14 GetStudentAttendanceSummaryService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar vínculo docente/turma quando consultado por `TEACHER` e obter parâmetros mínimos de frequência da disciplina/curso.
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para validar matrículas ativas/históricas e escopo de acesso.
+
+#### Métodos
+
+* `+ execute(input: GetStudentAttendanceSummaryInput): Promise<GetStudentAttendanceSummaryOutput>`
+Consulta o histórico e o percentual acumulado de frequência por aluno ou por turma aplicando isolamento de acesso (`STUDENT` acessa apenas os próprios dados) e sinalizando alertas de risco de reprovação por falta.
+
+#### GetStudentAttendanceSummaryInput `«DTO»`
+
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ studentId?: string`
+Filtro opcional por aluno (`Member`).
+* `+ classroomGroupId?: string`
+Filtro opcional por turma (`ClassroomGroup`).
+* `+ subjectId?: string`
+Filtro opcional por disciplina (`Subject`).
+* `+ page: number`
+Número da página para listagem paginada.
+* `+ pageSize: number`
+Tamanho da página.
+
+#### GetStudentAttendanceSummaryOutput `«DTO»`
+
+* `+ items: Array<{ attendance: AttendanceProps; attendancePercentage: number; dropoutRiskAlert: boolean }>`
+Lista paginada com os registros de frequência, percentual acumulado e alerta de risco de reprovação por falta.
+* `+ totalItems: number`
+Total de registros encontrados no filtro.
+
+## 4.3 Bounded Context: Attendance Tracking
+Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
+
+### 4.3.1 Attendance `«Aggregate Root»`
+#### Atributos
+* `- props: AttendanceProps`  
+  Informações necessárias para compor uma frequência.
+
+#### Métodos
+* `+ static create(input: CreateAttendanceInput): Attendance`  
+  Cria uma nova frequência para uma aula e aluno com status inicial `PENDING` e identificador `UUIDv7`.
+* `+ static with(input: AttendanceProps): Attendance`  
+  Reidrata os dados atuais da frequência a partir do banco de dados, caso a entidade já exista.
+* `+ markAsPresent(): void`  
+  Marca o aluno com presença.
+* `+ markAsAbsent(): void`  
+  Marca o aluno com falta.
+* `+ justifyAbsent(input: CreateAbsenceJustificationInput): AbsenceJustification`  
+  Abre uma solicitação para justificar a falta.
+* `+ markAsExcusedAbsence(): void`  
+  Marca o aluno com falta justificada.
+* `+ get attendanceId(): string`  
+  Retorna o identificador único da frequência.
+* `+ get status(): AttendanceStatus`  
+  Retorna o status da frequência.
+* `+ get lessonId(): string`  
+  Retorna o identificador da aula vinculada.
+* `+ get memberId(): string`  
+  Retorna o identificador do membro (aluno) vinculado.
+* `+ get createdAt(): datetime`  
+  Retorna a data e hora de criação da frequência.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e hora da última atualização da frequência.
+
+### 4.3.2 AttendanceProps `«Snapshot»`
+#### Atributos
+* `+ attendanceId: string`  
+  Identificador único da frequência do aluno (`UUIDv7`).
+* `+ status: AttendanceStatus`  
+  Estado atual da frequência (`PENDING`, `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`).
+* `+ lessonId: string`  
+  Referência ao `Lesson` do Bounded Context de *Lessons*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ createdAt: datetime`  
+  Data e hora de criação da frequência.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da frequência.
+
+### 4.3.3 CreateAttendanceInput `«DTO»`
+#### Atributos
+* `+ lessonId: string`  
+  Referência ao `Lesson` do Bounded Context de *Lessons*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+
+### 4.3.4 AttendanceStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Frequência pendente atualização (estado inicial).
+* `PRESENT`  
+  Aluno com presença.
+* `ABSENT`  
+  Aluno com falta.
+* `PARTIAL_ABSENCE`  
+  Aluno com falta parcial.
+* `EXCUSED_ABSENCE`  
+  Aluno com falta efetivamente justificada.
+
+### 4.3.5 AbsenceJustification `«Entity»`
+
+#### Atributos
+* `- props: AbsenceJustificationProps`  
+  Informações necessárias para compor uma justificativa de falta.
+#### Métodos
+* `+ static create(input: CreateAbsenceJustificationInput): AbsenceJustification`  
+  Cria uma nova justificativa de falta com status inicial `PENDING` e identificador `UUIDv7`.
+* `+ static with(input: AbsenceJustificationProps): AbsenceJustification`  
+  Reidrata os dados atuais da justificativa de falta a partir do banco de dados, caso a entidade já exista.
+* `+ approve(): void`  
+  Aprova a justificativa de falta do aluno.
+* `+ reject(): void`  
+  Reprova a justificativa de falta do aluno.
+* `+ get absenceJustificationId(): string`  
+  Retorna o identificador único da justificativa.
+* `+ get attendanceId(): string`  
+  Retorna o identificador da frequência vinculada.
+* `+ get fileId(): string`  
+  Retorna o identificador do arquivo anexado na justificativa.
+* `+ get reason(): string`  
+  Retorna o motivo do aluno na justificativa.
+* `+ get response(): string | null`  
+  Retorna o parecer da secretaria/coordenação sobre a justificativa do aluno.
+* `+ get createdAt(): datetime`  
+  Retorna a data e hora de criação da justificativa.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e hora da última atualização da justificativa.
+
+### 4.3.6 AbsenceJustificationProps `«Snapshot»`
+#### Atributos
+* `+ absenceJustificationId: string`  
+  Identificador único da justificativa de falta (`UUIDv7`).
+* `+ attendanceId: string`  
+  Referência da frequência que ficou com status `ABSENT` ou `PARTIAL_ABSENCE`.
+* `+ status: AbsenceJustificationStatus`  
+  Estado atual da justificativa de falta (`PENDING`, `APPROVED`, `REJECTED`).
+* `+ fileId: string | null`  
+  Identificador único do arquivo para comprovar justificativa de falta do aluno.
+* `+ reason: string`  
+  Motivo da falta do aluno.
+* `+ response: string | null`  
+  Resposta da secretaria/coordenação em relação a justificativa de falta do aluno.
+* `+ createdAt: datetime`  
+  Data e hora de criação da frequência.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da frequência.
+
+### 4.3.7 CreateAbsenceJustificationInput `«DTO»`
+#### Atributos
+* `+ fileId: string | null`  
+  Identificador único do arquivo para comprovar justificativa de falta do aluno.
+* `+ reason: string`  
+  Motivo da falta do aluno.
+
+### 4.3.8 AbsenceJustificationStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Justificativa pendente aprovação/reprovação.
+* `APPROVED`  
+  Justificativa aprovada.
+* `REJECTED`  
+  Justificativa reprovada.
+
+### 4.3.9 RecordAttendanceService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para validar se a aula (`lessonId`) está no estado `TAUGHT`, obter data de realização (prazo regimental) e checar titularidade do docente (`TEACHER`).
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para validar se o aluno (`memberId`) possui matrícula `ACTIVE` na turma e disciplina da aula.
+
+#### Métodos
+
+* `+ execute(input: RecordAttendanceInput): Promise<RecordAttendanceOutput>`
+Valida aula `TAUGHT`, matrícula `ACTIVE`, prazo regimental e permissão do ator, transicionando a frequência de `PENDING` para `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE` e recalculando o percentual acumulado do aluno.
+
+#### RecordAttendanceInput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência (`UUIDv7`).
+* `+ status: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
+Status lançado na chamada (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ referenceDate: datetime`
+Data e hora correntes para validar o prazo regimental de lançamento.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade da aula quando `actorRole === TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RecordAttendanceOutput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência atualizado.
+* `+ status: AttendanceStatus`
+Novo status da frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência do aluno na disciplina após o lançamento.
+* `+ belowMinimumAlert: boolean`
+Sinaliza se o índice acumulado ficou abaixo do mínimo regimental exigido.
+
+### 4.3.10 UpdateAttendanceService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para obter a data da aula e validar titularidade do docente e prazo regimental (dispensado para `COORDINATOR` com autorização especial).
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para verificar se existe `AbsenceJustification` em estado `PENDING` vinculada ao `attendanceId`.
+
+#### Métodos
+
+* `+ execute(input: UpdateAttendanceInput): Promise<UpdateAttendanceOutput>`
+Retifica um registro de frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`), bloqueando alterações em `EXCUSED_ABSENCE` ou com justificativa `PENDING`, e recalcula o percentual de frequência.
+
+#### UpdateAttendanceInput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência a ser retificado.
+* `+ newStatus: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
+Novo status de frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ specialAuthorization?: boolean`
+Indica autorização especial de coordenação para retificação fora do prazo padrão.
+* `+ referenceDate: datetime`
+Data e hora correntes para validação de prazo regimental.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### UpdateAttendanceOutput `«DTO»`
+
+* `+ attendanceId: string`
+Identificador do registro de frequência retificado.
+* `+ previousStatus: AttendanceStatus`
+Status anterior antes da retificação.
+* `+ currentStatus: AttendanceStatus`
+Novo status aplicado (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência recalculado.
+
+### 4.3.11 RequestAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para consultar a data da aula (`scheduledFor`) e validar o prazo limite de submissão quando acionado por `STUDENT`.
+* `- storageFacade: ObjectStorageFacade`
+Contrato para validar a existência prévia do documento comprobatório (`fileId`) no *Object Storage* (S3), quando informado.
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e impedir duplicidade de justificativa `PENDING` ou `APPROVED` para o mesmo `attendanceId`.
+
+#### Métodos
+
+* `+ execute(input: RequestAbsenceJustificationInput): Promise<RequestAbsenceJustificationOutput>`
+Valida idempotência, titularidade, prazo limite, status da frequência (`ABSENT` ou `PARTIAL_ABSENCE`) e documento no S3, criando uma `AbsenceJustification` em status `PENDING`.
+
+#### RequestAbsenceJustificationInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ attendanceId: string`
+Identificador da frequência (`ABSENT` ou `PARTIAL_ABSENCE`) alvo da justificativa.
+* `+ reason: string`
+Motivo obrigatório informado para a ausência.
+* `+ fileId: string | null`
+Identificador opcional do documento comprobatório previamente enviado ao S3.
+* `+ referenceDate: date`
+Data corrente para validar o prazo de submissão contado a partir da data da aula.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (usado para validar titularidade quando `actorRole === STUDENT`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RequestAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador (`UUIDv7`) da justificativa criada ou já existente para a `idempotencyKey`.
+* `+ attendanceId: string`
+Identificador da frequência vinculada.
+* `+ status: AbsenceJustificationStatus`
+Estado inicial da justificativa (`PENDING`).
+
+### 4.3.12 ApproveAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para recalcular o índice acumulado de frequência do aluno na disciplina após o abono.
+
+#### Métodos
+
+* `+ execute(input: ApproveAbsenceJustificationInput): Promise<ApproveAbsenceJustificationOutput>`
+Aprova uma justificativa `PENDING` (`APPROVED`), transita atomicamente a frequência vinculada para `EXCUSED_ABSENCE`, grava o parecer e recalcula o percentual de frequência.
+
+#### ApproveAbsenceJustificationInput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa pendente a ser aprovada.
+* `+ response?: string | null`
+Parecer administrativo/pedagógico sobre o deferimento.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ApproveAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa aprovada.
+* `+ justificationStatus: AbsenceJustificationStatus`
+Estado final da justificativa (`APPROVED`).
+* `+ attendanceId: string`
+Identificador da frequência abonada.
+* `+ attendanceStatus: AttendanceStatus`
+Estado final da frequência (`EXCUSED_ABSENCE`).
+* `+ attendancePercentage: number`
+Percentual acumulado de frequência recalculado após o abono.
+
+### 4.3.13 RejectAbsenceJustificationService `«Application Service»`
+
+#### Atributos
+
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para consultar o índice atual de frequência do aluno sem aplicação de abono.
+
+#### Métodos
+
+* `+ execute(input: RejectAbsenceJustificationInput): Promise<RejectAbsenceJustificationOutput>`
+Indefere uma justificativa `PENDING` (`REJECTED`) exigindo parecer explicativo (`response` não vazio) e mantendo inalterado o status da frequência (`ABSENT` ou `PARTIAL_ABSENCE`).
+
+#### RejectAbsenceJustificationInput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa pendente a ser indeferida.
+* `+ response: string`
+Parecer obrigatório informando o motivo do indeferimento ao aluno.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RejectAbsenceJustificationOutput `«DTO»`
+
+* `+ absenceJustificationId: string`
+Identificador da justificativa indeferida.
+* `+ justificationStatus: AbsenceJustificationStatus`
+Estado final da justificativa (`REJECTED`).
+* `+ attendanceId: string`
+Identificador da frequência vinculada.
+* `+ attendanceStatus: AttendanceStatus`
+Status mantido da frequência (`ABSENT` ou `PARTIAL_ABSENCE`).
+
+### 4.3.14 GetStudentAttendanceSummaryService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar vínculo docente/turma quando consultado por `TEACHER` e obter parâmetros mínimos de frequência da disciplina/curso.
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para validar matrículas ativas/históricas e escopo de acesso.
+
+#### Métodos
+
+* `+ execute(input: GetStudentAttendanceSummaryInput): Promise<GetStudentAttendanceSummaryOutput>`
+Consulta o histórico e o percentual acumulado de frequência por aluno ou por turma aplicando isolamento de acesso (`STUDENT` acessa apenas os próprios dados) e sinalizando alertas de risco de reprovação por falta.
+
+#### GetStudentAttendanceSummaryInput `«DTO»`
+
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ studentId?: string`
+Filtro opcional por aluno (`Member`).
+* `+ classroomGroupId?: string`
+Filtro opcional por turma (`ClassroomGroup`).
+* `+ subjectId?: string`
+Filtro opcional por disciplina (`Subject`).
+* `+ page: number`
+Número da página para listagem paginada.
+* `+ pageSize: number`
+Tamanho da página.
+
+#### GetStudentAttendanceSummaryOutput `«DTO»`
+
+* `+ items: Array<{ attendance: AttendanceProps; attendancePercentage: number; dropoutRiskAlert: boolean }>`
+Lista paginada com os registros de frequência, percentual acumulado e alerta de risco de reprovação por falta.
+* `+ totalItems: number`
+Total de registros encontrados no filtro.
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
@@ -677,6 +2312,301 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `ADMINISTRATIVE_STAFF`  
   Funcionário da secretaria/administrativo.
 
+### 4.4.6 RegisterMemberService `«Application Service»`
+
+#### Atributos
+
+* `- iamFacade: IamFacade`
+Contrato para validar existência, status `ACTIVE`, ausência de vínculo prévio e compatibilidade de `role` com `memberAffiliationType` quando `userId` for informado.
+* `- peopleQueryFacade: PeopleQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf`, `cnpj` e `email`.
+
+#### Métodos
+
+* `+ execute(input: RegisterMemberInput): Promise<RegisterMemberOutput>`
+Valida idempotência, formato/dígitos de CPF/CNPJ/e-mail, campos obrigatórios de contato/endereço e vínculo opcional com `User` no IAM, criando um `Member` com status `ACTIVE` e identificador `UUIDv7`.
+
+#### RegisterMemberInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ userId: string | null`
+Identificador opcional de `User` no IAM a ser associado no cadastro.
+* `+ cpf: string`
+CPF do membro.
+* `+ cnpj: string | null`
+CNPJ opcional do membro.
+* `+ phoneCountryCode: string`
+Código DDI do telefone.
+* `+ phoneAreaCode: string`
+Código DDD do telefone.
+* `+ phoneNumber: string`
+Número do telefone sem DDI/DDD.
+* `+ email: string`
+Endereço de e-mail do membro.
+* `+ addressStreet: string`
+Logradouro do endereço.
+* `+ addressNumber: string`
+Número do endereço.
+* `+ addressComplement: string | null`
+Complemento opcional do endereço.
+* `+ addressNeighborhood: string`
+Bairro do endereço.
+* `+ addressCity: string`
+Cidade do endereço.
+* `+ addressState: string`
+Estado/UF do endereço.
+* `+ addressZipCode: string`
+CEP do endereço.
+* `+ addressCountry: string`
+País do endereço.
+* `+ memberAffiliationType: MemberAffiliationType`
+Tipo de vínculo institucional (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RegisterMemberOutput `«DTO»`
+
+* `+ memberId: string`
+Identificador (`UUIDv7`) do membro cadastrado ou já existente para a `idempotencyKey`.
+* `+ status: MemberStatus`
+Estado inicial do membro (`ACTIVE`).
+
+### 4.4.7 LinkUserToMemberService `«Application Service»`
+
+#### Atributos
+
+* `- iamFacade: IamFacade`
+Contrato para validar se o `userId` existe, está `ACTIVE`, não está associado a outro membro e possui `role` compatível com o `memberAffiliationType`.
+
+#### Métodos
+
+* `+ execute(input: LinkUserToMemberInput): Promise<LinkUserToMemberOutput>`
+Associa permanentemente um `User` (`ACTIVE` e compatível) a um `Member` (`ACTIVE` e sem `userId` prévio).
+
+#### LinkUserToMemberInput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro alvo.
+* `+ userId: string`
+Identificador do usuário no IAM a ser vinculado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### LinkUserToMemberOutput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro atualizado.
+* `+ userId: string`
+Identificador do usuário vinculado.
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.4.8 UpdateMemberDetailsService `«Application Service»`
+
+#### Atributos
+
+* `- peopleQueryFacade: PeopleQueryFacade`
+Contrato interno/de leitura para verificar unicidade quando `email` ou `cnpj` forem alterados.
+* `- iamFacade: IamFacade`
+Contrato para sincronizar alteração de e-mail de contato com o IAM quando aplicável por solicitação administrativa.
+
+#### Métodos
+
+* `+ execute(input: UpdateMemberDetailsInput): Promise<UpdateMemberDetailsOutput>`
+Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `cpf` ou `memberAffiliationType` por conta própria) e validando unicidade de `email`/`cnpj`.
+
+#### UpdateMemberDetailsInput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro a ser atualizado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ syncEmailWithIam?: boolean`
+Indica se alteração administrativa de e-mail deve ser sincronizada no IAM.
+* `+ cnpj?: string | null`
+Novo CNPJ (quando permitido e alterado).
+* `+ phoneCountryCode?: string`
+Novo DDI.
+* `+ phoneAreaCode?: string`
+Novo DDD.
+* `+ phoneNumber?: string`
+Novo número de telefone.
+* `+ email?: string`
+Novo e-mail.
+* `+ addressStreet?: string`
+Novo logradouro.
+* `+ addressNumber?: string`
+Novo número de endereço.
+* `+ addressComplement?: string | null`
+Novo complemento.
+* `+ addressNeighborhood?: string`
+Novo bairro.
+* `+ addressCity?: string`
+Nova cidade.
+* `+ addressState?: string`
+Novo estado/UF.
+* `+ addressZipCode?: string`
+Novo CEP.
+* `+ addressCountry?: string`
+Novo país.
+
+#### UpdateMemberDetailsOutput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro atualizado.
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.4.9 InactivateMemberService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para verificar se o membro (ex.: `TEACHER`) possui aulas `SCHEDULED` futuras sem substituto definido.
+* `- iamFacade: IamFacade`
+Contrato para revogar/inativar o acesso de login quando o membro possuir `userId` vinculado.
+
+#### Métodos
+
+* `+ execute(input: InactivateMemberInput): Promise<InactivateMemberOutput>`
+Valida status `ACTIVE` e ausência de vínculos operacionais impeditivos, transita o membro para `INACTIVE` e notifica o IAM via Facade se houver `userId` vinculado.
+
+#### InactivateMemberInput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro a ser inativado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### InactivateMemberOutput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro.
+* `+ status: MemberStatus`
+Novo estado do membro (`INACTIVE`).
+* `+ iamAccessRevoked: boolean`
+Indica se o acesso no IAM foi revogado/inativado.
+
+### 4.4.10 ReactivateMemberService `«Application Service»`
+
+#### Atributos
+
+* `- iamFacade: IamFacade`
+Contrato opcional para reabilitar acesso no IAM conforme política, quando aplicável.
+
+#### Métodos
+
+* `+ execute(input: ReactivateMemberInput): Promise<ReactivateMemberOutput>`
+Valida status `INACTIVE` e transita o membro para `ACTIVE`, atualizando `updatedAt`.
+
+#### ReactivateMemberInput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro a ser reativado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ReactivateMemberOutput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro.
+* `+ status: MemberStatus`
+Novo estado do membro (`ACTIVE`).
+
+### 4.4.11 GetMemberService `«Application Service»`
+
+#### Atributos
+
+* `- peopleQueryFacade: PeopleQueryFacade`
+Contrato interno/de leitura para consulta de membro com mascaramento de dados sensíveis conforme perfil/LGPD.
+
+#### Métodos
+
+* `+ execute(input: GetMemberInput): Promise<GetMemberOutput>`
+Consulta os dados cadastrais de um membro aplicando controle de acesso por perfil e mascaramento de dados sensíveis quando exigido.
+
+#### GetMemberInput `«DTO»`
+
+* `+ memberId: string`
+Identificador do membro consultado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetMemberOutput `«DTO»`
+
+* `+ member: MemberProps`
+Snapshot do membro retornado conforme permissões e políticas de dados sensíveis.
+
+### 4.4.12 MemberRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(memberId: string): Promise<Member null |>`
+Busca um membro pelo identificador único (`UUIDv7`) e reidrata o agregado via `Member.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member null |>`
+Busca um membro previamente cadastrado a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
+* `+ findByCpf(cpf: string): Promise<Member null |>`
+Busca um membro pelo CPF para validar unicidade no cadastro ou atualização.
+* `+ findByCnpj(cnpj: string): Promise<Member null |>`
+Busca um membro pelo CNPJ (quando informado) para validar unicidade.
+* `+ findByEmail(email: string): Promise<Member null |>`
+Busca um membro pelo e-mail para validar unicidade.
+* `+ findByUserId(userId: string): Promise<Member null |>`
+Busca o membro associado a um `userId` do IAM para verificar ausência de vínculo duplicado ou resolver o titular.
+* `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
+Persiste o snapshot inicial do membro (`toSnapshot()`) com `idempotencyKey` única e o registro de auditoria correspondente.
+* `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
+Persiste alterações cadastrais, vínculo de `userId` ou transição de status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
+
+
+
+### 4.4.13 DrizzleORMMemberRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(memberId: string): Promise<Member null |>`
+Consulta a tabela `members` pelo `member_id` e reidrata via `Member.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member null |>`
+Consulta a coluna `idempotency_key` única na tabela `members` e reidrata via `Member.with(snapshot)` se já existir.
+* `+ findByCpf(cpf: string): Promise<Member null |>`
+Consulta a tabela `members` filtrando por `cpf` para checagem de unicidade.
+* `+ findByCnpj(cnpj: string): Promise<Member null |>`
+Consulta a tabela `members` filtrando por `cnpj` quando preenchido.
+* `+ findByEmail(email: string): Promise<Member null |>`
+Consulta a tabela `members` filtrando por `email` para checagem de unicidade.
+* `+ findByUserId(userId: string): Promise<Member null |>`
+Consulta a tabela `members` filtrando por `user_id` e reidrata via `Member.with(snapshot)` quando encontrado.
+* `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
+Insere o snapshot do membro (`member.toSnapshot()`) na tabela `members` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento imutável na trilha de auditoria.
+* `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
+Atualiza os campos da tabela `members` via `member.toSnapshot()` e insere o registro na trilha de auditoria quando `auditMetadata` for informado.
+
 ## 4.5 Bounded Context: Identity & Access Management
 Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
 
@@ -750,6 +2680,212 @@ Contexto delimitado responsável pela autenticação, credenciais e controle de 
   Acesso habilitado para autenticação e operação conforme `role`.
 * `INACTIVE` 
   Acesso bloqueado/revogado.
+
+### 4.5.6 CreateUserService `«Application Service»`
+
+#### Atributos
+
+* `- iamQueryFacade: IamQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `email` no cadastro de usuários.
+
+#### Métodos
+
+* `+ execute(input: CreateUserInput): Promise<CreateUserOutput>`
+Valida idempotência, formato/unicidade de `email`, complexidade de `plainPassword` e `role`, gerando hash com `Argon2id` e criando um `User` `ACTIVE` com `UUIDv7`.
+
+#### CreateUserInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ email: string`
+Endereço de e-mail único utilizado para autenticação.
+* `+ plainPassword: string`
+Senha em texto puro antes do hash com `Argon2id` (nunca persistida ou logada).
+* `+ role: UserRole`
+Perfil de acesso (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CreateUserOutput `«DTO»`
+
+* `+ userId: string`
+Identificador (`UUIDv7`) do usuário criado ou já existente para a `idempotencyKey`.
+* `+ email: string`
+E-mail da conta de usuário.
+* `+ role: UserRole`
+Perfil atribuído ao usuário.
+* `+ status: UserStatus`
+Estado inicial do usuário (`ACTIVE`).
+
+### 4.5.7 AuthenticateUserService `«Application Service»`
+
+#### Atributos
+
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para obter o `memberId` vinculado ao `userId` quando o usuário possuir membro associado.
+* `- tokenSignerFacade: TokenSignerFacade`
+Contrato para emitir o token JWT assinado contendo `userId`, `memberId` (quando vinculado) e `role`.
+
+#### Métodos
+
+* `+ execute(input: AuthenticateUserInput): Promise<AuthenticateUserOutput>`
+Verifica existência do `email`, status `ACTIVE` e senha via `verifyPassword()`, emitindo JWT em caso de sucesso ou erro genérico em caso de falha sem vazar detalhes.
+
+#### AuthenticateUserInput `«DTO»`
+
+* `+ email: string`
+E-mail informado no login.
+* `+ plainPassword: string`
+Senha em texto puro submetida para verificação (mascarada em logs).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### AuthenticateUserOutput `«DTO»`
+
+* `+ accessToken: string`
+Token JWT assinado contendo `userId`, `memberId` (ou `null`) e `role`.
+* `+ userId: string`
+Identificador do usuário autenticado.
+* `+ memberId: string | null`
+Identificador do `Member` vinculado, quando existente.
+* `+ role: UserRole`
+Perfil do usuário autenticado.
+
+### 4.5.8 UpdateCredentialsService `«Application Service»`
+
+#### Atributos
+
+* `- iamQueryFacade: IamQueryFacade`
+Contrato interno/de leitura para validar unicidade do novo `email` quando alterado.
+
+#### Métodos
+
+* `+ execute(input: UpdateCredentialsInput): Promise<UpdateCredentialsOutput>`
+Valida usuário `ACTIVE`, presença de `email` ou `newPassword`, unicidade do e-mail, confirmação de senha atual (quando alterado pelo próprio titular) e complexidade de `newPassword`, atualizando o hash via `Argon2id` e `updatedAt`.
+
+#### UpdateCredentialsInput `«DTO»`
+
+* `+ targetUserId: string`
+Identificador do usuário cujas credenciais serão atualizadas.
+* `+ email?: string | null`
+Novo e-mail de autenticação, quando alterado.
+* `+ currentPassword?: string | null`
+Senha atual, exigida quando o próprio titular informa `newPassword`.
+* `+ newPassword?: string | null`
+Nova senha em texto puro a ser convertida em hash `Argon2id`.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (titular, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### UpdateCredentialsOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário atualizado.
+* `+ email: string`
+E-mail vigente após a atualização.
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.5.9 InactivateUserService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: InactivateUserInput): Promise<InactivateUserOutput>`
+Valida existência do usuário alvo e impede auto-inativação da própria conta ativa, transitando o status para `INACTIVE` e atualizando `updatedAt`.
+
+#### InactivateUserInput `«DTO»`
+
+* `+ targetUserId: string`
+Identificador do usuário a ser inativado.
+* `+ actorUserId: string`
+Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### InactivateUserOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário.
+* `+ status: UserStatus`
+Novo estado do usuário (`INACTIVE`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.5.10 ActivateUserService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: ActivateUserInput): Promise<ActivateUserOutput>`
+Valida existência do usuário alvo e reabilita o acesso transitando o status para `ACTIVE` e atualizando `updatedAt`.
+
+#### ActivateUserInput `«DTO»`
+
+* `+ targetUserId: string`
+Identificador do usuário a ser reabilitado.
+* `+ actorUserId: string`
+Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ActivateUserOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário.
+* `+ status: UserStatus`
+Novo estado do usuário (`ACTIVE`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.5.11 UserRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(userId: string): Promise<User null |>`
+Busca um usuário pelo identificador único (`UUIDv7`) e reidrata o agregado via `User.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User null |>`
+Busca uma conta previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
+* `+ findByEmail(email: string): Promise<User null |>`
+Busca um usuário pelo endereço de e-mail único para autenticação e validação de unicidade.
+* `+ create(user: User, idempotencyKey: string, auditMetadata: UserAuditMetadata): Promise<User>`
+Persiste o snapshot inicial do usuário (`toSnapshot()`, com `passwordHash` Argon2id) junto com `idempotencyKey` única e registro de auditoria.
+* `+ save(user: User, auditMetadata?: UserAuditMetadata): Promise<void>`
+Persiste alterações de credenciais (`email` / `passwordHash`) ou status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
+
+
+
+### 4.5.12 DrizzleORMUserRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(userId: string): Promise<User null |>`
+Consulta a tabela `users` pelo `user_id` e reidrata via `User.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User null |>`
+Consulta a coluna `idempotency_key` única na tabela `users` e reidrata via `User.with(snapshot)` se já existir.
+* `+ findByEmail(email: string): Promise<User null |>`
+Consulta a tabela `users` filtrando por `email` (com índice único) e reidrata via `User.with(snapshot)`.
+* `+ create(user: User, idempotencyKey: string, auditMetadata: UserAuditMetadata): Promise<User>`
+Insere o snapshot do usuário (`user.toSnapshot()`) na tabela `users` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e insere o evento na trilha de auditoria sem expor credenciais.
+* `+ save(user: User, auditMetadata?: UserAuditMetadata): Promise<void>`
+Atualiza os campos da tabela `users` via `user.toSnapshot()` e grava o registro imutável na trilha de auditoria quando `auditMetadata` for informado.
+
 ## 4.6 Bounded Context: Academic Catalog
 Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
 
@@ -826,8 +2962,6 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
   Curso descontinuado ou suspenso para novas ofertas.
 
 ### 4.6.5 Subject `«Entity»`
-*(Entidade filha pertencente ao agregado `Course`, representando uma disciplina da matriz curricular).*
-
 #### Atributos
 * `- props: SubjectProps`  
   Informações necessárias para compor uma disciplina.
@@ -966,6 +3100,507 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
 * `+ maxCapacity: int`  
   Capacidade máxima de alunos.
 
+### 4.6.10 CreateCourseService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e colisão de nome entre cursos ativos.
+
+#### Métodos
+
+* `+ execute(input: CreateCourseInput): Promise<CreateCourseOutput>`
+Valida idempotência e unicidade de nome em cursos ativos, criando um `Course` com status `ACTIVE` e `UUIDv7`.
+
+#### CreateCourseInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ name: string`
+Nome oficial do curso.
+* `+ description?: string | null`
+Descrição opcional do curso.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CreateCourseOutput `«DTO»`
+
+* `+ courseId: string`
+Identificador (`UUIDv7`) do curso criado ou já existente para a `idempotencyKey`.
+* `+ status: CourseStatus`
+Estado inicial do curso (`ACTIVE`).
+
+### 4.6.11 UpdateCourseDetailsService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para validar colisão de nome entre cursos ativos quando `name` for alterado.
+
+#### Métodos
+
+* `+ execute(input: UpdateCourseDetailsInput): Promise<UpdateCourseDetailsOutput>`
+Atualiza `name` e `description` do curso garantindo que o novo nome não colida com outro curso ativo.
+
+#### UpdateCourseDetailsInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso alvo.
+* `+ name: string`
+Novo nome oficial do curso.
+* `+ description?: string | null`
+Nova descrição opcional do curso.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### UpdateCourseDetailsOutput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso atualizado.
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.6.12 ActivateCourseService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: ActivateCourseInput): Promise<CourseStatusOutput>`
+Ativa um curso para permitir a abertura de novas turmas e matrículas.
+
+#### ActivateCourseInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso a ser ativado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CourseStatusOutput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso.
+* `+ status: CourseStatus`
+Estado atual do curso (`ACTIVE` ou `INACTIVE`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.6.13 InactivateCourseService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: InactivateCourseInput): Promise<CourseStatusOutput>`
+Valida status `ACTIVE` e transita o curso para `INACTIVE`, bloqueando novas turmas sem interromper turmas `OPEN` ou `IN_PROGRESS`.
+
+#### InactivateCourseInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso `ACTIVE` a ser inativado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.6.14 AddCourseSubjectService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: AddCourseSubjectInput): Promise<CourseMatrixOutput>`
+Valida curso `ACTIVE`, unicidade de `name` na matriz, `workloadHours > 0` e `sortKey >= 1`, adicionando a `Subject` e recalculando `totalWorkloadHours`.
+
+#### AddCourseSubjectInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso `ACTIVE`.
+* `+ name: string`
+Nome único da disciplina na matriz do curso.
+* `+ workloadHours: int`
+Carga horária estritamente positiva (`> 0`).
+* `+ sortKey: number`
+Período/semestre inteiro positivo (`>= 1`).
+* `+ prerequisiteSubjectIds?: string[]`
+Lista opcional de identificadores de disciplinas pré-requisito.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CourseMatrixOutput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso.
+* `+ totalWorkloadHours: int`
+Carga horária total recalculada do curso.
+* `+ subjects: SubjectProps[]`
+Snapshots atualizados das disciplinas da matriz curricular.
+
+### 4.6.15 UpdateCourseSubjectPrerequisitesService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: UpdateCourseSubjectPrerequisitesInput): Promise<CourseMatrixOutput>`
+Valida curso `ACTIVE`, pertinência ao curso, `sortKey` anterior ou igual e ausência de ciclos no grafo de pré-requisitos, atualizando a disciplina e `totalWorkloadHours`.
+
+#### UpdateCourseSubjectPrerequisitesInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso `ACTIVE`.
+* `+ subjectId: string`
+Identificador da disciplina alvo.
+* `+ prerequisiteSubjectIds: string[]`
+Nova lista de identificadores de disciplinas pré-requisito.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.6.16 RemoveCourseSubjectService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para verificar se a disciplina está vinculada a aulas em turmas do curso.
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para verificar se a disciplina possui matrículas ativas vinculadas.
+
+#### Métodos
+
+* `+ execute(input: RemoveCourseSubjectInput): Promise<CourseMatrixOutput>`
+Valida curso `ACTIVE`, ausência como pré-requisito em outras disciplinas e ausência de aulas ou matrículas ativas, removendo a `Subject` e recalculando `totalWorkloadHours`.
+
+#### RemoveCourseSubjectInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso `ACTIVE`.
+* `+ subjectId: string`
+Identificador da disciplina a ser removida.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.6.17 CreateClassroomGroupService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e existência/status `ACTIVE` do curso.
+
+#### Métodos
+
+* `+ execute(input: CreateClassroomGroupServiceInput): Promise<CreateClassroomGroupOutput>`
+Valida idempotência, curso `ACTIVE`, `maxCapacity > 0`, `academicTerm` e `sortKey`, criando uma `ClassroomGroup` com `OPEN`, `enrolledCount = 0` e `version = 1`.
+
+#### CreateClassroomGroupServiceInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ courseId: string`
+Identificador do curso `ACTIVE`.
+* `+ academicTerm: string`
+Período letivo da turma (ex.: `2026.1`).
+* `+ sortKey: number`
+Chave numérica do semestre/período.
+* `+ maxCapacity: int`
+Capacidade máxima de alunos (`> 0`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CreateClassroomGroupOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador (`UUIDv7`) da turma criada ou já existente para a `idempotencyKey`.
+* `+ status: ClassroomGroupStatus`
+Estado inicial da turma (`OPEN`).
+* `+ version: int`
+Versão inicial de controle otimista (`1`).
+
+### 4.6.18 OfferClassroomSubjectService `«Application Service»`
+
+#### Atributos
+
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar se o docente (`teacherId`) existe, está `ACTIVE` e possui vínculo `TEACHER`.
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para verificar conflito de `scheduleSlot` na turma e conflito de horário do docente em outras turmas do mesmo `academicTerm`.
+
+#### Métodos
+
+* `+ execute(input: OfferClassroomSubjectInput): Promise<ClassroomOfferingsOutput>`
+Valida turma `OPEN` ou `IN_PROGRESS`, disciplina na matriz do curso, docente `TEACHER` `ACTIVE` e ausência de choque de horário na turma ou para o docente no `academicTerm`, registrando a oferta.
+
+#### OfferClassroomSubjectInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ subjectId: string`
+Identificador da disciplina pertencente à matriz do curso.
+* `+ teacherId: string`
+Identificador do docente (`Member`).
+* `+ scheduleSlot: string`
+Grade horária semanal da oferta.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ClassroomOfferingsOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ offerings: ClassroomSubjectOfferingProps[]`
+Grade atualizada de ofertas de disciplinas, docentes e horários da turma.
+
+### 4.6.19 AssignClassroomTeacherService `«Application Service»`
+
+#### Atributos
+
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar se o docente (`teacherId`) existe, está `ACTIVE` e possui vínculo `TEACHER`.
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para validar conflito de horário do docente em outras turmas do mesmo `academicTerm`.
+
+#### Métodos
+
+* `+ execute(input: AssignClassroomTeacherInput): Promise<ClassroomOfferingsOutput>`
+Valida turma `OPEN` ou `IN_PROGRESS`, oferta existente da disciplina, docente `TEACHER` `ACTIVE` e ausência de conflito de horário no `academicTerm`, atribuindo/alterando o professor da oferta.
+
+#### AssignClassroomTeacherInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ subjectId: string`
+Identificador da disciplina já ofertada na turma.
+* `+ teacherId: string`
+Identificador do novo docente (`Member`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.6.20 ReserveClassroomSeatService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: ClassroomSeatOperationInput): Promise<ClassroomSeatOperationOutput>`
+Valida turma `OPEN` ou `IN_PROGRESS`, `enrolledCount < maxCapacity` e `version` esperada, incrementando `enrolledCount` e `version` sob lock otimista (ou lançando `OptimisticLockError`).
+
+#### ClassroomSeatOperationInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma alvo.
+* `+ expectedVersion: int`
+Versão da turma lida para controle de concorrência otimista.
+* `+ actorId: string`
+Identificador do ator/contexto acionador.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ClassroomSeatOperationOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ enrolledCount: int`
+Quantidade atualizada de vagas ocupadas.
+* `+ availableSeats: int`
+Saldo atualizado de vagas disponíveis (`maxCapacity - enrolledCount`).
+* `+ version: int`
+Nova versão (`version + 1`) após lock otimista.
+
+### 4.6.21 ReleaseClassroomSeatService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: ClassroomSeatOperationInput): Promise<ClassroomSeatOperationOutput>`
+Valida `enrolledCount > 0` e `version` esperada, decrementando `enrolledCount` e incrementando `version` sob lock otimista.
+
+### 4.6.22 StartClassroomClassesService `«Application Service»`
+
+#### Atributos
+
+* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+
+#### Métodos
+
+* `+ execute(input: TransitionClassroomStatusInput): Promise<ClassroomStatusOutput>`
+Valida turma `OPEN` com ao menos uma oferta possuindo professor alocado e transita o status para `IN_PROGRESS`.
+
+#### TransitionClassroomStatusInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma alvo.
+* `+ actorUserId: string`
+Identificador do usuário autenticado (`COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ClassroomStatusOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ status: ClassroomGroupStatus`
+Novo estado da turma (`IN_PROGRESS`, `CLOSED` ou `CANCELED`).
+* `+ updatedAt: datetime`
+Data e hora da atualização.
+
+### 4.6.23 CloseClassroomGroupService `«Application Service»`
+
+#### Atributos
+
+* `- lessonsFacade: LessonsFacade`
+Contrato para verificar se todas as aulas agendadas (`SCHEDULED`) da turma foram concluídas/encerradas.
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para verificar se todas as matrículas ativas vinculadas à turma foram encerradas.
+
+#### Métodos
+
+* `+ execute(input: TransitionClassroomStatusInput): Promise<ClassroomStatusOutput>`
+Valida turma `IN_PROGRESS` e ausência de aulas `SCHEDULED` ou matrículas ativas pendentes, transitando o status para `CLOSED`.
+
+### 4.6.24 CancelClassroomGroupService `«Application Service»`
+
+#### Atributos
+
+* `- enrollmentsFacade: EnrollmentsFacade`
+Contrato para verificar se a turma não possui matrículas `ACTIVE` vinculadas sem prévio cancelamento/remanejamento.
+
+#### Métodos
+
+* `+ execute(input: TransitionClassroomStatusInput): Promise<ClassroomStatusOutput>`
+Valida turma estritamente `OPEN` e sem matrículas `ACTIVE` vinculadas, transitando o status para `CANCELED`.
+
+### 4.6.25 GetClassroomGroupService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogQueryFacade: AcademicCatalogQueryFacade`
+Contrato interno/de leitura para consulta de turma, ofertas e saldo de vagas.
+
+#### Métodos
+
+* `+ execute(input: GetClassroomGroupInput): Promise<GetClassroomGroupOutput>`
+Retorna os dados e grade de ofertas de uma turma (`ClassroomGroup`) conforme o perfil autenticado.
+
+#### GetClassroomGroupInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma consultada.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetClassroomGroupOutput `«DTO»`
+
+* `+ classroomGroup: ClassroomGroupProps`
+Snapshot da turma consultada.
+
+### 4.6.26 CourseRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(courseId: string): Promise<Course null |>`
+Busca um curso pelo identificador único (`UUIDv7`) incluindo sua matriz curricular (`subjects`) e reidrata via `Course.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course null |>`
+Busca um curso previamente criado a partir da chave idempotente (`X-Idempotency-Key`) evitando duplicidade em retentativas.
+* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course null |>`
+Verifica se existe um curso com status `ACTIVE` de mesmo nome (opcionalmente ignorando o próprio `courseId` na edição).
+* `+ create(course: Course, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<Course>`
+Persiste o snapshot inicial do curso (`toSnapshot()`) junto com `idempotencyKey` única e registro de auditoria.
+* `+ save(course: Course, auditMetadata?: AcademicCatalogAuditMetadata): Promise<void>`
+Persiste alterações do agregado `Course` e sua matriz de `Subject`s (`toSnapshot()`) e grava auditoria quando informado.
+
+### 4.6.27 DrizzleORMCourseRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(courseId: string): Promise<Course null |>`
+Consulta as tabelas de cursos e disciplinas da matriz pelo `course_id` e reidrata via `Course.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course null |>`
+Consulta a coluna `idempotency_key` única na tabela de cursos e reidrata via `Course.with(snapshot)` se já existir.
+* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course null |>`
+Executa busca filtrando por `status = 'ACTIVE'`, `name` e exclusão opcional de `course_id`.
+* `+ create(course: Course, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<Course>`
+Insere o snapshot do curso (`course.toSnapshot()`) tratando violação `23505` de `idempotency_key` retornando o curso original e grava o evento na trilha de auditoria.
+* `+ save(course: Course, auditMetadata?: AcademicCatalogAuditMetadata): Promise<void>`
+Atualiza o registro do curso e sincroniza as disciplinas da matriz (`subjects`) via `course.toSnapshot()`, registrando auditoria quando informada.
+
+### 4.6.28 ClassroomGroupRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(classroomGroupId: string): Promise<ClassroomGroup null |>`
+Busca uma turma pelo identificador único (`UUIDv7`) incluindo `offerings` e `version` e reidrata via `ClassroomGroup.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup null |>`
+Busca uma turma previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação.
+* `+ findTeacherScheduleConflicts(teacherId: string, academicTerm: string, scheduleSlot: string, excludeClassroomGroupId?: string): Promise<ClassroomGroup[]>`
+Busca turmas do mesmo `academicTerm` onde o `teacherId` já possui oferta conflitante com `scheduleSlot`.
+* `+ create(classroomGroup: ClassroomGroup, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
+Persiste o snapshot inicial da turma (`status = 'OPEN'`, `enrolledCount = 0`, `version = 1`) com `idempotencyKey` única e auditoria.
+* `+ save(classroomGroup: ClassroomGroup, auditMetadata?: AcademicCatalogAuditMetadata): Promise<void>`
+Persiste alterações de ofertas, docentes ou ciclo de vida da turma (`toSnapshot()`) e grava auditoria quando informada.
+* `+ saveWithOptimisticLock(classroomGroup: ClassroomGroup, expectedVersion: number, auditMetadata?: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
+Persiste a alteração de saldo de vagas (`reserveSeat` / `releaseSeat`) validando `version = expectedVersion` e incrementando para `version + 1` (lançando `OptimisticLockError` em conflito).
+
+### 4.6.29 DrizzleORMClassroomGroupRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(classroomGroupId: string): Promise<ClassroomGroup null |>`
+Consulta a tabela `classroom_groups` e suas ofertas (`classroom_subject_offerings`) pelo `classroom_group_id`, reidratando via `ClassroomGroup.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup null |>`
+Consulta a coluna `idempotency_key` única em `classroom_groups` e reidrata via `ClassroomGroup.with(snapshot)` se já existir.
+* `+ findTeacherScheduleConflicts(teacherId: string, academicTerm: string, scheduleSlot: string, excludeClassroomGroupId?: string): Promise<ClassroomGroup[]>`
+Executa consulta filtrando por `academic_term`, `teacher_id` e conflito de `schedule_slot` (excluindo `excludeClassroomGroupId` quando informado).
+* `+ create(classroomGroup: ClassroomGroup, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
+Insere o snapshot da turma (`classroomGroup.toSnapshot()`) tratando violação `23505` de `idempotency_key` retornando a existente e registra o evento de auditoria.
+* `+ save(classroomGroup: ClassroomGroup, auditMetadata?: AcademicCatalogAuditMetadata): Promise<void>`
+Atualiza os dados/ofertas/status da turma via `classroomGroup.toSnapshot()` e grava o registro na trilha de auditoria quando `auditMetadata` é informado.
+* `+ saveWithOptimisticLock(classroomGroup: ClassroomGroup, expectedVersion: number, auditMetadata?: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
+Executa `UPDATE classroom_groups SET enrolled_count = ..., version = expectedVersion + 1, updated_at = ... WHERE classroom_group_id = ... AND version = expectedVersion`; se nenhuma linha for afetada, lança `OptimisticLockError`.
+
 ## 4.7 Bounded Context: Reports
 Contexto delimitado responsável pela solicitação, processamento assíncrono, rastreamento de status e disponibilização de todos os relatórios gerenciais e acadêmicos do sistema em formatos CSV ou PDF.
 
@@ -1099,6 +3734,242 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
 * `ReportProcessingStarted` — Disparado quando o *worker* inicia a geração (`PROCESSING`).
 * `ReportCompleted` — Disparado na conclusão com sucesso (`COMPLETED`), contendo `reportId`, `requestedById` e `fileUrl` (pode ser consumido pelo contexto de notificações para avisar o usuário).
 * `ReportFailed` — Disparado em caso de erro (`FAILED`), contendo `errorMessage` para alerta ou retentativa.
+
+### 4.7.8 RequestReportService `«Application Service»`
+
+#### Atributos
+
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para validar se `requestedById` referencia um `Member` `ACTIVE` com perfil compatível com o `ReportType`.
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para validar escopo/ownership de turmas e disciplinas quando solicitado por `TEACHER`.
+* `- reportsQueryFacade: ReportsQueryFacade`
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e estimar o volume de registros (< 1.000 ou ≥ 1.000 linhas).
+* `- reportRendererFacade: ReportRendererFacade`
+Contrato para renderização imediata (CSV/PDF) em execuções síncronas (< 1.000 linhas).
+
+#### Métodos
+
+* `+ execute(input: RequestReportInput): Promise<RequestReportOutput>`
+Valida idempotência, solicitante, tipo/formato, filtros e ownership, criando o `Report` (`PENDING`) e executando de forma síncrona (< 1.000 linhas) ou enfileirando para processamento assíncrono (≥ 1.000 linhas).
+
+#### RequestReportInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ requestedById: string`
+Identificador do `Member` solicitante.
+* `+ type: ReportType`
+Tipo do relatório (`ATTENDANCE_SHEET`, `ENROLLMENT_LIST`, `LESSON_LOG`, `CLASSROOM_OCCUPANCY`).
+* `+ format: ReportFormat`
+Formato de saída (`CSV` ou `PDF`).
+* `+ parameters: Record<string, any>`
+Filtros obrigatórios e opcionais do relatório.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`ADMINISTRATIVE_STAFF`, `COORDINATOR` ou `TEACHER`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RequestReportOutput `«DTO»`
+
+* `+ reportId: string`
+Identificador (`UUIDv7`) do relatório criado ou já existente para a `idempotencyKey`.
+* `+ status: ReportStatus`
+Estado resultante do relatório (`PENDING`, `PROCESSING` ou `COMPLETED`).
+* `+ executionMode: 'SYNC' | 'ASYNC'`
+Indica se o relatório foi entregue imediatamente (`SYNC` < 1.000 linhas) ou enfileirado (`ASYNC` ≥ 1.000 linhas).
+* `+ inlineContent?: { fileName: string; mimeType: string; content: string | Uint8Array }`
+Conteúdo renderizado quando executado de forma síncrona (< 1.000 linhas).
+
+
+
+### 4.7.9 ProcessReportJobService `«Application Service»`
+
+#### Atributos
+
+* `- reportsDataExtractorFacade: ReportsDataExtractorFacade`
+Contrato para extrair dados paginados em lotes de 250 registros a partir do cursor/checkpoint.
+* `- reportRendererFacade: ReportRendererFacade`
+Contrato para renderizar/acumular o arquivo CSV ou PDF por lote.
+* `- storageFacade: ObjectStorageFacade`
+Contrato para enviar o arquivo CSV/PDF concluído ao Amazon S3.
+
+#### Métodos
+
+* `+ execute(input: ProcessReportJobInput): Promise<ProcessReportJobOutput>`
+Inicia ou retoma o processamento de um `Report` em `PENDING`/`PROCESSING` em lotes de 250 registros com checkpoints, enviando o arquivo ao S3 e concluindo (`COMPLETED`) ou registrando falha (`FAILED`).
+
+#### ProcessReportJobInput `«DTO»`
+
+* `+ reportId: string`
+Identificador do `Report` capturado na fila.
+* `+ batchSize: number`
+Tamanho do lote de extração (padrão `250` registros).
+* `+ correlationId: string`
+Identificador de correlação do processamento.
+
+#### ProcessReportJobOutput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório processado.
+* `+ status: ReportStatus`
+Estado final do lote/job (`COMPLETED` ou `FAILED`).
+* `+ processedRows: number`
+Quantidade total de linhas processadas até o momento.
+* `+ lastProcessedCursor: string | null`
+Último cursor de checkpoint salvo.
+
+
+
+### 4.7.10 CompleteOrFailReportService `«Application Service»`
+
+#### Atributos
+
+* `- storageFacade: ObjectStorageFacade`
+Contrato para verificar/confirmar o envio do arquivo CSV ou PDF ao Amazon S3 na conclusão.
+
+#### Métodos
+
+* `+ execute(input: CompleteOrFailReportInput): Promise<CompleteOrFailReportOutput>`
+Valida estado `PROCESSING` e conclui (`COMPLETED` com `fileUrl`, `fileSizeBytes`, `completedAt` e `expiresAt`) ou encerra com erro (`FAILED` com `errorMessage` e `completedAt`).
+
+#### CompleteOrFailReportInput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório em processamento.
+* `+ outcome: 'COMPLETED' | 'FAILED'`
+Resultado final da geração do relatório.
+* `+ fileUrl?: string | null`
+Endereço/chave do arquivo no Amazon S3 quando `outcome === 'COMPLETED'`.
+* `+ fileSizeBytes?: int | null`
+Tamanho em bytes do arquivo gerado quando `outcome === 'COMPLETED'`.
+* `+ expiresAt?: datetime | null`
+Data e hora limite de retenção/disponibilidade do arquivo quando `outcome === 'COMPLETED'`.
+* `+ errorMessage?: string | null`
+Descrição diagnóstica da falha quando `outcome === 'FAILED'`.
+* `+ correlationId: string`
+Identificador de correlação do processamento.
+
+#### CompleteOrFailReportOutput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório atualizado.
+* `+ status: ReportStatus`
+Estado final resultante (`COMPLETED` ou `FAILED`).
+* `+ completedAt: datetime`
+Data e hora de conclusão ou falha.
+
+
+
+### 4.7.11 DownloadReportService `«Application Service»`
+
+#### Atributos
+
+* `- storageFacade: ObjectStorageFacade`
+Contrato para gerar URL pré-assinada (*Presigned URL*) temporária do Amazon S3.
+
+#### Métodos
+
+* `+ execute(input: DownloadReportInput): Promise<DownloadReportOutput>`
+Valida permissão (solicitante ou `COORDINATOR`), status `COMPLETED` e validade (`isReadyForDownload() === true`), retornando uma URL pré-assinada do S3.
+
+#### DownloadReportInput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório solicitado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`COORDINATOR` ou solicitante).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### DownloadReportOutput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório.
+* `+ downloadUrl: string`
+URL pré-assinada temporária do Amazon S3 para download direto.
+* `+ expiresAt: datetime`
+Data e hora limite de expiração do arquivo/acesso.
+
+
+
+### 4.7.12 ExpireReportService `«Application Service»`
+
+#### Atributos
+
+* `- storageFacade: ObjectStorageFacade`
+Contrato para remover o objeto físico do bucket no Amazon S3.
+
+#### Métodos
+
+* `+ execute(input: ExpireReportInput): Promise<ExpireReportOutput>`
+Verifica relatório `COMPLETED` com `expiresAt` ultrapassado, remove o objeto no S3 e transita o relatório para `EXPIRED` com `fileUrl = null`.
+
+#### ExpireReportInput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório vencido.
+* `+ referenceDate: datetime`
+Data e hora correntes da rotina noturna de limpeza.
+* `+ correlationId: string`
+Identificador de correlação da execução.
+
+#### ExpireReportOutput `«DTO»`
+
+* `+ reportId: string`
+Identificador do relatório expirado.
+* `+ status: ReportStatus`
+Estado final do relatório (`EXPIRED`).
+
+### 4.7.13 ReportRepository `«Repository Interface»`
+
+#### Métodos
+
+* `+ findById(reportId: string): Promise<Report null |>`
+Busca um relatório pelo identificador único (`UUIDv7`) e reidrata o agregado via `Report.with()`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report null |>`
+Busca uma solicitação de relatório previamente criada para a chave idempotente (`X-Idempotency-Key`) evitando reenfileiramento em retentativas.
+* `+ claimNextPendingJob(workerId: string): Promise<Report null |>`
+Captura de forma exclusiva o próximo job elegível (`PENDING` ou `PROCESSING` recuperável) no PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` e o marca como `PROCESSING`.
+* `+ updateCheckpoint(reportId: string, lastProcessedCursor: string | null, processedRows: number): Promise<void>`
+Persiste o progresso e o cursor do último lote de 250 registros processado no PostgreSQL para retomada segura em caso de falha/reinício.
+* `+ findExpiredCompletedReports(referenceDate: datetime, limit: number): Promise<Report[]>`
+Lista relatórios com status `COMPLETED` cujo `expiresAt` já foi ultrapassado em relação a `referenceDate` para a rotina noturna às 02h00.
+* `+ create(report: Report, idempotencyKey: string, auditMetadata: ReportAuditMetadata): Promise<Report>`
+Persiste a solicitação inicial do relatório (`toSnapshot()`, status `PENDING`) com `idempotencyKey` única e registra o evento de auditoria.
+* `+ save(report: Report, auditMetadata?: ReportAuditMetadata): Promise<void>`
+Persiste transições de estado (`PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`), metadados de arquivo/erro e grava a trilha de auditoria quando informado.
+
+### 4.7.14 DrizzleORMReportRepository `«Repository Implementation»`
+
+#### Atributos
+
+* `- db: DrizzleDatabase`
+Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
+
+#### Métodos
+
+* `+ findById(reportId: string): Promise<Report null |>`
+Consulta a tabela `report_jobs` pelo `report_id` e reidrata via `Report.with(snapshot)`.
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report null |>`
+Consulta a coluna `idempotency_key` única em `report_jobs` e reidrata via `Report.with(snapshot)` se já existir.
+* `+ claimNextPendingJob(workerId: string): Promise<Report null |>`
+Executa transação com `SELECT ... FOR UPDATE SKIP LOCKED` em `report_jobs` para `status = 'PENDING'` (ou `PROCESSING` órfão/recuperável), atualiza `status = 'PROCESSING'` e `started_at`, e reidrata via `Report.with(snapshot)`.
+* `+ updateCheckpoint(reportId: string, lastProcessedCursor: string | null, processedRows: number): Promise<void>`
+Atualiza `last_processed_cursor`, `processed_rows` e `updated_at` em `report_jobs` após cada lote de 250 registros.
+* `+ findExpiredCompletedReports(referenceDate: datetime, limit: number): Promise<Report[]>`
+Consulta `report_jobs` com `status = 'COMPLETED'` e `expires_at <= referenceDate` limitado por `limit`, reidratando via `Report.with(snapshot)`.
+* `+ create(report: Report, idempotencyKey: string, auditMetadata: ReportAuditMetadata): Promise<Report>`
+Insere o snapshot do relatório (`report.toSnapshot()`) em `report_jobs` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento de auditoria.
+* `+ save(report: Report, auditMetadata?: ReportAuditMetadata): Promise<void>`
+Atualiza os campos da tabela `report_jobs` via `report.toSnapshot()` (incluindo `file_url = null` quando `EXPIRED`) e grava o registro imutável na trilha de auditoria quando `auditMetadata` é informado.
+
 ---
 # 5. Contratos de Operação (Restrições e Garantias)
 
@@ -1485,7 +4356,9 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
 * **Pós-condições (Garantias):**
   * O objeto físico correspondente é removido do bucket no Amazon S3.
   * O status da entidade `Report` transita definitivamente para o estado terminal `EXPIRED` e `fileUrl` é invalidado (`null`), mantendo o histórico auditável da solicitação no PostgreSQL.
+
 ---
+
 # 6. Máquinas de Estados
 ## 6.1 Ciclo de Vida da Matrícula (EnrollmentStatus)
 * **Estados:** `PENDING`, `ACTIVE`, `COMPLETED`, `FAILED`, `LOCKED`, `CANCELED`
