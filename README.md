@@ -2,7 +2,7 @@
 
 Repositório central de governança, modelagem de domínio (DDD), contratos técnicos, cenários de teste e registros de decisão arquitetural (**ADRs**) do **Singular**, sistema de gestão acadêmica presencial do **Colégio Sanquim** (Mogi Mirim – SP).
 
-> **Nota:** Este repositório contém exclusivamente a **fonte única da verdade (Single Source of Truth)** da engenharia do sistema. O código-fonte da aplicação reside nos repositórios de implementação (`singular-backend` e `singular-frontend`).
+> **Nota:** Este repositório contém exclusivamente a **fonte única da verdade (Single Source of Truth)** da engenharia do sistema. O código-fonte da aplicação reside no repositório de implementação ([`singular`](https://github.com/FelipeSoft/singular)).
 
 ---
 
