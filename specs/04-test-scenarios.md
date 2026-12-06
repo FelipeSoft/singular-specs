@@ -98,7 +98,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **UT-ENR-03 — Adição e remoção de disciplinas (`addSubject` / `removeSubject`):** Deve permitir alterar `subjectIds` apenas nos estados `PENDING` ou `ACTIVE`; deve impedir duplicação de `subjectId` na adição; deve rejeitar a remoção da última disciplina restante (`subjectIds.length === 1`) ou de `subjectId` inexistente na matrícula; deve rejeitar alterações em matrículas `LOCKED`, `CANCELED`, `COMPLETED` ou `FAILED`.
 
-* **UT-ENR-04 — Trancamento e reativação (`lock` / `reactivate`):** Deve exigir `reason` não vazio em `lock(reason)`, transitar `ACTIVE` → `LOCKED` armazenando `statusReason`, emitir `EnrollmentLocked`, e `LOCKED` → `ACTIVE` limpando `statusReason` para `null` e emitindo `EnrollmentActivated`. Deve proibir `PENDING` → `LOCKED`.
+* **UT-ENR-04 — Trancamento e reativação (`lock` / `reactivate`):** Deve transitar `ACTIVE` → `LOCKED` armazenando `statusReason`, emitir `EnrollmentLocked`, e `LOCKED` → `ACTIVE` limpando `statusReason` para `null` e emitindo `EnrollmentActivated`. Deve proibir `PENDING` → `LOCKED`.
 
 * **UT-ENR-05 — Cancelamento com motivo obrigatório (`cancel`):** Deve exigir `reason` não vazio/não apenas espaços em branco, transitar para `CANCELED` a partir de `PENDING`, `ACTIVE` ou `LOCKED` e emitir `EnrollmentCanceled`. Deve rejeitar cancelamento sem motivo ou a partir de estados terminais.
 

@@ -54,6 +54,7 @@
     - [4.2.14 DrizzleORMLessonRepository «Repository Implementation»](#4214-drizzleormlessonrepository-repository-implementation)
     - [4.2.15 LessonsFacade «Facade»](#4215-lessonsfacade-facade)
     - [4.2.16 LessonsDomainError «DomainError»](#4216-lessonsdomainerror-domainerror)
+    - [4.2.17 RemoveLessonService «Service»](#4216-removelessonservice-service)
   - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
     - [4.3.1 Attendance «Aggregate Root»](#431-attendance-aggregate-root)
     - [4.3.2 AttendanceProps «Snapshot»](#432-attendanceprops-snapshot)
@@ -1471,6 +1472,18 @@ Cria erro `409` (`LESSON_SCHEDULE_CONFLICT`) quando há sobreposição de horár
 Cria erro `422` (`LESSON_INVALID_TIME_RANGE`) quando o intervalo de horário da aula é inválido (`endTime <= startTime`) ou possui duração incompatível.
 * `+ static futureLessonCannotBeTaught(lessonId: string, scheduledFor: string): LessonsDomainError`
 Cria erro `422` (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`) quando há tentativa de marcar como realizada (`TAUGHT`) uma aula agendada para data/hora futura.
+
+### 4.2.17 RemoveLessonService `«Application Service»`
+
+#### Atributos
+
+* `- lessonRepository: LessonRepository`
+Repositório interno de leitura/consulta e verificação de aulas (`Lesson`) do Bounded Context de *Lessons*.
+
+#### Métodos
+
+* `+ execute(input: lessonId): Promise<void>`
+Marca a aula com o timestamp ocorrido na coluna `deleted_at` no banco de dados, na consulta da listagem de aulas esse registro vai parar de ser exibido.
 
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
@@ -4451,7 +4464,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 
 ## 5.1 Contratos de Matrículas (Enrollments)
 
-### Operação: Criar Matrícula (`Enrollment.create` / `EnrollmentsService.createEnrollment`)
+### Operação: Criar Matrícula (`Enrollment.create`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
@@ -4466,7 +4479,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O evento `EnrollmentCreated` é registrado de forma imutável na trilha de auditoria contendo `actorId`, `correlationId` e `idempotencyKey`.
   * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original já persistido é retornado sem duplicação.
 
-### Operação: Ativar Matrícula (`Enrollment.activate` / `EnrollmentsService.activateEnrollment`)
+### Operação: Ativar Matrícula (`Enrollment.activate`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A matrícula deve estar estritamente no estado `PENDING`.
@@ -4476,7 +4489,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Uma vaga é reservada na `ClassroomGroup` (`enrolledCount + 1`) com incremento de `version` sob controle de concorrência otimista (lançando `OptimisticLockError` em caso de colisão simultânea).
   * O evento `EnrollmentActivated` é persistido na trilha de auditoria.
 
-### Operação: Adicionar ou Remover Disciplina (`Enrollment.addSubject` / `Enrollment.removeSubject`)
+### Operação: Adicionar ou Remover Disciplina (`Enrollment.addSubject`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A matrícula deve estar no estado `PENDING` ou `ACTIVE`.
@@ -4486,7 +4499,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * A lista `subjectIds` da matrícula é atualizada e `updatedAt` é renovado.
   * Caso a matrícula já esteja `ACTIVE`, os registros futuros de frequência (`Attendance`) do aluno são ajustados para refletir apenas as aulas das disciplinas vigentes.
 
-### Operação: Trancar Matrícula (`Enrollment.lock` / `EnrollmentsService.lockEnrollment`)
+### Operação: Trancar Matrícula (`Enrollment.lock`)
 * **Atores Autorizados:** `STUDENT` (apenas a própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A matrícula deve estar no estado `ACTIVE`.
@@ -4496,7 +4509,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * A vaga ocupada pelo aluno na `ClassroomGroup` é liberada (`enrolledCount - 1`, `version + 1`).
   * O evento `EnrollmentLocked` é registrado na trilha de auditoria.
 
-### Operação: Reativar Matrícula (`Enrollment.reactivate` / `EnrollmentsService.reactivateEnrollment`)
+### Operação: Reativar Matrícula (`Enrollment.reactivate`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A matrícula deve estar no estado `LOCKED`.
@@ -4506,7 +4519,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Uma vaga volta a ser reservada na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`).
   * O evento `EnrollmentActivated` é registrado na trilha de auditoria.
 
-### Operação: Cancelar Matrícula (`Enrollment.cancel` / `EnrollmentsService.cancelEnrollment`)
+### Operação: Cancelar Matrícula (`Enrollment.cancel`)
 * **Atores Autorizados:** `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A matrícula deve estar em estado não terminal (`PENDING`, `ACTIVE` ou `LOCKED`).
@@ -4527,7 +4540,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 
 ## 5.2 Contratos de Aulas (Lessons)
 
-### Operação: Agendar Aula (`Lesson.create` / `LessonsService.scheduleLesson`)
+### Operação: Agendar Aula (`Lesson.create`)
 * **Atores Autorizados:** `TEACHER` (apenas para suas próprias disciplinas/turmas), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
@@ -4541,7 +4554,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Uma nova entidade `Lesson` é persistida com identificador `UUIDv7` e status inicial `SCHEDULED`.
   * O plano de aula fica imediatamente visível para consulta dos alunos matriculados na turma e da coordenação.
 
-### Operação: Atualizar Dados da Aula Planejada (`LessonsService.updateLesson`)
+### Operação: Atualizar Dados da Aula Planejada (`UpdateLessonService.execute`)
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar estritamente no estado `SCHEDULED` (aulas `TAUGHT` ou `CANCELED` são imutáveis quanto ao agendamento).
@@ -4549,7 +4562,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 * **Pós-condições (Garantias):**
   * Os campos permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) são atualizados e `updatedAt` é renovado.
 
-### Operação: Anexar ou Remover Material de Apoio (`Lesson.addFile` / `Lesson.removeFile`)
+### Operação: Anexar ou Remover Material de Apoio (`Lesson.addFile`)
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar no estado `SCHEDULED` ou `TAUGHT` (não é permitido anexar materiais a aulas canceladas).
@@ -4558,7 +4571,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O identificador do arquivo (`fileId`) é adicionado ou removido da coleção `fileIds` da aula.
   * Os materiais anexados ficam disponíveis para download via URL pré-assinada aos alunos com matrícula `ACTIVE` na turma.
 
-### Operação: Definir Aula como Ministrada (`Lesson.teach` / `LessonsService.markLessonAsTaught`)
+### Operação: Definir Aula como Ministrada (`Lesson.teach`)
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar estritamente no estado `SCHEDULED`.
@@ -4569,7 +4582,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O sistema aciona o contexto de *Attendance Tracking* para gerar/habilitar a lista de chamada (`Attendance` com status inicial `PENDING`) para todos os alunos com matrícula `ACTIVE` naquela turma e disciplina.
   * A alteração é registrada na trilha de auditoria.
 
-### Operação: Cancelar Aula (`Lesson.cancel` / `LessonsService.cancelLesson`)
+### Operação: Cancelar Aula (`Lesson.cancel`)
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar estritamente no estado `SCHEDULED`.
@@ -4578,6 +4591,14 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O status da aula transita definitivamente para o estado terminal `CANCELED`.
   * A aula deixa de gerar pendência de chamada no contexto de *Attendance Tracking* e libera o horário na grade da turma e do professor.
   * O cancelamento é gravado na trilha de auditoria com autor, data/hora e motivo.
+
+### Operação: Cancelar Aula (`Lesson.remove` / `RemoveLessonService.execute`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula deve estar com a flag `deleted_at` nula.
+* **Pós-condições (Garantias):**
+  * A aula deve estar com a flag `deleted_at` preenchida com o timestamp do momento da remoção.
+  * Na listagem de aulas, a aula para de existir, mas não foi deletada do banco de dados (é preciso NÃO deletar registros do banco de dados).
 
 ## 5.3 Contratos de Frequência e Justificativas (Attendance Tracking)
 
@@ -4639,7 +4660,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 
 ## 5.4 Contratos de Gestão de Pessoas (People Management)
 
-### Operação: Cadastrar Membro (`Member.create` / `PeopleManagementService.registerMember`)
+### Operação: Cadastrar Membro (`Member.create` / `RegisterMemberService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
@@ -4653,7 +4674,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Dados sensíveis (como `cpf` e `cnpj`) são armazenados com proteção em repouso e mascarados nos logs de aplicação (conformidade LGPD).
   * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original já persistido é retornado sem duplicação.
 
-### Operação: Vincular Conta de Usuário ao Membro (`Member.linkUser` / `PeopleManagementService.linkUserToMember`)
+### Operação: Vincular Conta de Usuário ao Membro (`Member.linkUser` / `LinkUserToMemberService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O membro (`memberId`) deve existir, estar com status `ACTIVE` e ainda não possuir conta de acesso vinculada (`userId === null`).
@@ -4663,7 +4684,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O identificador `userId` é associado permanentemente ao `Member` e `updatedAt` é atualizado.
   * O vínculo é registrado na trilha de auditoria com `actorId`, `correlationId` e timestamp.
 
-### Operação: Atualizar Dados Cadastrais do Membro (`PeopleManagementService.updateMemberDetails`)
+### Operação: Atualizar Dados Cadastrais do Membro (`UpdateMemberDetailsService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, ou o próprio titular (`STUDENT` / `TEACHER`) restrito exclusivamente à atualização de seus dados de contato e endereço
 * **Pré-condições (Restrições):**
   * O membro (`memberId`) deve existir no sistema.
@@ -4685,7 +4706,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 
 ## 5.5 Contratos de Identidade e Acesso (Identity & Access Management)
 
-### Operação: Criar Conta de Usuário (`User.create` / `IamService.createUser`)
+### Operação: Criar Conta de Usuário (`User.create` / `CreateUserService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
@@ -4697,7 +4718,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Uma nova entidade `User` é persistida com identificador `UUIDv7`, `passwordHash` e status inicial `ACTIVE`.
   * A criação da conta é gravada na trilha de auditoria contendo `actorId`, `role` atribuído e timestamp.
 
-### Operação: Autenticar Usuário (`User.verifyPassword` / `IamService.authenticateUser`)
+### Operação: Autenticar Usuário (`User.verifyPassword` / `AuthenticateUser.execute`)
 * **Atores Autorizados:** Qualquer usuário não autenticado com credenciais cadastradas (endpoint público de login)
 * **Pré-condições (Restrições):**
   * Deve existir um `User` correspondente ao `email` informado.
@@ -4708,7 +4729,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Em caso de falha (e-mail inexistente, senha incorreta ou usuário inativo), retorna erro genérico de autenticação sem revelar qual dado divergiu, protegendo contra enumeração de contas.
   * Os headers de autorização e senhas submetidas são mascarados (*redacted*) pelos logs do Pino.
 
-### Operação: Atualizar Credenciais de Acesso (`User.updateAuthenticationPair` / `IamService.updateCredentials`)
+### Operação: Atualizar Credenciais de Acesso (`User.updateAuthenticationPair` / `UpdateCredentialsService.execute`)
 * **Atores Autorizados:** O próprio titular autenticado (`STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`) ou `COORDINATOR` / `ADMINISTRATIVE_STAFF` em casos de redefinição administrativa
 * **Pré-condições (Restrições):**
   * O usuário (`userId`) deve existir e estar com status `ACTIVE`.
@@ -4720,7 +4741,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Os campos atualizados são persistidos no snapshot de `User` e `updatedAt` é renovado.
   * A alteração de credenciais é registrada na trilha de auditoria (sem exposição dos valores sensíveis).
 
-### Operação: Revogar ou Reabilitar Acesso (`IamService.inactivateUser` / `IamService.activateUser`)
+### Operação: Revogar ou Reabilitar Acesso (`InactivateUserService.execute` / `ActivateUserService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
   * O usuário alvo (`userId`) deve existir.
@@ -4787,7 +4808,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 
 ## 5.7 Contratos de Relatórios (Reports)
 
-### Operação: Solicitar Geração de Relatório (`Report.create` / `ReportsService.requestReport`)
+### Operação: Solicitar Geração de Relatório (`Report.create` / `RequestReportService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos relatórios pedagógicos das suas próprias turmas e disciplinas)
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
@@ -4798,7 +4819,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * Uma nova entidade `Report` é persistida com identificador `UUIDv7` e status inicial `PENDING`, registrando `requestedById`, `type`, `format` e `parameters`.
   * Caso o volume estimado seja inferior a **1.000 registros**, o relatório pode ser entregue de forma síncrona/imediata; caso seja **igual ou superior a 1.000 registros**, permanece enfileirado em `PENDING` para processamento assíncrono em lotes de 250 registros (*worker* em background — ADR-006).
 
-### Operação: Processar Job de Relatório em Lotes (`Report.startProcessing` / `ReportsService.processReportJob`)
+### Operação: Processar Job de Relatório em Lotes (`Report.startProcessing` / `ProcessReportJobService.execute`)
 * **Atores Autorizados:** *Worker* em segundo plano (processo interno assíncrono)
 * **Pré-condições (Restrições):**
   * O relatório deve estar com status `PENDING` (ou `PROCESSING` em cenário de retomada após falha/interrupção).

@@ -1438,7 +1438,71 @@
 * **Efeitos no Domínio:**
   * Operação somente leitura; para `STUDENT`, restringe às turmas/disciplinas em que possui matrícula ativa.
 
----
+### 8. Remover Aula
+* **Route Path:** `DELETE /api/v1/lessons/:lessonId/remove`
+* **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Respostas:**
+  * `204 No Content`: Aula removida (`deleted_at` = `NOW()`) com sucesso.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9150",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9151"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para remover esta aula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to remove this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9152"
+    }
+    ```
+  * `404 Not Found`: Aula não encontrada.
+    ```json
+    {
+      "title": "Lesson not found",
+      "details": "No lesson was found with the provided identifier.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9153"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9155"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * A aula agora tem o timestamp em `deleted_at` de quando foi removida, e agora ela para de ser exibida na listagem de aulas.
+
 
 ## Bounded Context: Attendance Tracking
 

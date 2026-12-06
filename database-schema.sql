@@ -319,6 +319,7 @@ CREATE TABLE lessons (
     lesson_duration_minutes INTEGER NOT NULL CHECK (lesson_duration_minutes > 0),
     file_ids                UUID[] NOT NULL DEFAULT '{}', -- Identificadores dos anexos no Object Storage (S3)
     idempotency_key         UUID UNIQUE,
+    deleted_at              TIMESTAMPTZ NULL, -- Para soft delete (marcação de exclusão lógica),
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
