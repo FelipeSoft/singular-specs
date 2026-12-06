@@ -6,7 +6,7 @@
 -- 1. TIPOS ENUMERADOS (ENUMS POR BOUNDED CONTEXT)
 -- ============================================================================
 
--- 4.5 Identity & Access Management
+-- Identity & Access Management
 CREATE TYPE user_role AS ENUM (
     'STUDENT',
     'TEACHER',
@@ -19,7 +19,7 @@ CREATE TYPE user_status AS ENUM (
     'INACTIVE'
 );
 
--- 4.4 People Management
+-- People Management
 CREATE TYPE member_status AS ENUM (
     'ACTIVE',
     'INACTIVE'
@@ -32,7 +32,7 @@ CREATE TYPE member_affiliation_type AS ENUM (
     'ADMINISTRATIVE_STAFF'
 );
 
--- 4.6 Academic Catalog
+-- Academic Catalog
 CREATE TYPE course_status AS ENUM (
     'ACTIVE',
     'INACTIVE'
@@ -45,7 +45,7 @@ CREATE TYPE classroom_group_status AS ENUM (
     'CANCELED'
 );
 
--- 4.1 Enrollments
+-- Enrollments
 CREATE TYPE enrollment_status AS ENUM (
     'PENDING',
     'ACTIVE',
@@ -55,14 +55,14 @@ CREATE TYPE enrollment_status AS ENUM (
     'FAILED'
 );
 
--- 4.2 Lessons
+-- Lessons
 CREATE TYPE lesson_status AS ENUM (
     'SCHEDULED',
     'TAUGHT',
     'CANCELED'
 );
 
--- 4.3 Attendance Tracking
+-- Attendance Tracking
 CREATE TYPE attendance_status AS ENUM (
     'PENDING',
     'PRESENT',
@@ -77,7 +77,7 @@ CREATE TYPE absence_justification_status AS ENUM (
     'REJECTED'
 );
 
--- 4.7 Reports
+-- Reports
 CREATE TYPE report_status AS ENUM (
     'PENDING',
     'PROCESSING',
@@ -182,15 +182,20 @@ CREATE INDEX idx_member_audit_events_member_id ON member_audit_events (member_id
 -- ============================================================================
 
 CREATE TABLE courses (
-    course_id           UUID PRIMARY KEY, -- UUIDv7
-    name                VARCHAR(200) NOT NULL,
-    description         TEXT,
+    course_id            UUID PRIMARY KEY, -- UUIDv7
+    name                 VARCHAR(200) NOT NULL,
+    description          TEXT,
     total_workload_hours INTEGER NOT NULL DEFAULT 0 CHECK (total_workload_hours >= 0),
-    status              course_status NOT NULL DEFAULT 'ACTIVE',
-    idempotency_key     UUID UNIQUE,
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    status               course_status NOT NULL DEFAULT 'ACTIVE',
+    idempotency_key      UUID UNIQUE,
+    created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Garante unicidade de nome entre cursos ATIVOS (alinhado ao conflito de criação de curso)
+CREATE UNIQUE INDEX uq_courses_active_name
+    ON courses (name)
+    WHERE status = 'ACTIVE';
 
 CREATE TABLE subjects (
     subject_id               UUID PRIMARY KEY, -- UUIDv7
@@ -215,7 +220,7 @@ CREATE TABLE classroom_groups (
     max_capacity        INTEGER NOT NULL CHECK (max_capacity > 0),
     enrolled_count      INTEGER NOT NULL DEFAULT 0 CHECK (enrolled_count >= 0 AND enrolled_count <= max_capacity),
     status              classroom_group_status NOT NULL DEFAULT 'OPEN',
-    version             INTEGER NOT NULL DEFAULT 1, -- Controle de Concorrência Otimista
+    version             INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1), -- Controle de Concorrência Otimista
     idempotency_key     UUID UNIQUE,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -223,7 +228,7 @@ CREATE TABLE classroom_groups (
 
 CREATE INDEX idx_classroom_groups_course_term ON classroom_groups (course_id, academic_term, status);
 
--- Ofertas de disciplinas e alocação de professores dentro da turma (ClassroomSubjectOfferingProps)
+-- Ofertas de disciplinas e alocação de professores dentro da turma
 CREATE TABLE classroom_subject_offerings (
     classroom_group_id  UUID NOT NULL REFERENCES classroom_groups(classroom_group_id) ON DELETE CASCADE,
     subject_id          UUID NOT NULL REFERENCES subjects(subject_id) ON DELETE RESTRICT,
@@ -271,7 +276,7 @@ CREATE TABLE enrollments (
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Índices compostos definidos na Seção 7.3 (Atendimento ao RNF de 500 ms)
+-- Índices compostos para consultas paginadas e filtros frequentes
 CREATE INDEX idx_enrollments_student_sort_key ON enrollments (student_id, sort_key);
 CREATE INDEX idx_enrollments_classroom_status ON enrollments (classroom_group_id, status);
 
@@ -352,7 +357,7 @@ CREATE TABLE attendances (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    -- Índice composto definido na Seção 7.3 e unicidade por aula/aluno
+    -- Índice composto e unicidade por aula/aluno
     CONSTRAINT uq_attendances_lesson_member UNIQUE (lesson_id, member_id)
 );
 
@@ -378,7 +383,7 @@ CREATE UNIQUE INDEX uq_absence_justifications_active_per_attendance
     ON absence_justifications (attendance_id)
     WHERE status IN ('PENDING', 'APPROVED');
 
--- Trilha de auditoria imutável para alterações de frequência e decisões de justificativa (Seção 3.2 e 7.4)
+-- Trilha de auditoria imutável para alterações de frequência e decisões de justificativa
 CREATE TABLE attendance_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7
     attendance_id   UUID NOT NULL REFERENCES attendances(attendance_id) ON DELETE RESTRICT,
@@ -407,7 +412,7 @@ CREATE TABLE report_jobs (
     parameters              JSONB NOT NULL DEFAULT '{}'::jsonb,
     status                  report_status NOT NULL DEFAULT 'PENDING',
     file_url                TEXT,
-    file_size_bytes         BIGINT,
+    file_size_bytes         BIGINT CHECK (file_size_bytes IS NULL OR file_size_bytes >= 0),
     error_message           TEXT,
 
     -- Campos de controle de processamento em lotes e retomada
@@ -428,7 +433,7 @@ CREATE TABLE report_jobs (
 CREATE INDEX idx_report_jobs_pending_queue ON report_jobs (created_at)
     WHERE status IN ('PENDING', 'PROCESSING');
 
--- Índice para limpeza noturna de arquivos expirados no S3
+-- Índice para limpeza de arquivos expirados no S3
 CREATE INDEX idx_report_jobs_expires_at ON report_jobs (expires_at)
     WHERE status = 'COMPLETED';
 
