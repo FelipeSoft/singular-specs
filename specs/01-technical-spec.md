@@ -54,7 +54,7 @@
     - [4.2.14 DrizzleORMLessonRepository «Repository Implementation»](#4214-drizzleormlessonrepository-repository-implementation)
     - [4.2.15 LessonsFacade «Facade»](#4215-lessonsfacade-facade)
     - [4.2.16 LessonsDomainError «DomainError»](#4216-lessonsdomainerror-domainerror)
-    - [4.2.17 RemoveLessonService «Service»](#4216-removelessonservice-service)
+    - [4.2.17 RemoveLessonService «Application Service»](#4217-removelessonservice-application-service)
   - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
     - [4.3.1 Attendance «Aggregate Root»](#431-attendance-aggregate-root)
     - [4.3.2 AttendanceProps «Snapshot»](#432-attendanceprops-snapshot)
