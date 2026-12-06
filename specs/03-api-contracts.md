@@ -1,17 +1,19 @@
 # API REST Schema — Singular
 
 ## Padrões Globais da API
-* **Base Path:** `/api/v1`
-* **Autenticação:** `Authorization: Bearer <jwt_token>` (obrigatório em todas as rotas, exceto `POST /api/v1/auth/login` e `GET /health`).
-* **Rastreabilidade:** Toda requisição aceita/retorna o cabeçalho `X-Correlation-Id` (UUIDv4) e os erros incluem `correlationId` para suporte técnico (Seção 3.4 e ADR-010).
-* **Idempotência:** Operações de escrita e transição de estado (`POST`, `PUT`, `PATCH`, `DELETE`) exigem `X-Idempotency-Key` (UUIDv4) (ADR-009).
-* **Padrão de Erros (RFC 7807 adaptado):**
-  * `400 Bad Request`: Falha de validação de schema/payload (`validation[]`).
-  * `401 Unauthorized`: Token JWT ausente, inválido ou expirado.
-  * `403 Forbidden`: Perfil (`role`) sem permissão RBAC ou tentativa de acesso a recurso de terceiros (*Ownership*).
-  * `404 Not Found`: Recurso não encontrado.
-  * `409 Conflict`: Violação de unicidade, transição de estado proibida ou conflito de concorrência otimista (`OptimisticLockError`).
-  * `422 Unprocessable Entity`: Violação de regra de negócio (pré-requisitos, choque de horário, limite de vagas).
+- **Base Path:** `/api/v1`
+- **Autenticação e Autorização (Cookie `HttpOnly`):** Obrigatória em todas as rotas (exceto `POST /api/v1/auth/login` e `GET /health`), transportada automaticamente via **Cookie `HttpOnly`** contendo o JWT/sessão (o cliente web não lê o token via JavaScript nem precisa enviá-lo manualmente em `Authorization: Bearer`).
+  - **Atributo `Secure` por ambiente:** `Secure = True` em **produção** (exige HTTPS); `Secure = False` em **desenvolvimento** (permite tráfego local via HTTP).
+  - **Outras flags recomendadas do cookie:** `HttpOnly = True` (sempre, em todos os ambientes) e `SameSite` ajustado conforme o domínio do front-end e da API (`Lax` para mesmo site/subdomínio ou `None` com `Secure = True` para cross-site).
+- **Rastreabilidade:** Toda requisição aceita/retorna o cabeçalho `X-Correlation-Id` (UUIDv4) e os erros incluem `correlationId` para suporte técnico (Seção 3.4 e ADR-010).
+- **Idempotência:** Operações de escrita e transição de estado (`POST`, `PUT`, `PATCH`, `DELETE`) exigem `X-Idempotency-Key` (UUIDv4) (ADR-009).
+- **Padrão de Erros (RFC 7807 adaptado):**
+  - `400 Bad Request`: Falha de validação de schema/payload (`validation[]`).
+  - `401 Unauthorized`: Cookie ausente, inválido, expirado ou token JWT inválido.
+  - `403 Forbidden`: Perfil (`role`) sem permissão RBAC ou tentativa de acesso a recurso de terceiros (*Ownership*).
+  - `404 Not Found`: Recurso não encontrado.
+  - `409 Conflict`: Violação de unicidade, transição de estado proibida ou conflito de concorrência otimista (`OptimisticLockError`).
+  - `422 Unprocessable Entity`: Violação de regra de negócio (pré-requisitos, choque de horário, limite de vagas).
 
 ---
 
@@ -21,7 +23,6 @@
 * **Route Path:** `POST /api/v1/enrollments`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -89,7 +90,6 @@
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/activate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:** *(Vazio)*
 * **Respostas:**
@@ -108,7 +108,6 @@
 * **Route Path:** `PUT /api/v1/enrollments/:enrollmentId/subjects`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -135,7 +134,6 @@
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/lock`
 * **Permissões (RBAC):** `STUDENT` (apenas própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -158,7 +156,6 @@
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/reactivate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:** *(Vazio)*
 * **Respostas:**
@@ -174,7 +171,6 @@
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/cancel`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -197,7 +193,6 @@
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/conclude`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -254,7 +249,6 @@
 * **Route Path:** `POST /api/v1/lessons`
 * **Permissões (RBAC):** `TEACHER`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -284,7 +278,6 @@
 * **Route Path:** `PUT /api/v1/lessons/:lessonId`
 * **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -309,7 +302,6 @@
 * **Route Path:** `POST /api/v1/lessons/:lessonId/files`
 * **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -330,7 +322,6 @@
 * **Route Path:** `DELETE /api/v1/lessons/:lessonId/files/:fileId`
 * **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Referência do arquivo removida da aula.
@@ -344,7 +335,6 @@
 * **Route Path:** `PATCH /api/v1/lessons/:lessonId/teach`
 * **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -367,7 +357,6 @@
 * **Route Path:** `PATCH /api/v1/lessons/:lessonId/cancel`
 * **Permissões (RBAC):** `TEACHER` (titular), `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -400,7 +389,6 @@
 * **Route Path:** `POST /api/v1/lessons/:lessonId/attendances`
 * **Permissões (RBAC):** `TEACHER` (titular da aula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -435,7 +423,6 @@
 * **Route Path:** `PATCH /api/v1/attendances/:attendanceId`
 * **Permissões (RBAC):** `TEACHER` (dentro do prazo regimental), `COORDINATOR` (inclusive fora do prazo)
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -457,7 +444,6 @@
 * **Route Path:** `POST /api/v1/attendances/:attendanceId/justifications`
 * **Permissões (RBAC):** `STUDENT` (própria falta), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -492,7 +478,6 @@
 * **Route Path:** `PATCH /api/v1/absence-justifications/:absenceJustificationId/approve`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -513,7 +498,6 @@
 * **Route Path:** `PATCH /api/v1/absence-justifications/:absenceJustificationId/reject`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -547,7 +531,6 @@
 * **Route Path:** `POST /api/v1/members`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -583,7 +566,6 @@
 * **Route Path:** `PATCH /api/v1/members/:memberId/link-user`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -604,7 +586,6 @@
 * **Route Path:** `PUT /api/v1/members/:memberId`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `STUDENT`/`TEACHER` (apenas contato e endereço do próprio cadastro)
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -636,7 +617,6 @@
 * **Route Path:** `PATCH /api/v1/members/:memberId/inactivate` e `PATCH /api/v1/members/:memberId/reactivate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Status do membro alterado (`INACTIVE` ou `ACTIVE`).
@@ -691,7 +671,6 @@
 * **Route Path:** `POST /api/v1/users`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -724,7 +703,6 @@
 * **Route Path:** `PATCH /api/v1/users/:userId/credentials`
 * **Permissões (RBAC):** Próprio titular (`userId`), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -747,7 +725,6 @@
 * **Route Path:** `PATCH /api/v1/users/:userId/inactivate` e `PATCH /api/v1/users/:userId/activate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Status de acesso atualizado (`INACTIVE` ou `ACTIVE`).
@@ -763,7 +740,6 @@
 * **Route Path:** `POST /api/v1/courses`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -784,7 +760,6 @@
 * **Route Path:** `POST /api/v1/courses/:courseId/subjects`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -810,7 +785,6 @@
 * **Route Path:** `PUT /api/v1/courses/:courseId/subjects/:subjectId/prerequisites` e `DELETE /api/v1/courses/:courseId/subjects/:subjectId`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload (`PUT`):**
   ```json
@@ -832,7 +806,6 @@
 * **Route Path:** `POST /api/v1/classroom-groups`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -855,7 +828,6 @@
 * **Route Path:** `POST /api/v1/classroom-groups/:classroomGroupId/offerings`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
@@ -878,7 +850,6 @@
 * **Route Path:** `PATCH /api/v1/classroom-groups/:classroomGroupId/start`, `.../close` e `.../cancel`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Estado da turma atualizado (`IN_PROGRESS`, `CLOSED` ou `CANCELED`).
@@ -895,7 +866,6 @@
 * **Route Path:** `POST /api/v1/reports`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito às suas turmas)
 * **Headers:**
-  * `Authorization: Bearer <token>`
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json

@@ -1692,7 +1692,7 @@ src/
   * *Nível de Dados (Ownership):* Nos serviços de consulta e alteração, valida-se a propriedade do recurso (ex.: perfil `STUDENT` só acessa matrículas, aulas e frequências vinculadas ao seu próprio `memberId`).
 
 ### Conformidade e Proteção de Dados (LGPD)
-* **Mascaramento de Logs (*Redaction*):** O logger nativo do Fastify (Pino) aplica regras estritas de censura (`redact`) para ocultar `password`, `passwordHash`, tokens JWT (`authorization` header), `cpf` e URLs pré-assinadas antes de persistir qualquer linha de log.
+* **Mascaramento de Logs (*Redaction*):** O logger nativo do Fastify (Pino) aplica regras estritas de censura (`redact`) para ocultar `password`, `passwordHash`, autenticação com JWT e cookies HttpOnly + Secure = True (em ambiente produtivo), `cpf` e URLs pré-assinadas antes de persistir qualquer linha de log.
 * **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
 
 ### Observabilidade e Retenção de Logs (S3 Log Archive)
