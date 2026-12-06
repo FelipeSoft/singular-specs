@@ -621,6 +621,138 @@ Executa `INSERT` atômico do `enrollment.toSnapshot()` (com `idempotency_key` ú
 * `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
 Executa `UPDATE` na tabela `enrollments` a partir de `enrollment.toSnapshot()` e, quando aplicável, realiza `INSERT` imutável na tabela `enrollment_events` com `actorId`, `correlationId`, `idempotencyKey` e `statusReason`.
 
+Seguindo na seção **4.1 Bounded Context: Enrollments**, a Facade interna de leitura/consulta que o `CreateEnrollmentService` referencia é a **`EnrollmentsQueryFacade`** (para verificar duplicidade de matrícula ativa/pendente no período/`sortKey` ou idempotência, apoiando-se na leitura de `EnrollmentRepository`).
+
+Mantendo o padrão de formatação da sua especificação e continuando a numeração da seção **4.1** a partir de `### 4.1.16 DrizzleORMEnrollmentRepository`:
+
+### 4.1.17 EnrollmentsQueryFacade `«Facade»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Repositório interno do Bounded Context de *Enrollments* utilizado para consultas de duplicidade, idempotência e histórico do aluno.
+
+#### Métodos
+
+* `+ checkDuplicateEnrollmentInTerm(input: CheckDuplicateEnrollmentInTermInput): Promise<CheckDuplicateEnrollmentInTermOutput>`
+Verifica se já existe uma matrícula em estado `PENDING` ou `ACTIVE` para o aluno na turma/período (`sortKey`) informado antes da criação de uma nova matrícula.
+* `+ findEnrollmentByIdempotencyKey(idempotencyKey: string, correlationId: string): Promise<EnrollmentProps null |>`
+Consulta se já existe uma matrícula registrada para a `idempotencyKey` (`X-Idempotency-Key`) informada, retornando seu snapshot quando encontrada.
+* `+ getCompletedSubjectIdsForStudent(studentId: string, correlationId: string): Promise<string[]>`
+Retorna os identificadores das disciplinas (`subjectIds`) concluídas com aprovação (`COMPLETED`) pelo aluno para composição de pré-requisitos na criação ou adição de disciplinas.
+
+#### CheckDuplicateEnrollmentInTermInput `«DTO»`
+
+* `+ studentId: string`
+Identificador do `Member` aluno.
+* `+ classroomGroupId: string`
+Identificador da `ClassroomGroup` alvo.
+* `+ sortKey: number`
+Chave numérica do período/semestre da matrícula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckDuplicateEnrollmentInTermOutput `«DTO»`
+
+* `+ hasDuplicate: boolean`
+Indica se já existe matrícula `PENDING` ou `ACTIVE` para o aluno na turma/período informado.
+* `+ existingEnrollmentId: string | null`
+Identificador da matrícula existente (`PENDING` ou `ACTIVE`), quando `hasDuplicate` for `true`.
+* `+ existingStatus: EnrollmentStatus | null`
+Estado da matrícula existente (`PENDING` ou `ACTIVE`), quando aplicável.
+
+Para os outros módulos consumirem **Enrollments** sem acessar `EnrollmentRepository` diretamente, a **`EnrollmentsFacade`** precisa expor apenas contratos de leitura/verificação focados no que cada Bounded Context consumidor exige:
+
+1. **Attendance Tracking (`InitializeLessonAttendanceService` / chamada):** descobrir quais alunos (`studentId`) têm matrícula `ACTIVE` na turma e na disciplina quando uma aula é marcada como `TAUGHT` (e validar vínculo ativo em consultas de frequência).
+2. **Lessons (`ValidateStudentLessonAccess` / consultas e planejamento):** verificar se o aluno possui vínculo ativo/elegível na turma/disciplina da aula, além de poder checar se existem matrículas ativas vinculadas a uma turma/disciplina quando o catálogo ou aulas precisarem validar alterações.
+3. **Academic Catalog:** checar se existem matrículas ativas/vinculadas antes de fechar turma ou alterar oferta, quando a regra de catálogo exigir isso.
+4. **Reports:** consultar dados consolidados de matrículas por curso, turma, disciplina, período (`sortKey`) ou aluno (respeitando escopo/permissões).
+
+Mantendo a numeração da seção **4.1** a partir de `### 4.1.17 EnrollmentsQueryFacade «Facade»` e o padrão de formatação da sua especificação:
+
+### 4.1.18 EnrollmentsFacade `«Facade»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Repositório interno de matrículas (`Enrollment`) do Bounded Context de *Enrollments* utilizado para consultas de vínculo ativo, elegibilidade e consolidação.
+
+#### Métodos
+
+* `+ listActiveStudentsForClassroomSubject(input: ListActiveStudentsForClassroomSubjectInput): Promise<ListActiveStudentsForClassroomSubjectOutput>`
+Retorna a lista de identificadores de alunos (`studentId`) com matrícula `ACTIVE` na turma (`classroomGroupId`) e disciplina (`subjectId`) informadas (usado no `InitializeLessonAttendanceService` ao marcar uma aula como `TAUGHT`).
+* `+ validateActiveStudentEnrollment(input: ValidateActiveStudentEnrollmentInput): Promise<ValidateActiveStudentEnrollmentOutput>`
+Verifica se o aluno (`studentId`) possui matrícula `ACTIVE` vinculada à turma (`classroomGroupId`) e, opcionalmente, à disciplina (`subjectId`) em consultas de aula ou frequência.
+* `+ hasActiveEnrollmentsForClassroom(input: HasActiveEnrollmentsForClassroomInput): Promise<HasActiveEnrollmentsForClassroomOutput>`
+Verifica se existem matrículas ativas vinculadas a uma turma (`classroomGroupId`) ou disciplina (`subjectId`) para checagens de encerramento ou alteração em *Academic Catalog* / *Lessons*.
+* `+ getEnrollmentSnapshotsForReport(input: GetEnrollmentSnapshotsForReportInput): Promise<EnrollmentProps[]>`
+Retorna os snapshots de matrículas filtrados por curso, turma, disciplina, período (`sortKey`) ou aluno para composição de relatórios em *Reports*.
+
+#### ListActiveStudentsForClassroomSubjectInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) vinculada à aula.
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`) vinculada à aula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ListActiveStudentsForClassroomSubjectOutput `«DTO»`
+
+* `+ activeStudentIds: string[]`
+Lista de identificadores (`UUIDv7`) dos alunos (`Member`) com matrícula `ACTIVE` na turma e disciplina.
+* `+ totalCount: number`
+Quantidade de alunos ativos retornados.
+
+#### ValidateActiveStudentEnrollmentInput `«DTO»`
+
+* `+ studentId: string`
+Identificador do `Member` aluno a ser verificado.
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) vinculada ao recurso.
+* `+ subjectId?: string | null`
+Identificador opcional da disciplina (`Subject`) exigida no vínculo ativo.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateActiveStudentEnrollmentOutput `«DTO»`
+
+* `+ hasActiveEnrollment: boolean`
+Indica se o aluno possui matrícula `ACTIVE` cobrindo a turma e a disciplina (quando informada).
+* `+ enrollmentId: string | null`
+Identificador da matrícula `ACTIVE` encontrada, ou `null` quando inexistente.
+
+#### HasActiveEnrollmentsForClassroomInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) consultada.
+* `+ subjectId?: string | null`
+Identificador opcional da disciplina (`Subject`) para restringir a verificação.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### HasActiveEnrollmentsForClassroomOutput `«DTO»`
+
+* `+ hasActiveEnrollments: boolean`
+Indica se há ao menos uma matrícula `ACTIVE` vinculada à turma/disciplina.
+* `+ activeEnrollmentCount: number`
+Quantidade de matrículas `ACTIVE` encontradas.
+
+#### GetEnrollmentSnapshotsForReportInput `«DTO»`
+
+* `+ courseId?: string | null`
+Filtro opcional por identificador de curso (`Course`).
+* `+ classroomGroupId?: string | null`
+Filtro opcional por identificador de turma (`ClassroomGroup`).
+* `+ subjectId?: string | null`
+Filtro opcional por identificador de disciplina (`Subject`).
+* `+ studentId?: string | null`
+Filtro opcional por identificador de aluno (`studentId`).
+* `+ sortKey?: number | null`
+Filtro opcional por chave numérica de período/semestre.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
 
@@ -1059,6 +1191,144 @@ Insere o snapshot inicial da aula (`lesson.toSnapshot()`) na tabela `lessons` (t
 * `+ save(lesson: Lesson, auditMetadata?: LessonAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `lessons` via `lesson.toSnapshot()` e insere o registro imutável na tabela de auditoria quando `auditMetadata` é informado.
 
+### 4.2.15 LessonsFacade `«Facade»`
+
+#### Atributos
+
+* `- lessonRepository: LessonRepository`
+Repositório interno de leitura/consulta e verificação de aulas (`Lesson`) do Bounded Context de *Lessons*.
+
+#### Métodos
+
+* `+ hasScheduledLessonsForEnrollment(input: HasScheduledLessonsForEnrollmentInput): Promise<HasScheduledLessonsForEnrollmentOutput>`
+Verifica se existem aulas ainda em estado `SCHEDULED` nas disciplinas/turma vinculadas à matrícula antes do fechamento letivo (`ConcludeEnrollmentService`).
+* `+ hasScheduledLessonsForTeacher(input: HasScheduledLessonsForTeacherInput): Promise<HasScheduledLessonsForTeacherOutput>`
+Verifica se o docente (`teacherId`) possui aulas `SCHEDULED` futuras sem substituto antes da inativação do membro em *People Management*.
+* `+ hasLessonsForSubjectInCourse(input: HasLessonsForSubjectInCourseInput): Promise<HasLessonsForSubjectInCourseOutput>`
+Verifica se uma disciplina (`subjectId`) está vinculada a aulas em turmas do curso ao remover a disciplina da matriz curricular em *Academic Catalog*.
+* `+ areAllScheduledLessonsCompletedForClassroom(input: AreAllScheduledLessonsCompletedForClassroomInput): Promise<AreAllScheduledLessonsCompletedForClassroomOutput>`
+Verifica se todas as aulas `SCHEDULED` de uma turma (`classroomGroupId`) foram concluídas/encerradas antes de fechar a turma em *Academic Catalog*.
+* `+ validateLessonForAttendance(input: ValidateLessonForAttendanceInput): Promise<ValidateLessonForAttendanceOutput>`
+Valida se a aula (`lessonId`) está com status `TAUGHT`, retorna a data/horário da aula para cálculo de prazos regimentais (lançamento, retificação e justificativa) e confirma a titularidade do docente em *Attendance Tracking*.
+* `+ validateStudentLessonAccess(input: ValidateStudentLessonAccessInput): Promise<ValidateStudentLessonAccessOutput>`
+Valida escopo e acesso do aluno (`studentId`) à aula/turma/disciplina em consultas de aulas e histórico.
+
+#### HasScheduledLessonsForEnrollmentInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula em fechamento letivo.
+* `+ classroomGroupId: string`
+Identificador da turma vinculada à matrícula.
+* `+ subjectIds: string[]`
+Lista de identificadores das disciplinas (`Subject`) vinculadas à matrícula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### HasScheduledLessonsForEnrollmentOutput `«DTO»`
+
+* `+ hasScheduledLessons: boolean`
+Indica se existe ao menos uma aula com status `SCHEDULED` nas disciplinas/turma da matrícula.
+* `+ scheduledLessonCount: number`
+Quantidade de aulas ainda em status `SCHEDULED` encontradas.
+* `+ scheduledLessonIds: string[]`
+Lista de identificadores das aulas ainda em status `SCHEDULED` (quando aplicável para diagnóstico/erro).
+
+#### HasScheduledLessonsForTeacherInput `«DTO»`
+
+* `+ memberId: string`
+Identificador único do `Member` (docente) a ser verificado antes da inativação (`InactivateMemberService`).
+* `+ referenceDate?: datetime | null`
+Data/hora de referência para considerar aulas futuras em estado `SCHEDULED`, assumindo o instante atual quando omitida.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### HasScheduledLessonsForTeacherOutput `«DTO»`
+
+* `+ hasBlockingScheduledLessons: boolean`
+Indica se o membro possui aulas `SCHEDULED` futuras sem substituto definido que bloqueiam a inativação imediata.
+* `+ scheduledLessonCount: number`
+Quantidade de aulas `SCHEDULED` futuras sem substituto encontradas para o membro.
+* `+ scheduledLessonIds: string[]`
+Lista de identificadores (`UUIDv7`) das aulas `SCHEDULED` futuras sem substituto identificadas.
+
+#### ValidateLessonForAttendanceInput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula (`Lesson`) alvo do registro, edição ou justificativa de frequência.
+* `+ teacherId?: string | null`
+Identificador do docente solicitante para verificação de titularidade, quando aplicável.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateLessonForAttendanceOutput `«DTO»`
+
+* `+ exists: boolean`
+Indica se a aula existe no Bounded Context de *Lessons*.
+* `+ isTaught: boolean`
+Indica se a aula está com status `TAUGHT` (requisito para lançamento de frequência).
+* `+ lessonDate: datetime | null`
+Data e hora da aula para verificação de prazos regimentais de lançamento, retificação e justificativa.
+* `+ assignedTeacherId: string | null`
+Identificador do docente responsável/alocado na aula.
+
+Completando a **`LessonsFacade`** (`4.2.15`) com os DTOs restantes dos métodos já declarados nela (`hasLessonsForSubjectInCourse`, `areAllScheduledLessonsCompletedForClassroom` e `validateStudentLessonAccess`), seguindo o padrão da sua especificação:
+
+#### HasLessonsForSubjectInCourseInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso (`Course`) cuja matriz curricular está sendo alterada.
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`) a ser removida da matriz curricular.
+* `+ classroomGroupIds?: string[]`
+Lista opcional de identificadores de turmas do curso associadas à disciplina para restringir a busca.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### HasLessonsForSubjectInCourseOutput `«DTO»`
+
+* `+ hasLinkedLessons: boolean`
+Indica se existe ao menos uma aula vinculada à disciplina em turmas do curso, bloqueando a remoção direta da matriz.
+* `+ lessonCount: number`
+Quantidade de aulas encontradas vinculadas à disciplina no escopo do curso.
+* `+ lessonIds: string[]`
+Lista de identificadores (`UUIDv7`) das aulas vinculadas à disciplina encontradas.
+
+#### AreAllScheduledLessonsCompletedForClassroomInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) em processo de encerramento ou conclusão.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### AreAllScheduledLessonsCompletedForClassroomOutput `«DTO»`
+
+* `+ allCompleted: boolean`
+Indica se não restam aulas em estado `SCHEDULED` pendentes de execução ou cancelamento na turma.
+* `+ remainingScheduledCount: number`
+Quantidade de aulas ainda em estado `SCHEDULED` na turma.
+* `+ remainingScheduledLessonIds: string[]`
+Lista de identificadores (`UUIDv7`) das aulas ainda em estado `SCHEDULED` na turma.
+
+#### ValidateStudentLessonAccessInput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula (`Lesson`) consultada.
+* `+ studentId: string`
+Identificador do `Member` (perfil aluno) solicitante.
+* `+ classroomGroupId: string`
+Identificador da turma vinculada à aula.
+* `+ subjectId: string`
+Identificador da disciplina vinculada à aula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateStudentLessonAccessOutput `«DTO»`
+
+* `+ hasAccess: boolean`
+Indica se o aluno possui vínculo válido/elegível para acessar os detalhes ou o histórico da aula.
+* `+ reason: string | null`
+Motivo da negação quando `hasAccess` for `false` (ex.: aula inexistente, fora da turma/disciplina ou sem vínculo ativo do aluno).
+
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
 
@@ -1483,6 +1753,84 @@ Consulta se existe ao menos um registro em `lessons` referenciando `subject_id`.
 Insere o snapshot inicial da aula (`lesson.toSnapshot()`) na tabela `lessons` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e grava o evento de auditoria.
 * `+ save(lesson: Lesson, auditMetadata?: LessonAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `lessons` via `lesson.toSnapshot()` e insere o registro imutável na tabela de auditoria quando `auditMetadata` é informado.
+
+Seguindo a numeração a partir de `### 4.2.14 DrizzleORMLessonRepository «Repository Implementation»` (mantendo a sequência numérica que você informou para a `AttendanceTrackingFacade` e o padrão de formatação da sua especificação), abaixo está a **`AttendanceTrackingFacade`** cobrindo o que `Enrollments` exige (`ConcludeEnrollmentService` verificando chamadas/registros `PENDING` e apurando frequência mínima regimental) e as demais costuras mapeadas (`Lessons` ao marcar aula como ministrada ou cancelar aula):
+
+### 4.2.15 AttendanceTrackingFacade `«Facade»`
+
+#### Atributos
+
+* `- attendanceRepository: AttendanceRepository`
+Repositório interno de leitura, geração/habilitação e consulta de registros de frequência (`Attendance`) do Bounded Context de *Attendance Tracking*.
+
+#### Métodos
+
+* `+ evaluateEnrollmentAttendanceClosure(input: EvaluateEnrollmentAttendanceClosureInput): Promise<EvaluateEnrollmentAttendanceClosureOutput>`
+Verifica se existem registros de frequência (`Attendance`) em status `PENDING` e apura o percentual/frequência mínima regimental do aluno nas disciplinas da matrícula antes do fechamento letivo (`ConcludeEnrollmentService`).
+* `+ initializeLessonAttendance(input: InitializeLessonAttendanceInput): Promise<InitializeLessonAttendanceOutput>`
+Gera ou habilita os registros de chamada (`PENDING`) para os alunos com matrícula `ACTIVE` na turma/disciplina quando uma aula é marcada como ministrada (`MarkLessonAsTaughtService`).
+* `+ cancelLessonAttendancePendencies(input: CancelLessonAttendancePendenciesInput): Promise<CancelLessonAttendancePendenciesOutput>`
+Garante que uma aula cancelada não gere ou mantenha pendência de chamada em aberto.
+
+#### EvaluateEnrollmentAttendanceClosureInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula em fechamento letivo.
+* `+ studentId: string`
+Identificador do `Member` aluno vinculado à matrícula.
+* `+ classroomGroupId: string`
+Identificador da turma vinculada à matrícula.
+* `+ subjectIds: string[]`
+Lista de identificadores das disciplinas (`Subject`) vinculadas à matrícula.
+* `+ minimumAttendancePercentage?: number | null`
+Percentual mínimo de frequência regimental exigido, quando informado pelo catálogo/curso.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EvaluateEnrollmentAttendanceClosureOutput `«DTO»`
+
+* `+ hasPendingAttendances: boolean`
+Indica se existem registros de frequência em status `PENDING` para a matrícula/disciplinas.
+* `+ pendingAttendanceCount: number`
+Quantidade de registros de frequência em status `PENDING` encontrados.
+* `+ meetsMinimumAttendance: boolean`
+Indica se a frequência apurada atende ao mínimo regimental exigido.
+* `+ attendancePercentageBySubject: Record<string, number>`
+Percentual de frequência apurado por `subjectId` cursado na matrícula.
+
+#### InitializeLessonAttendanceInput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula (`Lesson`) marcada como ministrada.
+* `+ classroomGroupId: string`
+Identificador da turma vinculada à aula.
+* `+ subjectId: string`
+Identificador da disciplina vinculada à aula.
+* `+ activeStudentIds: string[]`
+Lista de identificadores dos alunos (`Member`) com matrícula `ACTIVE` na turma e disciplina.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### InitializeLessonAttendanceOutput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula vinculada aos registros de chamada.
+* `+ initializedCount: number`
+Quantidade de registros de frequência (`PENDING`) criados ou habilitados.
+
+#### CancelLessonAttendancePendenciesInput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula (`Lesson`) cancelada.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CancelLessonAttendancePendenciesOutput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula processada.
+* `+ canceledOrClearedCount: number`
+Quantidade de pendências de chamada removidas ou encerradas por cancelamento da aula.
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
@@ -1932,6 +2280,192 @@ Insere o snapshot do membro (`member.toSnapshot()`) na tabela `members` (tratand
 * `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `members` via `member.toSnapshot()` e insere o registro na trilha de auditoria quando `auditMetadata` for informado.
 
+### 4.2.14 PeopleManagementFacade `«Facade»`
+
+#### Atributos
+
+* `- memberRepository: MemberRepository`
+Repositório interno de leitura/consulta de membros (`Member`) do Bounded Context de *People Management*.
+
+#### Métodos
+- `+ validateMemberForEnrollment(input: ValidateMemberForEnrollmentInput): Promise<ValidateMemberForEnrollmentOutput>`  
+  Valida se o membro (`studentId`) existe, está com status `ACTIVE` e possui o perfil/vínculo `STUDENT` exigido na criação da matrícula.
+- `+ validateStudentMembership(input: ValidateStudentMembershipInput): Promise<ValidateStudentMembershipOutput>`  
+  Valida se o `actorUserId` e `actorMemberId` correspondem a um membro ativo vinculado ao `studentId` consultado quando o perfil solicitante for `STUDENT`.
+- `+ validateTeacherForAssignment(input: ValidateTeacherForAssignmentInput): Promise<ValidateTeacherForAssignmentOutput>`  
+  Valida se o docente (`teacherId`) existe, está com status `ACTIVE` e possui perfil `TEACHER` para alocação em disciplinas, turmas ou aulas.
+- `+ findMemberByUserId(userId: string, correlationId: string): Promise<MemberSummary null |>`  
+  Localiza o resumo do membro (`memberId`, `userId`, `status`, `role`/`roles`) vinculado a um `userId` autenticado para composição do payload JWT no `AuthenticateUserService`.
+- `+ validateRequesterScope(input: ValidateRequesterScopeInput): Promise<ValidateRequesterScopeOutput>`  
+  Valida se `requestedById` corresponde a um membro `ACTIVE` com perfil autorizado para a operação ou relatório solicitado.
+- `+ getMembersForReport(input: GetMembersForReportInput): Promise<GetMembersForReportOutput>`
+  Retorna os dados/snapshots de múltiplos membros por lista de IDs ou filtros de vínculo/status, já aplicando regras de acesso e mascaramento/LGPD para geração de relatórios.
+
+#### ValidateMemberForEnrollmentInput `«DTO»`
+
+* `+ memberId: string`
+Identificador único do `Member` a ser validado.
+* `+ requiredRole: 'STUDENT'`
+Perfil obrigatório do membro para matrícula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateMemberForEnrollmentOutput `«DTO»`
+
+* `+ exists: boolean`
+Indica se o membro existe no Bounded Context de *People Management*.
+* `+ isActive: boolean`
+Indica se o membro está com status `ACTIVE`.
+* `+ hasRequiredRole: boolean`
+Indica se o membro possui o perfil/vínculo `STUDENT`.
+* `+ member: MemberSummary | null`
+Resumo do membro quando encontrado, ou `null` caso não exista.
+
+#### ValidateStudentMembershipInput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário autenticado.
+* `+ memberId: string | null`
+Identificador do `Member` associado ao usuário autenticado.
+* `+ targetStudentId: string`
+Identificador do aluno (`studentId`) alvo da consulta.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateStudentMembershipOutput `«DTO»`
+
+* `+ isValid: boolean`
+Indica se o vínculo entre usuário, membro e `targetStudentId` é válido para acesso ao recurso.
+* `+ resolvedMemberId: string | null`
+Identificador do membro resolvido/validado, quando aplicável.
+
+#### ValidateTeacherForAssignmentInput `«DTO»`
+
+* `+ teacherId: string`
+Identificador único (`UUIDv7`) do `Member` docente a ser validado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateTeacherForAssignmentOutput `«DTO»`
+
+* `+ exists: boolean`
+Indica se o membro existe no Bounded Context de *People Management*.
+* `+ isActive: boolean`
+Indica se o membro está com status `ACTIVE`.
+* `+ isTeacher: boolean`
+Indica se o membro possui o vínculo institucional `TEACHER`.
+* `+ member: MemberSummary | null`
+Resumo do membro docente quando encontrado, ou `null` caso não exista.
+
+#### ValidateRequesterScopeInput `«DTO»`
+
+* `+ requesterUserId: string`
+Identificador do usuário autenticado que solicita a operação.
+* `+ requesterMemberId?: string | null`
+Identificador do `Member` associado ao solicitante, quando aplicável.
+* `+ allowedRoles: UserRole[]`
+Lista de perfis autorizados para a operação (ex.: `['COORDINATOR', 'ADMINISTRATIVE_STAFF', 'TEACHER']`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateRequesterScopeOutput `«DTO»`
+
+* `+ isAuthorized: boolean`
+Indica se o solicitante existe, está com status `ACTIVE` e possui um dos perfis permitidos (`allowedRoles`).
+* `+ resolvedMemberId: string | null`
+Identificador do membro validado, quando encontrado.
+* `+ role: UserRole | null`
+Perfil (`UserRole`) do membro/solicitante validado.
+* `+ reason: string | null`
+Motivo da negação quando `isAuthorized` for `false`.
+
+#### GetMembersForReportInput `«DTO»`
+
+* `+ memberIds?: string[]`
+Lista opcional de identificadores (`UUIDv7`) de membros (`Member`) a consultar em lote.
+* `+ memberAffiliationType?: MemberAffiliationType | null`
+Filtro opcional por tipo de vínculo (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ status?: MemberStatus | null`
+Filtro opcional por estado do membro (`ACTIVE`, `INACTIVE`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado que solicitou o relatório.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetMembersForReportOutput `«DTO»`
+
+* `+ members: MemberProps[]`
+Lista de snapshots dos membros encontrados, com campos sensíveis ajustados/mascarados conforme permissão e LGPD.
+* `+ totalCount: number`
+Quantidade total de registros retornados.
+
+### 4.4.15 PeopleQueryFacade `«Facade»`
+
+#### Atributos
+
+* `- memberRepository: MemberRepository`
+Repositório interno de leitura/consulta de membros (`Member`) do Bounded Context de *People Management*.
+
+#### Métodos
+
+* `+ findMemberByIdempotencyKey(input: FindMemberByIdempotencyKeyInput): Promise<MemberProps null |>`
+Consulta se já existe um membro cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `RegisterMemberService`, retornando seu snapshot (`MemberProps`) quando encontrado para evitar duplicação em retentativas.
+* `+ checkMemberUniqueness(input: CheckMemberUniquenessInput): Promise<CheckMemberUniquenessOutput>`
+Verifica a unicidade de `cpf`, `cnpj` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`.
+* `+ getMemberForAccess(input: GetMemberForAccessInput): Promise<GetMemberForAccessOutput>`
+Consulta os dados do membro (`memberId`) aplicando isolamento/controle de acesso por perfil (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`) e mascaramento de dados sensíveis conforme política de privacidade/LGPD no `GetMemberService`.
+
+#### FindMemberByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckMemberUniquenessInput `«DTO»`
+
+* `+ cpf?: string | null`
+CPF a ser verificado quanto à unicidade, quando aplicável.
+* `+ cnpj?: string | null`
+CNPJ a ser verificado quanto à unicidade, quando informado.
+* `+ email?: string | null`
+Endereço de e-mail a ser verificado quanto à unicidade, quando informado.
+* `+ excludeMemberId?: string | null`
+Identificador do membro a ser ignorado na validação (útil durante atualização em `UpdateMemberDetailsService`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckMemberUniquenessOutput `«DTO»`
+
+* `+ isUnique: boolean`
+Indica se não há conflito de unicidade para os identificadores informados (`true`) ou se já existe registro em outro membro (`false`).
+* `+ conflictingFields: ('cpf' | 'cnpj' | 'email')[]`
+Lista dos campos que apresentaram conflito de unicidade com outro membro existente.
+* `+ conflictingMemberId: string | null`
+Identificador (`UUIDv7`) do membro conflitante encontrado, quando `isUnique` for `false`.
+
+#### GetMemberForAccessInput `«DTO»`
+
+* `+ memberId: string`
+Identificador único do `Member` consultado.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetMemberForAccessOutput `«DTO»`
+
+* `+ member: MemberProps`
+Snapshot do membro com campos e dados sensíveis ajustados/mascarados conforme o perfil do ator e as regras de acesso/LGPD.
+
 ## 4.5 Bounded Context: Identity & Access Management
 Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
 
@@ -2189,8 +2723,6 @@ Persiste o snapshot inicial do usuário (`toSnapshot()`, com `passwordHash` Argo
 * `+ save(user: User, auditMetadata?: UserAuditMetadata): Promise<void>`
 Persiste alterações de credenciais (`email` / `passwordHash`) ou status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
 
-
-
 ### 4.5.12 DrizzleORMUserRepository `«Repository Implementation»`
 
 #### Atributos
@@ -2210,6 +2742,177 @@ Consulta a tabela `users` filtrando por `email` (com índice único) e reidrata 
 Insere o snapshot do usuário (`user.toSnapshot()`) na tabela `users` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e insere o evento na trilha de auditoria sem expor credenciais.
 * `+ save(user: User, auditMetadata?: UserAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `users` via `user.toSnapshot()` e grava o registro imutável na trilha de auditoria quando `auditMetadata` for informado.
+
+### 4.5.13 IamQueryFacade `«Facade»`
+
+#### Atributos
+
+* `- userRepository: UserRepository`
+Repositório interno de leitura/consulta de contas de usuário (`User`) do Bounded Context de *IAM*.
+
+#### Métodos
+
+* `+ findUserByIdempotencyKey(input: FindUserByIdempotencyKeyInput): Promise<UserProps null |>`
+Consulta se já existe um usuário cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `CreateUserService`, retornando seu snapshot (`UserProps`) quando encontrado para evitar duplicação em retentativas.
+* `+ checkEmailAvailability(input: CheckEmailAvailabilityInput): Promise<CheckEmailAvailabilityOutput>`
+Verifica se um endereço de `email` já está em uso por outra conta de usuário (`User`), opcionalmente excluindo um `excludeUserId` (útil na atualização de credenciais no `UpdateCredentialsService`).
+
+#### FindUserByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckEmailAvailabilityInput `«DTO»`
+
+* `+ email: string`
+Endereço de e-mail cuja unicidade será verificada.
+* `+ excludeUserId?: string | null`
+Identificador de usuário a ser ignorado na checagem (quando o próprio usuário ou operador mantém o mesmo e-mail ao atualizar credenciais).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckEmailAvailabilityOutput `«DTO»`
+
+* `+ isAvailable: boolean`
+Indica se o `email` está disponível (`true`) ou já cadastrado em outra conta (`false`).
+* `+ existingUserId: string | null`
+Identificador (`UUIDv7`) da conta que já utiliza o `email`, quando `isAvailable` for `false`.
+
+### 4.5.14 TokenSignerFacade `«Facade»`
+
+#### Atributos
+
+* `- signingKeyOrConfig: TokenSignerConfig`
+Configuração criptográfica de assinatura (chave secreta ou par de chaves, algoritmo, emissor/audiência e tempo de expiração/TTL) utilizada na emissão do JWT.
+
+#### Métodos
+
+* `+ signAccessToken(input: SignAccessTokenInput): Promise<SignAccessTokenOutput>`
+Gera e assina um token JWT contendo os claims essenciais da sessão (`userId`, `memberId` ou `null`, `role`, além de metadados padrão como `iat`, `exp` e `correlationId`), retornando o token assinado e informações de expiração.
+
+#### SignAccessTokenInput `«DTO»`
+
+* `+ userId: string`
+Identificador único (`UUIDv7`) do usuário autenticado.
+* `+ memberId: string | null`
+Identificador do `Member` vinculado ao usuário autenticado, ou `null` quando não houver vínculo.
+* `+ role: UserRole`
+Perfil de permissão do usuário autenticado (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ correlationId: string`
+Identificador de correlação da requisição para rastreabilidade.
+
+#### SignAccessTokenOutput `«DTO»`
+
+* `+ accessToken: string`
+Token JWT assinado pronto para autenticação nas requisições subsequentes.
+* `+ expiresInSeconds: number`
+Tempo de vida do token em segundos (`TTL`).
+
+### 4.5.15 IamFacade `«Facade»`
+
+#### Atributos
+
+* `- userRepository: UserRepository`
+Repositório interno de contas de usuário (`User`) do Bounded Context de *IAM*.
+* `- updateCredentialsService: UpdateCredentialsService`
+Serviço interno do *IAM* para sincronização de e-mail quando solicitado por operação administrativa.
+* `- inactivateUserService: InactivateUserService`
+Serviço interno do *IAM* para revogação/inativação do acesso da conta vinculada ao membro inativado.
+* `- activateUserService: ActivateUserService`
+Serviço interno do *IAM* para reabilitação do acesso da conta vinculada ao membro reativado, quando aplicável.
+
+#### Métodos
+
+* `+ validateUserForMemberLink(input: ValidateUserForMemberLinkInput): Promise<ValidateUserForMemberLinkOutput>`
+Valida se o usuário (`userId`) existe no *IAM*, está com status `ACTIVE` e possui `role` compatível com o `memberAffiliationType` esperado (usado no `RegisterMemberService` quando `userId` é informado e no `LinkUserToMemberService`).
+* `+ syncMemberEmail(input: SyncMemberEmailInput): Promise<SyncMemberEmailOutput>`
+Sincroniza a alteração do e-mail de acesso do usuário (`userId`) no *IAM* quando solicitada via `syncEmailWithIam` no `UpdateMemberDetailsService`.
+* `+ revokeUserAccessForMember(input: RevokeUserAccessForMemberInput): Promise<RevokeUserAccessForMemberOutput>`
+Inativa a conta de usuário (`User`) vinculada ao membro no *IAM* (`INACTIVE`) durante o `InactivateMemberService`, preservando a regra de não auto-inativação do operador.
+* `+ restoreUserAccessForMember(input: RestoreUserAccessForMemberInput): Promise<RestoreUserAccessForMemberOutput>`
+Reabilita a conta de usuário (`User`) vinculada ao membro no *IAM* (`ACTIVE`) quando exigido pela política de reativação no `ReactivateMemberService`.
+
+#### ValidateUserForMemberLinkInput `«DTO»`
+
+* `+ userId: string`
+Identificador único (`UUIDv7`) do `User` no *IAM*.
+* `+ expectedRole: UserRole`
+Perfil esperado (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`) compatível com o `memberAffiliationType` do membro.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateUserForMemberLinkOutput `«DTO»`
+
+* `+ exists: boolean`
+Indica se a conta de usuário existe no *IAM*.
+* `+ isActive: boolean`
+Indica se a conta de usuário está com status `ACTIVE`.
+* `+ hasCompatibleRole: boolean`
+Indica se o `role` do usuário é compatível com o vínculo institucional do membro.
+* `+ userId: string | null`
+Identificador do usuário validado, ou `null` quando inexistente.
+* `+ role: UserRole | null`
+Perfil (`UserRole`) atual da conta no *IAM*, quando encontrada.
+
+#### SyncMemberEmailInput `«DTO»`
+
+* `+ userId: string`
+Identificador do `User` no *IAM* cujo e-mail será atualizado.
+* `+ newEmail: string`
+Novo endereço de e-mail sincronizado a partir do cadastro do membro.
+* `+ actorUserId: string`
+Identificador do usuário autenticado que executou a alteração.
+* `+ actorRole: UserRole`
+Perfil do ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### SyncMemberEmailOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário atualizado no *IAM*.
+* `+ email: string`
+Endereço de e-mail vigente após a sincronização.
+* `+ updatedAt: datetime`
+Data e hora da atualização no *IAM*.
+
+#### RevokeUserAccessForMemberInput `«DTO»`
+
+* `+ userId: string`
+Identificador do `User` vinculado ao membro a ser inativado.
+* `+ actorUserId: string`
+Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RevokeUserAccessForMemberOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário processado.
+* `+ revoked: boolean`
+Indica se o acesso foi revogado/inativado com sucesso (`status = INACTIVE`).
+* `+ status: UserStatus`
+Estado resultante da conta de usuário (`ACTIVE` ou `INACTIVE`).
+
+#### RestoreUserAccessForMemberInput `«DTO»`
+
+* `+ userId: string`
+Identificador do `User` vinculado ao membro a ser reabilitado.
+* `+ actorUserId: string`
+Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RestoreUserAccessForMemberOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário processado.
+* `+ restored: boolean`
+Indica se o acesso foi reabilitado com sucesso (`status = ACTIVE`).
+* `+ status: UserStatus`
+Estado resultante da conta de usuário (`ACTIVE` ou `INACTIVE`).
 
 ## 4.6 Bounded Context: Academic Catalog
 Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
@@ -2925,6 +3628,204 @@ Insere o snapshot da turma (`classroomGroup.toSnapshot()`) tratando violação `
 Atualiza os dados/ofertas/status da turma via `classroomGroup.toSnapshot()` e grava o registro na trilha de auditoria quando `auditMetadata` é informado.
 * `+ saveWithOptimisticLock(classroomGroup: ClassroomGroup, expectedVersion: number, auditMetadata?: AcademicCatalogAuditMetadata): Promise<ClassroomGroup>`
 Executa `UPDATE classroom_groups SET enrolled_count = ..., version = expectedVersion + 1, updated_at = ... WHERE classroom_group_id = ... AND version = expectedVersion`; se nenhuma linha for afetada, lança `OptimisticLockError`.
+
+Seguindo a numeração a partir de `### 4.6.29 DrizzleORMClassroomGroupRepository «Repository Implementation»` e mantendo o padrão de formatação da sua especificação, abaixo está a **`AcademicCatalogFacade`** cobrindo o que `Enrollments` exige (validação de curso/turma/vagas/disciplinas/pré-requisitos/horários/mínimos, reserva otimista com `version` e liberação de vagas `enrolledCount +/- 1`, `version + 1`) e as demais costuras mapeadas (`Lessons`, `Attendance Tracking` e `Reports`):
+
+### 4.6.30 AcademicCatalogFacade `«Facade»`
+
+#### Atributos
+
+* `- courseRepository: CourseRepository`
+Repositório interno de leitura/consulta de cursos (`Course`) do Bounded Context de *Academic Catalog*.
+* `- subjectRepository: SubjectRepository`
+Repositório interno de leitura/consulta de disciplinas (`Subject`), matrizes, pré-requisitos e grades horárias.
+* `- classroomGroupRepository: ClassroomGroupRepository`
+Repositório interno de leitura e escrita otimista (`version`) de turmas (`ClassroomGroup`).
+
+#### Métodos
+
+* `+ validateEnrollmentSelection(input: ValidateEnrollmentSelectionInput): Promise<ValidateEnrollmentSelectionOutput>`
+Valida curso ativo, turma aberta/elegível, disponibilidade de vagas, oferta das disciplinas na turma, pré-requisitos cumpridos e ausência de conflito de horário (`scheduleSlot`) na criação ou adição de disciplina na matrícula.
+* `+ reserveClassroomSeat(input: ReserveClassroomSeatInput): Promise<ReserveClassroomSeatOutput>`
+Verifica disponibilidade e reserva uma vaga na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`) com controle de concorrência otimista (`version`) na ativação ou reativação de matrícula.
+* `+ releaseClassroomSeat(input: ReleaseClassroomSeatInput): Promise<ReleaseClassroomSeatOutput>`
+Libera uma vaga ocupada na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`) com controle de concorrência otimista (`version`) no trancamento ou cancelamento de matrícula ativa.
+* `+ getTermMinimumRequirements(input: GetTermMinimumRequirementsInput): Promise<TermMinimumRequirementsOutput>`
+Retorna as regras de mínimo de créditos ou disciplinas do período (`sortKey`) para validação na remoção de disciplina da matrícula.
+* `+ validateClassroomAndSubjectForLesson(input: ValidateClassroomAndSubjectForLessonInput): Promise<ValidateClassroomAndSubjectForLessonOutput>`
+Valida estado da turma (`OPEN`/`IN_PROGRESS`), vínculo da disciplina na turma, alocação do docente (`teacherId`) e regras de grade/horário para operações de aula e chamada.
+* `+ getAttendanceMinimumThreshold(input: GetAttendanceMinimumThresholdInput): Promise<AttendanceMinimumThresholdOutput>`
+Retorna os parâmetros de frequência mínima regimental da disciplina/curso para apuração no resumo de frequência do aluno.
+* `+ validateTeacherScope(input: ValidateTeacherScopeInput): Promise<ValidateTeacherScopeOutput>`
+Valida escopo e titularidade (`ownership`) de turmas e disciplinas quando uma consulta ou relatório é solicitado por perfil `TEACHER`.
+* `+ checkClassroomClosureEligibility(input: CheckClassroomClosureEligibilityInput): Promise<CheckClassroomClosureEligibilityOutput>`
+Verifica pré-condições de catálogo/vagas para encerramento ou cancelamento de turma.
+
+#### ValidateEnrollmentSelectionInput `«DTO»`
+
+* `+ studentId: string`
+Identificador do aluno (`Member`) para verificação de pré-requisitos e conflitos.
+* `+ courseId: string`
+Identificador do curso (`Course`) vinculado à matrícula.
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) alvo.
+* `+ subjectIds: string[]`
+Lista de identificadores das disciplinas (`Subject`) selecionadas ou a adicionar.
+* `+ existingSubjectIds?: string[]`
+Disciplinas já vinculadas à matrícula (utilizado na adição de disciplina para checar conflito de `scheduleSlot`).
+* `+ completedSubjectIds?: string[]`
+Disciplinas já concluídas com aprovação pelo aluno para validação de pré-requisitos.
+* `+ sortKey: number`
+Chave numérica do período/semestre da matrícula.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateEnrollmentSelectionOutput `«DTO»`
+
+* `+ isValid: boolean`
+Indica se todas as regras de curso, turma, vagas, disciplinas, pré-requisitos e horários foram atendidas.
+* `+ availableSeats: number`
+Quantidade de vagas disponíveis apurada na `ClassroomGroup`.
+* `+ classroomVersion: number`
+Versão atual (`version`) da `ClassroomGroup` consultada.
+* `+ reasons: string[]`
+Lista de motivos ou restrições identificadas quando `isValid` for `false` (ex.: curso inativo, turma fechada, sem vagas, disciplina não ofertada, pré-requisito pendente, conflito de `scheduleSlot`).
+
+#### ReserveClassroomSeatInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula que está reservando a vaga.
+* `+ classroomGroupId: string`
+Identificador da `ClassroomGroup` onde a vaga será reservada.
+* `+ expectedVersion: number`
+Versão esperada da turma para aplicação de lock otimista (`version`).
+* `+ allowInProgress?: boolean`
+Indica se a reserva é permitida com turma em `IN_PROGRESS` além de `OPEN` (ex.: reativação de matrícula `LOCKED`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ReserveClassroomSeatOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma atualizada.
+* `+ enrolledCount: number`
+Nova quantidade de alunos matriculados/ocupando vaga (`enrolledCount + 1`).
+* `+ availableSeats: number`
+Nova quantidade de vagas disponíveis na turma.
+* `+ classroomVersion: number`
+Nova versão da turma (`version + 1`) após a reserva otimista.
+
+#### ReleaseClassroomSeatInput `«DTO»`
+
+* `+ enrollmentId: string`
+Identificador da matrícula que está liberando a vaga.
+* `+ classroomGroupId: string`
+Identificador da `ClassroomGroup` onde a vaga será liberada.
+* `+ expectedVersion?: number`
+Versão esperada da turma para aplicação de lock otimista (`version`), quando disponível.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ReleaseClassroomSeatOutput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma atualizada.
+* `+ enrolledCount: number`
+Nova quantidade de alunos ocupando vaga (`enrolledCount - 1`).
+* `+ availableSeats: number`
+Nova quantidade de vagas disponíveis na turma.
+* `+ classroomVersion: number`
+Nova versão da turma (`version + 1`) após a liberação otimista.
+
+#### GetTermMinimumRequirementsInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso (`Course`).
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`).
+* `+ sortKey: number`
+Chave numérica do período/semestre.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### TermMinimumRequirementsOutput `«DTO»`
+
+* `+ minSubjects: number | null`
+Quantidade mínima de disciplinas exigida no período, quando aplicável.
+* `+ minCredits: number | null`
+Quantidade mínima de créditos exigida no período, quando aplicável.
+
+#### ValidateClassroomAndSubjectForLessonInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma (`ClassroomGroup`) vinculada à aula.
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`) vinculada à aula.
+* `+ teacherId?: string | null`
+Identificador do docente (`Member`) responsável ou solicitante para validação de alocação na turma/disciplina.
+* `+ lessonDate?: datetime | null`
+Data e hora planejadas da aula para checagem de grade/horário ou janela letiva, quando aplicável.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateClassroomAndSubjectForLessonOutput `«DTO»`
+
+* `+ isValid: boolean`
+Indica se turma, disciplina, alocação de docente e regras de grade/horário atendem às pré-condições para a operação de aula.
+* `+ classroomStatus: string | null`
+Estado atual da turma no catálogo (ex.: `OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELLED`).
+* `+ isTeacherAssigned: boolean`
+Indica se o `teacherId` informado está alocado à turma/disciplina, quando aplicável.
+* `+ assignedTeacherId: string | null`
+Identificador do docente titular/alocado na disciplina/turma no catálogo, quando aplicável.
+* `+ reasons: string[]`
+Lista de motivos ou restrições encontradas quando `isValid` for `false`.
+
+#### GetAttendanceMinimumThresholdInput `«DTO»`
+
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`) para consulta da regra de frequência mínima.
+* `+ courseId?: string | null`
+Identificador opcional do curso (`Course`) caso a regra seja definida ou sobrescrita no nível do curso/matriz.
+* `+ classroomGroupId?: string | null`
+Identificador opcional da turma (`ClassroomGroup`) para resolução de contexto, quando aplicável.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### AttendanceMinimumThresholdOutput `«DTO»`
+
+* `+ minimumAttendancePercentage: number`
+Percentual mínimo de frequência regimental exigido para aprovação/regularidade (ex.: `75` para 75%).
+* `+ sourceScope: 'SUBJECT' | 'COURSE' | 'DEFAULT'`
+Origem da regra aplicada (disciplina, curso ou padrão institucional).
+* `+ notes?: string | null`
+Observação ou regra complementar associada ao limiar, quando houver.
+
+#### ValidateTeacherScopeInput `«DTO»`
+
+* `+ teacherId: string`
+Identificador único (`UUIDv7`) do `Member` com perfil `TEACHER` que solicita a consulta ou o relatório.
+* `+ classroomGroupId?: string | null`
+Identificador opcional da turma (`ClassroomGroup`) cujo escopo está sendo validado.
+* `+ subjectId?: string | null`
+Identificador opcional da disciplina (`Subject`) cujo escopo está sendo validado.
+* `+ classroomGroupIds?: string[]`
+Lista opcional de turmas filtradas no relatório para verificação de titularidade/escopo.
+* `+ subjectIds?: string[]`
+Lista opcional de disciplinas filtradas no relatório para verificação de titularidade/escopo.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ValidateTeacherScopeOutput `«DTO»`
+
+* `+ isAuthorized: boolean`
+Indica se o docente possui titularidade/vínculo válido sobre a turma, disciplina ou escopo solicitado.
+* `+ allowedClassroomGroupIds: string[]`
+Lista de identificadores de turmas (`ClassroomGroup`) dentro do escopo autorizado para o docente.
+* `+ allowedSubjectIds: string[]`
+Lista de identificadores de disciplinas (`Subject`) dentro do escopo autorizado para o docente.
+* `+ reason: string | null`
+Motivo da restrição ou negação quando `isAuthorized` for `false`.
 
 ## 4.7 Bounded Context: Reports
 Contexto delimitado responsável pela solicitação, processamento assíncrono, rastreamento de status e disponibilização de todos os relatórios gerenciais e acadêmicos do sistema em formatos CSV ou PDF.
