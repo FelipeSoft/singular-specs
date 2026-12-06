@@ -136,6 +136,16 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
     }
     ```
+  * `404 Not Found`: Aluno, curso ou turma não encontrados.
+    ```json
+    {
+      "title": "Resource not found",
+      "details": "The referenced student, course, or classroom group was not found.",
+      "code": "ENROLLMENT_RESOURCE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
+    }
+    ```
   * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma turma ou período (`sortKey`).
     ```json
     {
@@ -146,7 +156,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9013"
     }
     ```
-  * `422 Unprocessable Entity`: Pré-requisitos não cumpridos, choque de horário entre disciplinas ou ausência de vagas na turma.
+  * `422 Unprocessable Entity`: Pré-requisitos não cumpridos, choque de horário entre disciplinas, turma fechada ou ausência de vagas na turma.
     ```json
     {
       "title": "Subjects validation failed",
@@ -820,7 +830,24 @@
   ```
 * **Respostas:**
   * `201 Created`: Aula agendada com status `SCHEDULED`.
-  * `400 Bad Request`: Dados inválidos (`endTime <= startTime`, duração inválida ou data mal formatada).
+    ```json
+    {
+      "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
+      "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+      "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+      "memberId": "0195a1b2-c3d4-7000-8000-000000000005",
+      "status": "SCHEDULED",
+      "content": "Introdução a Algoritmos e Estruturas de Dados",
+      "scheduledFor": "2026-12-07",
+      "startTime": "08:00",
+      "endTime": "09:40",
+      "lessonDurationMinutes": 100,
+      "fileIds": [],
+      "createdAt": "2026-12-05T14:30:00.000Z",
+      "updatedAt": "2026-12-05T14:30:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: Dados inválidos (`endTime <= startTime`, duração inconsistente com o intervalo `endTime - startTime` ou data mal formatada).
     ```json
     {
       "title": "Validation failed",
@@ -1058,11 +1085,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9123"
     }
     ```
-  * `409 Conflict`: Aula cancelada (`CANCELED`) não aceita anexos.
+  * `409 Conflict`: Aula cancelada (`CANCELED`) não aceita anexos ou o arquivo já está vinculado à aula.
     ```json
     {
       "title": "Invalid state transition",
-      "details": "Materials cannot be attached to a CANCELED lesson.",
+      "details": "Materials cannot be attached to a CANCELED lesson or the file is already attached.",
       "code": "LESSON_INVALID_STATE_TRANSITION",
       "status": 409,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9124"
@@ -1241,7 +1268,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `lesson.teach()` (`SCHEDULED` → `TAUGHT`).
+  * Executa `lesson.teach(content)` (`SCHEDULED` → `TAUGHT`).
   * Aciona via Facade o contexto de *Attendance Tracking* para criar registros `Attendance` (`PENDING`) para todos os alunos com matrícula `ACTIVE` na turma e disciplina.
 
 ---
@@ -1326,16 +1353,42 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `lesson.cancel()` (`SCHEDULED` → `CANCELED`), liberando o horário na grade e evitando geração de pendência de chamada.
+  * Executa `lesson.cancel(reason)` (`SCHEDULED` → `CANCELED`), liberando o horário na grade e evitando geração de pendência de chamada.
 
 ---
 
 ### 7. Consultar Aulas (Cronograma e Histórico)
 * **Route Path:** `GET /api/v1/lessons`
 * **Permissões (RBAC):** `STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-* **Query Params:** `classroomGroupId`, `subjectId`, `memberId`, `status`, `startDate`, `endDate`, `page`, `limit`
+* **Query Params:** `classroomGroupId`, `subjectId`, `memberId`, `status`, `startDate`, `endDate`, `page` (default `1`), `limit` (default `20`, max `100`)
 * **Respostas:**
   * `200 OK`: Lista paginada de aulas e detalhes de plano/conteúdo conforme perfil de acesso.
+    ```json
+    {
+      "data": [
+        {
+          "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
+          "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+          "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+          "memberId": "0195a1b2-c3d4-7000-8000-000000000005",
+          "status": "TAUGHT",
+          "content": "Conteúdo ministrado: Estruturas condicionais e exercícios práticos em sala.",
+          "scheduledFor": "2026-12-07",
+          "startTime": "08:00",
+          "endTime": "09:40",
+          "lessonDurationMinutes": 100,
+          "fileIds": ["0195a1b2-c3d4-7000-8000-000000000901"],
+          "createdAt": "2026-12-05T14:30:00.000Z",
+          "updatedAt": "2026-12-07T09:45:00.000Z"
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
   * `400 Bad Request`: Parâmetros de consulta inválidos.
     ```json
     {
@@ -1654,11 +1707,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9222"
     }
     ```
-  * `404 Not Found`: Registro de frequência não encontrado.
+  * `404 Not Found`: Registro de frequência ou documento comprobatório (`fileId`) não encontrado.
     ```json
     {
       "title": "Attendance not found",
-      "details": "No attendance record was found with the provided identifier.",
+      "details": "No attendance record or referenced file was found with the provided identifier.",
       "code": "ATTENDANCE_NOT_FOUND",
       "status": 404,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9223"
@@ -1779,7 +1832,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `justification.approve()` e `attendance.markAsExcusedAbsence()` na mesma transação atômica.
+  * Executa `justification.approve(response)` e `attendance.markAsExcusedAbsence()` na mesma transação atômica.
   * Recalcula percentual de frequência do aluno e registra auditoria imutável.
 
 ---
@@ -1864,16 +1917,44 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `justification.reject()` (`PENDING` → `REJECTED`), persiste o parecer em `response` e registra auditoria.
+  * Executa `justification.reject(response)` (`PENDING` → `REJECTED`), persiste o parecer em `response` e registra auditoria.
 
 ---
 
 ### 6. Consultar Frequência e Percentual por Aluno ou Turma
 * **Route Path:** `GET /api/v1/attendances`
 * **Permissões (RBAC):** `STUDENT` (restrito ao próprio `memberId`), `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-* **Query Params:** `memberId`, `classroomGroupId`, `subjectId`, `lessonId`, `status`, `page`, `limit`
+* **Query Params:** `memberId`, `classroomGroupId`, `subjectId`, `lessonId`, `status`, `page` (default `1`), `limit` (default `20`, max `100`)
 * **Respostas:**
-  * `200 OK`: Retorna histórico detalhado de chamadas, percentual consolidado de presença e flag de alerta de risco de reprovação por falta.
+  * `200 OK`: Retorna histórico detalhado de chamadas, percentual consolidado de presença e flag de alerta de risco de reprovação por falta (`< 75%`).
+    ```json
+    {
+      "data": [
+        {
+          "attendanceId": "0195a1b2-c3d4-7000-8000-000000000600",
+          "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
+          "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+          "status": "PRESENT",
+          "absenceJustificationId": null,
+          "recordedAt": "2026-12-07T09:50:00.000Z"
+        }
+      ],
+      "summary": {
+        "totalLessons": 20,
+        "presentCount": 18,
+        "absentCount": 1,
+        "partialAbsenceCount": 1,
+        "excusedAbsenceCount": 0,
+        "attendancePercentage": 92.5,
+        "lowAttendanceRisk": false
+      },
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
   * `400 Bad Request`: Parâmetros de consulta inválidos.
     ```json
     {
@@ -1955,7 +2036,31 @@
   ```
 * **Respostas:**
   * `201 Created`: Membro criado com status inicial `ACTIVE`.
-  * `400 Bad Request`: CPF/CNPJ inválido ou campos obrigatórios de endereço/telefone ausentes.
+    ```json
+    {
+      "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+      "userId": null,
+      "cpf": "12345678900",
+      "cnpj": null,
+      "phoneCountryCode": "55",
+      "phoneAreaCode": "19",
+      "phoneNumber": "999887744",
+      "email": "john.doe@example.com",
+      "addressStreet": "Rua Teste",
+      "addressNumber": "17",
+      "addressComplement": "Apto 42",
+      "addressNeighborhood": "Centro",
+      "addressCity": "Mogi Mirim",
+      "addressState": "SP",
+      "addressZipCode": "13800000",
+      "addressCountry": "Brasil",
+      "memberAffiliationType": "STUDENT",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-05T15:30:00.000Z",
+      "updatedAt": "2026-12-05T15:30:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: CPF/CNPJ inválido (ou ambos ausentes/preenchidos simultaneamente) ou campos obrigatórios de endereço/telefone ausentes.
     ```json
     {
       "title": "Validation failed",
@@ -1999,6 +2104,16 @@
       "code": "MEMBER_DUPLICATE_RECORD",
       "status": 409,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9303"
+    }
+    ```
+  * `422 Unprocessable Entity`: Caso `userId` seja informado no cadastro, conta de usuário inexistente, inativa ou com `UserRole` incompatível com `memberAffiliationType`.
+    ```json
+    {
+      "title": "Incompatible user role",
+      "details": "The provided userId is inactive, not found, or has a role incompatible with memberAffiliationType.",
+      "code": "MEMBER_INCOMPATIBLE_USER_ROLE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9305"
     }
     ```
   * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
@@ -2065,11 +2180,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9312"
     }
     ```
-  * `404 Not Found`: Membro não encontrado.
+  * `404 Not Found`: Membro ou conta de usuário não encontrada.
     ```json
     {
-      "title": "Member not found",
-      "details": "No member was found with the provided identifier.",
+      "title": "Member or user not found",
+      "details": "No member or user account was found with the provided identifier.",
       "code": "MEMBER_NOT_FOUND",
       "status": 404,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9313"
@@ -2210,6 +2325,7 @@
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** *(Vazio)*
 * **Respostas:**
   * `204 No Content`: Status do membro alterado (`INACTIVE` ou `ACTIVE`).
   * `400 Bad Request`: Parâmetro `memberId` inválido.
@@ -2293,6 +2409,90 @@
 
 ---
 
+### 5. Consultar Membros (Paginada)
+* **Route Path:** `GET /api/v1/members`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos alunos das suas turmas), `STUDENT` (restrito ao próprio perfil)
+* **Query Params:** `memberAffiliationType`, `status`, `search` (nome/CPF/e-mail), `page` (default `1`), `limit` (default `20`, max `100`)
+* **Respostas:**
+  * `200 OK`: Lista paginada de membros conforme escopo de autorização.
+    ```json
+    {
+      "data": [
+        {
+          "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+          "userId": "0195a1b2-c3d4-7000-8000-000000000800",
+          "cpf": "12345678900",
+          "cnpj": null,
+          "phoneCountryCode": "55",
+          "phoneAreaCode": "19",
+          "phoneNumber": "999887744",
+          "email": "john.doe@example.com",
+          "addressCity": "Mogi Mirim",
+          "addressState": "SP",
+          "memberAffiliationType": "STUDENT",
+          "status": "ACTIVE",
+          "createdAt": "2026-12-05T15:30:00.000Z",
+          "updatedAt": "2026-12-05T15:30:00.000Z"
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
+  * `400 Bad Request`: Parâmetros de consulta inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9340",
+      "validation": [
+        {
+          "field": "limit",
+          "message": "Limit must not exceed 100"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9341"
+    }
+    ```
+  * `403 Forbidden`: Tentativa de listar membros fora do escopo permitido pelo perfil.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view these member records.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9342"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9343"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Operação somente leitura.
+
+---
+
 ## Bounded Context: Identity & Access Management
 
 ### 1. Autenticar Usuário (Login)
@@ -2360,7 +2560,40 @@
 
 ---
 
-### 2. Criar Conta de Usuário
+### 2. Encerrar Sessão (Logout)
+* **Route Path:** `POST /api/v1/auth/logout`
+* **Permissões (RBAC):** Autenticado (qualquer perfil)
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** *(Vazio)*
+* **Respostas:**
+  * `204 No Content`: Cookie de sessão expirado/limpo (`Max-Age=0`) e token invalidado.
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9390"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9391"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Revoga a sessão corrente do usuário e limpa o cookie `HttpOnly` no cabeçalho `Set-Cookie`.
+
+---
+
+### 3. Criar Conta de Usuário
 * **Route Path:** `POST /api/v1/users`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
@@ -2411,11 +2644,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9401"
     }
     ```
-  * `403 Forbidden`: Perfil sem permissão para criar conta de usuário.
+  * `403 Forbidden`: Perfil sem permissão para criar conta de usuário (`ADMINISTRATIVE_STAFF` não pode criar conta `COORDINATOR`).
     ```json
     {
       "title": "Forbidden",
-      "details": "You do not have permission to create user accounts.",
+      "details": "You do not have permission to create user accounts with this role.",
       "code": "FORBIDDEN",
       "status": 403,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9402"
@@ -2446,7 +2679,7 @@
 
 ---
 
-### 3. Atualizar Credenciais de Autenticação
+### 4. Atualizar Credenciais de Autenticação
 * **Route Path:** `PATCH /api/v1/users/:userId/credentials`
 * **Permissões (RBAC):** Próprio titular (`userId`), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
@@ -2532,11 +2765,12 @@
 
 ---
 
-### 4. Revogar ou Reabilitar Acesso do Usuário
+### 5. Revogar ou Reabilitar Acesso do Usuário
 * **Route Path:** `PATCH /api/v1/users/:userId/inactivate` e `PATCH /api/v1/users/:userId/activate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** *(Vazio)*
 * **Respostas:**
   * `204 No Content`: Status de acesso atualizado (`INACTIVE` ou `ACTIVE`).
   * `400 Bad Request`: Parâmetro `userId` inválido.
@@ -2626,6 +2860,18 @@
   ```
 * **Respostas:**
   * `201 Created`: Curso criado com status inicial `ACTIVE`.
+    ```json
+    {
+      "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
+      "name": "Ensino Médio Técnico em Empreendedorismo",
+      "description": "Formação regular integrada com trilhas práticas de gestão e negócios.",
+      "totalWorkloadHours": 0,
+      "status": "ACTIVE",
+      "subjects": [],
+      "createdAt": "2026-12-05T16:30:00.000Z",
+      "updatedAt": "2026-12-05T16:30:00.000Z"
+    }
+    ```
   * `400 Bad Request`: Campos obrigatórios ausentes ou inválidos.
     ```json
     {
@@ -2705,6 +2951,20 @@
   ```
 * **Respostas:**
   * `201 Created`: Disciplina adicionada à matriz curricular do curso.
+    ```json
+    {
+      "subjectId": "0195a1b2-c3d4-7000-8000-000000000102",
+      "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
+      "name": "Planejamento Financeiro II",
+      "workloadHours": 60,
+      "sortKey": 2,
+      "prerequisiteSubjectIds": [
+        "0195a1b2-c3d4-7000-8000-000000000101"
+      ],
+      "createdAt": "2026-12-05T16:35:00.000Z",
+      "updatedAt": "2026-12-05T16:35:00.000Z"
+    }
+    ```
   * `400 Bad Request`: Campos inválidos ou carga horária/ordem incorreta.
     ```json
     {
@@ -2872,7 +3132,91 @@
 
 ---
 
-### 4. Criar Turma (`ClassroomGroup`)
+### 4. Consultar Cursos e Matriz Curricular (Paginada)
+* **Route Path:** `GET /api/v1/courses` e `GET /api/v1/courses/:courseId`
+* **Permissões (RBAC):** `STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Query Params (`GET /api/v1/courses`):** `status`, `search`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Respostas:**
+  * `200 OK`: Lista paginada de cursos ou detalhamento completo da matriz curricular de um curso.
+    ```json
+    {
+      "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
+      "name": "Ensino Médio Técnico em Empreendedorismo",
+      "description": "Formação regular integrada com trilhas práticas de gestão e negócios.",
+      "totalWorkloadHours": 120,
+      "status": "ACTIVE",
+      "subjects": [
+        {
+          "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+          "name": "Planejamento Financeiro I",
+          "workloadHours": 60,
+          "sortKey": 1,
+          "prerequisiteSubjectIds": []
+        },
+        {
+          "subjectId": "0195a1b2-c3d4-7000-8000-000000000102",
+          "name": "Planejamento Financeiro II",
+          "workloadHours": 60,
+          "sortKey": 2,
+          "prerequisiteSubjectIds": ["0195a1b2-c3d4-7000-8000-000000000101"]
+        }
+      ],
+      "createdAt": "2026-12-05T16:30:00.000Z",
+      "updatedAt": "2026-12-05T16:35:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: Parâmetros de consulta ou `courseId` inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more request parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9527",
+      "validation": [
+        {
+          "field": "courseId",
+          "message": "Invalid UUIDv7 identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9528"
+    }
+    ```
+  * `404 Not Found`: Curso não encontrado (no detalhamento por `:courseId`).
+    ```json
+    {
+      "title": "Course not found",
+      "details": "No course was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_COURSE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9529"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9526"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Operação somente leitura.
+
+---
+
+### 5. Criar Turma (`ClassroomGroup`)
 * **Route Path:** `POST /api/v1/classroom-groups`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
@@ -2888,6 +3232,21 @@
   ```
 * **Respostas:**
   * `201 Created`: Turma criada com status `OPEN`, `enrolledCount = 0` e `version = 1`.
+    ```json
+    {
+      "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+      "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
+      "academicTerm": "2026.1",
+      "sortKey": 1,
+      "maxCapacity": 40,
+      "enrolledCount": 0,
+      "status": "OPEN",
+      "version": 1,
+      "offerings": [],
+      "createdAt": "2026-12-05T16:45:00.000Z",
+      "updatedAt": "2026-12-05T16:45:00.000Z"
+    }
+    ```
   * `400 Bad Request`: Campos obrigatórios ausentes ou capacidade inválida.
     ```json
     {
@@ -2959,7 +3318,7 @@
 
 ---
 
-### 5. Ofertar Disciplina e Alocar Professor na Turma
+### 6. Ofertar Disciplina e Alocar Professor na Turma
 * **Route Path:** `POST /api/v1/classroom-groups/:classroomGroupId/offerings`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
@@ -3010,11 +3369,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9542"
     }
     ```
-  * `404 Not Found`: Turma ou disciplina não encontrada.
+  * `404 Not Found`: Turma, disciplina ou docente não encontrado.
     ```json
     {
       "title": "Classroom not found",
-      "details": "No classroom group was found with the provided identifier.",
+      "details": "No classroom group, subject, or teacher was found with the provided identifier.",
       "code": "ACADEMIC_CATALOG_CLASSROOM_NOT_FOUND",
       "status": 404,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9543"
@@ -3030,11 +3389,11 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9544"
     }
     ```
-  * `422 Unprocessable Entity`: Disciplina não pertence ao curso da turma ou membro não possui vínculo `TEACHER` ativo.
+  * `422 Unprocessable Entity`: Disciplina não pertence ao curso da turma, membro não possui vínculo `TEACHER` ativo ou turma está `CLOSED`/`CANCELED`.
     ```json
     {
       "title": "Course or classroom invalid",
-      "details": "The subject does not belong to the course or the teacher is not eligible.",
+      "details": "The subject does not belong to the course, the teacher is not eligible, or the classroom group is closed.",
       "code": "ACADEMIC_CATALOG_COURSE_OR_CLASSROOM_INVALID",
       "status": 422,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9545"
@@ -3055,11 +3414,12 @@
 
 ---
 
-### 6. Transicionar Estado da Turma (Iniciar, Encerrar ou Cancelar)
+### 7. Transicionar Estado da Turma (Iniciar, Encerrar ou Cancelar)
 * **Route Path:** `PATCH /api/v1/classroom-groups/:classroomGroupId/start`, `.../close` e `.../cancel`
 * **Permissões (RBAC):** `COORDINATOR`
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** *(Vazio)*
 * **Respostas:**
   * `204 No Content`: Estado da turma atualizado (`IN_PROGRESS`, `CLOSED` ou `CANCELED`).
   * `400 Bad Request`: Parâmetro `classroomGroupId` inválido.
@@ -3143,6 +3503,85 @@
 
 ---
 
+### 8. Consultar Turmas e Ofertas (Paginada)
+* **Route Path:** `GET /api/v1/classroom-groups` e `GET /api/v1/classroom-groups/:classroomGroupId`
+* **Permissões (RBAC):** `STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Query Params (`GET /api/v1/classroom-groups`):** `courseId`, `academicTerm`, `status`, `teacherId`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Respostas:**
+  * `200 OK`: Lista paginada de turmas ou detalhamento de uma turma específica com suas disciplinas ofertadas, horários e vagas disponíveis.
+    ```json
+    {
+      "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+      "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
+      "academicTerm": "2026.1",
+      "sortKey": 1,
+      "maxCapacity": 40,
+      "enrolledCount": 25,
+      "availableSeats": 15,
+      "status": "IN_PROGRESS",
+      "version": 26,
+      "offerings": [
+        {
+          "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+          "teacherId": "0195a1b2-c3d4-7000-8000-000000000005",
+          "scheduleSlot": "SEG 08:00-09:40"
+        }
+      ],
+      "createdAt": "2026-12-05T16:45:00.000Z",
+      "updatedAt": "2026-12-06T08:00:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: Parâmetros de consulta ou `classroomGroupId` inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more request parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9560",
+      "validation": [
+        {
+          "field": "classroomGroupId",
+          "message": "Invalid UUIDv7 identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9561"
+    }
+    ```
+  * `404 Not Found`: Turma não encontrada (no detalhamento por `:classroomGroupId`).
+    ```json
+    {
+      "title": "Classroom not found",
+      "details": "No classroom group was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_CLASSROOM_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9562"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9563"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Operação somente leitura.
+
+---
+
 ## Bounded Context: Reports
 
 ### 1. Solicitar Geração de Relatório (CSV ou PDF)
@@ -3172,7 +3611,7 @@
       "format": "PDF",
       "status": "COMPLETED",
       "progressPercentage": 100,
-      "downloadUrl": "https://amazonaws.com...",
+      "downloadUrl": "https://singular-sanquim-reports.s3.sa-east-1.amazonaws.com/...",
       "expiresInSeconds": 300,
       "createdAt": "2026-12-05T17:30:00.000Z"
     }
