@@ -120,7 +120,7 @@
     - [4.6.12 ActivateCourseService «Application Service»](#4612-activatecourseservice-application-service)
     - [4.6.13 InactivateCourseService «Application Service»](#4613-inactivatecourseservice-application-service)
     - [4.6.14 AddCourseSubjectService «Application Service»](#4614-addcoursesubjectservice-application-service)
-    - [4.6.15 UpdateCourseSubjectPrerequisitesService «Application Service»](#4615-updatecoursesubjectprerequisitesservice-application-service)
+    - [4.6.15 UpdateCourseSubjectPrerequisitesService «Application Service»](#4615-updatecourseSubjectprerequisitesservice-application-service)
     - [4.6.16 RemoveCourseSubjectService «Application Service»](#4616-removecoursesubjectservice-application-service)
     - [4.6.17 CreateClassroomGroupService «Application Service»](#4617-createclassroomgroupservice-application-service)
     - [4.6.18 OfferClassroomSubjectService «Application Service»](#4618-offerclassroomsubjectservice-application-service)
@@ -218,7 +218,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 - **Matricular Aluno:** O sistema deve permitir ao funcionário da secretaria realizar a matrícula de um aluno em disciplinas disponíveis, validando pré-requisitos, choques de horário e disponibilidade de vagas.
 - **Atualizar Matrícula:** O sistema deve permitir que o funcionário atualize a matrícula do aluno, adicionando ou removendo disciplinas, conforme regras de período e limites de créditos.
 - **Cancelar Matrícula:** O sistema deve permitir que o coordenador cancele totalmente ou parcialmente a matrícula de um aluno, liberando as vagas nas turmas e registrando o motivo no histórico.
-- **Trancar Matrícula:** O sistema deve permitir ao aluno ou funcionário trancar a matrícula do curso, cancelando automaticamente todas as disciplinas e alterando o status acadêmico.
+- **Trancar Matrícula:** O sistema deve permitir ao aluno ou funcionário trancar a matrícula do curso, liberando as vagas/vínculos ativos da turma atual e alterando o status acadêmico para trancada (`LOCKED`) sem apagar o histórico.
 - **Consultar Matrícula:** O sistema deve permitir a consulta às matrículas ativas ou históricas de um aluno, exibindo dados conforme o perfil de acesso do usuário.
 
 ## 2.2 Gestão de Aulas
@@ -233,7 +233,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 2.3 Controle de Frequência
 - **Registrar Frequência:** O sistema deve permitir ao professor registrar a presença ou falta dos alunos matriculados em uma aula ministrada, validando se a aula pertence à sua turma e se está dentro do prazo de lançamento.
 - **Atualizar Frequência:** O sistema deve permitir a alteração de registros de frequência já lançados (ex.: correção de presença/falta), respeitando prazos regimentais e permissões do perfil (professor ou coordenador).
-- **Justificar Frequência:** O sistema deve permitir que o coordenador ou funcionário da secretaria registre abono ou justificativa de falta para um aluno mediante motivo ou documento comprobatório, recalculando o percentual de frequência.
+- **Justificar Frequência:** O sistema deve permitir que o aluno solicite justificativa de falta (com motivo e documento comprobatório quando aplicável) e que o coordenador ou funcionário da secretaria avalie e registre o deferimento ou indeferimento, recalculando o percentual de frequência quando abonada.
 - **Consultar Frequência:** O sistema deve permitir a consulta ao histórico e ao percentual de frequência por aluno ou por turma, exibindo alertas de risco de reprovação por falta conforme o perfil de acesso do usuário.
 ---
 # 3. Requisitos Não Funcionais
@@ -263,6 +263,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 
 ## 3.5 Premissas Operacionais e Parâmetros Configuráveis
 
+* **Agendamento de Aulas em Dia e Horário Válido:** Aulas podem ser agendadas em qualquer dia da semana e horário válido desde que `endTime > startTime` e o ator possua permissão RBAC adequada, sem bloqueio por horário comercial rígido.
 * **Liberdade Operacional na Chamada e Justificativas:** O sistema prioriza flexibilidade para o usuário registrar, retomar, retificar chamada ou enviar/avaliar justificativa de falta sem bloqueio rígido por prazo curto, evitando perda de dados ou retrabalho. Prazos eventuais de referência permanecem desacoplados e configuráveis (nunca *hardcoded*), mantendo apenas travas de integridade (como bloquear retificação conflitante enquanto houver justificativa pendente) e registrando autoria, carimbo de data/hora (`UTC`) e motivo na trilha de auditoria.
 * **Limiar de Alerta de Frequência:** Adota-se como *default* configurável o alerta preventivo em **80%** de frequência (margem de segurança acima do limite crítico de **75%**), disparando notificação para acompanhamento pedagógico/administrativo na transição para a faixa de atenção e evitando alertas repetidos a cada aula sem mudança de estado.
 * **TTL de Relatórios no S3:** Adota-se como *default* configurável a retenção de **7 dias** para os artefatos gerados no S3 (com política de *lifecycle* / expiração alinhada e *presigned URL* de curta duração), refletindo o estado expirado no ciclo de vida do *job* e nas respostas da API de relatórios.
@@ -599,7 +600,7 @@ Cancela definitivamente uma matrícula não terminal (`PENDING`, `ACTIVE` ou `LO
 * `+ enrollmentId: string`
 Identificador da matrícula a ser cancelada.
 * `+ reason: string`
-Motivo obrigatório do cancelamento.
+Motivo obrigatório e não vazio do cancelamento.
 * `+ actorId: string`
 Identificador do ator autenticado (`COORDINATOR`).
 * `+ correlationId: string`
@@ -632,8 +633,8 @@ Encerra uma matrícula `ACTIVE` como `COMPLETED` ou `FAILED` após validar ausê
 
 * `+ enrollmentId: string`
 Identificador da matrícula em fechamento letivo.
-* `+ outcome: 'APPROVED' | 'FAILED'`
-Resultado de fechamento avaliado para a matrícula (aprovação ou reprovação por nota/frequência).
+* `+ outcome: 'COMPLETED' | 'FAILED'`
+Resultado de fechamento avaliado para a matrícula (conclusão com aprovação ou reprovação por nota/frequência).
 * `+ actorId: string`
 Identificador do ator autenticado (`COORDINATOR` ou rotina autorizada).
 * `+ correlationId: string`
@@ -884,8 +885,8 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Reidrata os dados atuais da aula a partir do banco de dados, caso a entidade já exista.
 * `+ teach(): void`  
   Marca a aula como ministrada no banco de dados, saindo do status `SCHEDULED` para o `TAUGHT`.
-* `+ addFile(): void`  
-  Anexa um arquivo na aula (pode ser anexado mais de um arquivo na aula) que serve como material de aula.
+* `+ addFile(fileId: string): void`  
+  Anexa um arquivo (`fileId`) na aula (pode ser anexado mais de um arquivo na aula) que serve como material de aula.
 * `+ removeFile(fileId: string): void`  
   Remove um arquivo dos anexos.
 * `+ cancel(): void`  
@@ -986,7 +987,7 @@ Contrato interno/de leitura para checar conflito de horário (`scheduledFor`, `s
 
 #### Métodos
 * `+ execute(input: ScheduleLessonInput): Promise<ScheduleLessonOutput>`
-Valida permissões, idempotência, janela operacional do colégio, duração, conflitos de horário e alocações, criando uma `Lesson` com status `SCHEDULED` e identificador `UUIDv7`.
+Valida permissões, idempotência, intervalo de horário (`endTime > startTime`), duração, conflitos de horário e alocações, criando uma `Lesson` com status `SCHEDULED` e identificador `UUIDv7`.
 
 #### ScheduleLessonInput `«DTO»`
 * `+ idempotencyKey: string`
@@ -1029,7 +1030,7 @@ Estado resultante da aula (`SCHEDULED`).
 Contrato interno/de leitura para verificar sobreposição de horário da turma ou do docente quando data/horário forem alterados.
 #### Métodos
 * `+ execute(input: UpdateLessonInput): Promise<UpdateLessonOutput>`
-Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando janela operacional e conflitos de horário se necessário.
+Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando intervalo de horário (`endTime > startTime`) e conflitos de horário se necessário.
 
 #### UpdateLessonInput `«DTO»`
 * `+ lessonId: string`
@@ -1467,7 +1468,7 @@ Cria erro `409` (`LESSON_INVALID_STATE_TRANSITION`) quando uma transição de es
 * `+ static scheduleConflict(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
 Cria erro `409` (`LESSON_SCHEDULE_CONFLICT`) quando há sobreposição de horário no mesmo dia e intervalo para a turma ou para o docente responsável.
 * `+ static outsideOperatingHours(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
-Cria erro `422` (`LESSON_OUTSIDE_OPERATING_HOURS`) quando o agendamento ou ajuste de horário ocorre fora do expediente escolar permitido (segunda a sexta das 07h às 17h, sábado das 07h às 14h, sem aulas aos domingos) ou com duração inválida.
+Cria erro `422` (`LESSON_INVALID_TIME_RANGE`) quando o intervalo de horário da aula é inválido (`endTime <= startTime`) ou possui duração incompatível.
 * `+ static futureLessonCannotBeTaught(lessonId: string, scheduledFor: string): LessonsDomainError`
 Cria erro `422` (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`) quando há tentativa de marcar como realizada (`TAUGHT`) uma aula agendada para data/hora futura.
 
@@ -1977,8 +1978,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   Inativa o membro.
 * `+ get memberId(): string`  
   Retorna o identificador único do membro (`UUIDv7`).
-* `+ get userId(): string`  
-  Retorna o identificador do usuário (`User`) associado ao membro no contexto de *IAM*.
+* `+ get userId(): string | null`  
+  Retorna o identificador do usuário (`User`) associado ao membro no contexto de *IAM*, ou `null` se ainda não vinculado.
 * `+ get cpf(): string`  
   Retorna o CPF do membro.
 * `+ get cnpj(): string | null`  
@@ -2020,8 +2021,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 #### Atributos
 * `+ memberId: string`  
   Identificador único do membro (`UUIDv7`).
-* `+ userId: string`  
-  Referência ao `User` do Bounded Context de *IAM (Identity & Access Management)*.
+* `+ userId: string | null`  
+  Referência opcional ao `User` do Bounded Context de *IAM (Identity & Access Management)* (`null` quando ainda não vinculado).
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
@@ -2405,7 +2406,7 @@ Insere o snapshot do membro (`member.toSnapshot()`) na tabela `members` (tratand
 * `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `members` via `member.toSnapshot()` e insere o registro na trilha de auditoria quando `auditMetadata` for informado.
 
-### 4.2.14 PeopleManagementFacade `«Facade»`
+### 4.4.14 PeopleManagementFacade `«Facade»`
 
 #### Atributos
 
@@ -4533,7 +4534,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * A turma (`classroomGroupId`) deve existir e estar com status `OPEN` ou `IN_PROGRESS`.
   * A disciplina (`subjectId`) deve estar vinculada à oferta da turma (`ClassroomGroup`).
   * O docente (`memberId`) deve possuir status `ACTIVE`, vínculo `TEACHER` e estar oficialmente alocado à disciplina naquela turma.
-  * A data (`scheduledFor`) e os horários (`startTime` < `endTime`) devem respeitar o horário de funcionamento do colégio (**segunda a sexta-feira das 07h00 às 17h00; sábados das 07h00 às 14h00**), sendo proibidos agendamentos aos domingos.
+  * A data (`scheduledFor`) e os horários (`startTime` < `endTime`) devem ser válidos (`endTime > startTime`), sem restrição rígida por dia da semana ou horário comercial.
   * Não pode existir outra aula com status `SCHEDULED` ou `TAUGHT` sobrepondo o mesmo intervalo de horário para a mesma turma (`classroomGroupId`) ou para o mesmo professor (`memberId`).
   * A duração (`lessonDurationMinutes`) deve ser estritamente positiva e coerente com a diferença entre `startTime` e `endTime`.
 * **Pós-condições (Garantias):**
@@ -4544,7 +4545,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar estritamente no estado `SCHEDULED` (aulas `TAUGHT` ou `CANCELED` são imutáveis quanto ao agendamento).
-  * Caso data ou horário sejam alterados, mantêm-se as validações de janela operacional do colégio e ausência de choque de horário para turma e docente.
+  * Caso data ou horário sejam alterados, mantêm-se as validações de intervalo de horário (`endTime > startTime`) e ausência de choque de horário para turma e docente.
 * **Pós-condições (Garantias):**
   * Os campos permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) são atualizados e `updatedAt` é renovado.
 
@@ -4792,422 +4793,277 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
   * O solicitante (`requestedById`) deve referenciar um `Member` com status `ACTIVE` e perfil compatível com o escopo do `ReportType` solicitado.
   * O tipo (`type`) e o formato (`format`: `CSV` ou `PDF`) devem ser valores válidos dos respectivos enums.
-  * Os filtros obrigatórios em `parameters` (ex.: `classroomGroupId`, `academicTerm` ou intervalo de datas) devem ser válidos e respeitar as regras de isolamento de acesso (*Ownership* — um professor não pode solicitar diários de turmas às quais não está vinculado).
+  * Os filtros obrigatórios em `parameters` (ex.: `classroomGroupId`, `academicTerm` ou intervalo de datas) devem ser válidos e respeitar as regras de isolamento de acesso (*Ownership* — um professor não pode solicitar relatório de turma de outro docente).
 * **Pós-condições (Garantias):**
-  * Uma nova entidade `Report` é persistida na tabela de fila (`report_jobs`) com identificador `UUIDv7`, `parameters` e status inicial `PENDING`.
-  * **Execução Síncrona (< 1.000 linhas):** Caso a estimativa de volume seja inferior ao limiar de 1.000 registros (Seção 3.4), o sistema pode renderizar e devolver o arquivo imediatamente na resposta HTTP.
-  * **Execução Assíncrona (≥ 1.000 linhas):** Para volumes iguais ou superiores a 1.000 registros (ADR-006), a API retorna imediatamente `202 Accepted` com o `reportId` para acompanhamento e dispara o processamento em segundo plano sem bloquear o *Event Loop*.
-  * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original do relatório é retornado sem reenfileirar duplicatas.
+  * Uma nova entidade `Report` é persistida com identificador `UUIDv7` e status inicial `PENDING`, registrando `requestedById`, `type`, `format` e `parameters`.
+  * Caso o volume estimado seja inferior a **1.000 registros**, o relatório pode ser entregue de forma síncrona/imediata; caso seja **igual ou superior a 1.000 registros**, permanece enfileirado em `PENDING` para processamento assíncrono em lotes de 250 registros (*worker* em background — ADR-006).
 
-### Operação: Processar Relatório em Segundo Plano (`Report.startProcessing` / `ReportWorker.processJob`)
-* **Atores Autorizados:** Processo interno de *Worker* assíncrono do sistema
+### Operação: Processar Job de Relatório em Lotes (`Report.startProcessing` / `ReportsService.processReportJob`)
+* **Atores Autorizados:** *Worker* em segundo plano (processo interno assíncrono)
 * **Pré-condições (Restrições):**
-  * O registro do relatório deve ser capturado de forma exclusiva na fila do PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` em status `PENDING` (ou retomado em status `PROCESSING` após reinicialização do servidor).
+  * O relatório deve estar com status `PENDING` (ou `PROCESSING` em cenário de retomada após falha/interrupção).
+  * O job é capturado de forma exclusiva no PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` para evitar execução dupla concorrente.
 * **Pós-condições (Garantias):**
-  * O status transita para `PROCESSING` (via `startProcessing()`) e `startedAt` é registrado.
-  * A extração de dados ocorre paginada em **lotes de 250 registros** com gravação de *checkpoints* (`lastProcessedCursor` e progresso) no PostgreSQL para proteger o limite de 2 GB de RAM da instância e permitir retomada granular em caso de queda (ADR-006).
+  * O status transita para `PROCESSING` e `startedAt` é registrado.
+  * Os dados são extraídos e formatados em lotes de até **250 registros**, salvando checkpoints de progresso (`progress` e `lastProcessedCursor`) no banco a cada lote para permitir retomada resiliente sem reprocessar desde o início em caso de queda.
 
-### Operação: Concluir ou Falhar Geração do Relatório (`Report.complete` / `Report.fail`)
-* **Atores Autorizados:** Processo interno de *Worker* assíncrono do sistema
+### Operação: Concluir ou Falhar Geração de Relatório (`Report.complete` / `Report.fail`)
+* **Atores Autorizados:** *Worker* em segundo plano
 * **Pré-condições (Restrições):**
-  * O relatório deve estar estritamente no estado `PROCESSING`.
-  * Para conclusão (`complete()`): o arquivo CSV ou PDF deve ter sido gerado integralmente e enviado com sucesso para o *Object Storage* (**Amazon S3**).
+  * O relatório deve estar no estado `PROCESSING`.
+  * Para conclusão (`complete`): o arquivo CSV ou PDF deve ter sido enviado com sucesso ao *Object Storage* (Amazon S3), possuindo `fileUrl` válido, `fileSizeBytes > 0` e data de expiração `expiresAt` definida.
+  * Para falha (`fail`): deve ser informada uma mensagem descritiva do erro em `errorMessage`.
 * **Pós-condições (Garantias):**
-  * **Em caso de sucesso (`complete`):** O status transita para `COMPLETED`, persistindo `fileUrl`, `fileSizeBytes`, `completedAt` e definindo o prazo de expiração (`expiresAt`). O evento `ReportCompleted` é emitido para notificar o solicitante.
-  * **Em caso de falha (`fail`):** O status transita definitivamente para `FAILED`, persistindo a descrição diagnóstica em `errorMessage` e `completedAt`. O evento `ReportFailed` é registrado na trilha de auditoria.
+  * Na conclusão, o status transita para `COMPLETED`, registrando `fileUrl`, `fileSizeBytes`, `completedAt` e `expiresAt`, e emitindo o evento `ReportCompleted` para notificação do solicitante.
+  * Na falha, o status transita para `FAILED`, registrando `errorMessage` e `completedAt`, e emitindo o evento `ReportFailed`.
 
-### Operação: Consultar e Baixar Relatório Gerado (`Report.isReadyForDownload` / `ReportsService.downloadReport`)
+### Operação: Baixar Relatório Gerado (`Report.isReadyForDownload` / `ReportsService.downloadReport`)
 * **Atores Autorizados:** O próprio solicitante (`requestedById`) ou `COORDINATOR`
 * **Pré-condições (Restrições):**
-  * O relatório (`reportId`) deve existir e pertencer ao solicitante autenticado (salvo perfil `COORDINATOR`).
-  * O relatório deve estar com status `COMPLETED` e a data/hora corrente deve ser anterior a `expiresAt` (`isReadyForDownload() === true`).
+  * O relatório deve existir e o ator deve possuir permissão de acesso ao artefato.
+  * O status do relatório deve ser `COMPLETED` e a data atual deve ser anterior a `expiresAt` (`isReadyForDownload() === true`).
 * **Pós-condições (Garantias):**
-  * O sistema gera uma **URL pré-assinada (*Presigned URL*)** temporária do Amazon S3 para download direto do arquivo CSV/PDF, sem trafegar o binário pela memória da API.
+  * É fornecida uma URL pré-assinada (*Presigned URL*) de curta duração (15 minutos) apontando para o arquivo no Amazon S3 para download direto pelo navegador.
+  * Caso o relatório ainda esteja em `PENDING` ou `PROCESSING`, o sistema informa o status/progresso atual sem disponibilizar download; caso esteja `EXPIRED`, o download é bloqueado.
 
-### Operação: Expirar Relatório Vencido (`Report.expire` / Rotina Noturna de Limpeza)
-* **Atores Autorizados:** *Job* agendado interno (executado na janela de manutenção noturna às 02h00)
+### Operação: Expirar Relatório Vencido (`Report.expire` / `ReportsService.expireReport`)
+* **Atores Autorizados:** Rotina de limpeza / *Worker* agendado (diariamente às 02h00, fora do horário de expediente)
 * **Pré-condições (Restrições):**
-  * O relatório deve estar com status `COMPLETED` e possuir `expiresAt` ultrapassado em relação à data/hora atual.
+  * O relatório deve estar no estado `COMPLETED` e o prazo de retenção `expiresAt` deve ter sido ultrapassado.
 * **Pós-condições (Garantias):**
-  * O objeto físico correspondente é removido do bucket no Amazon S3.
-  * O status da entidade `Report` transita definitivamente para o estado terminal `EXPIRED` e `fileUrl` é invalidado (`null`), mantendo o histórico auditável da solicitação no PostgreSQL.
+  * O objeto físico é removido do bucket no Amazon S3 e o status do registro transita para `EXPIRED` com `fileUrl = null`, impedindo novos downloads do artefato expirado.
 
 ---
-
 # 6. Máquinas de Estados
+
 ## 6.1 Ciclo de Vida da Matrícula (EnrollmentStatus)
-* **Estados:** `PENDING`, `ACTIVE`, `COMPLETED`, `FAILED`, `LOCKED`, `CANCELED`
-* **Estado Inicial:** `PENDING`
-* **Estados Terminais:** `CANCELED`, `COMPLETED`, `FAILED`
 
-#### Transições Permitidas
-* `PENDING` → `ACTIVE` (via `activate()`)
-* `PENDING` → `CANCELED` (via `cancel()`)
-* `ACTIVE` → `LOCKED` (via `lock()`)
-* `ACTIVE` → `CANCELED` (via `cancel()`)
-* `ACTIVE` → `COMPLETED` (via `complete()`)
-* `ACTIVE` → `FAILED` (via `fail()`)
-* `LOCKED` → `ACTIVE` (via `reactivate()`)
-* `LOCKED` → `CANCELED` (via `cancel()`)
-
-#### Transições Proibidas
-* **Qualquer Estado Final (`CANCELED`, `COMPLETED`, `FAILED`) → Qualquer outro estado:** Estados finais são imutáveis.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a matrícula já se encontra (ex.: `ACTIVE` → `ACTIVE`, `LOCKED` → `LOCKED`).
-* `PENDING` → `LOCKED`: Não é possível trancar uma matrícula que ainda não foi ativada.
-* `PENDING` → `COMPLETED` / `FAILED`: Uma matrícula não pode ser concluída ou reprovada sem antes ter sido ativada (`ACTIVE`).
-* `ACTIVE` → `PENDING`: Uma matrícula ativa não pode retroceder para o estado de pendente.
-* `LOCKED` → `PENDING`: Uma matrícula que já foi ativada não pode voltar para o estado de pendente.
-* `LOCKED` → `COMPLETED` / `FAILED`: Um aluno com matrícula trancada não pode ser aprovado ou reprovado sem antes reativar a matrícula.
+* **Estados Válidos:** `PENDING`, `ACTIVE`, `LOCKED`, `CANCELED`, `COMPLETED`, `FAILED`.
+* **Estado Inicial:** `PENDING`.
+* **Estados Terminais:** `CANCELED`, `COMPLETED`, `FAILED`.
+* **Transições Permitidas:**
+  * `PENDING` → `ACTIVE`: Efetivação da matrícula após validação documental/administrativa e reserva de vaga na turma (`ClassroomGroup`).
+  * `PENDING` → `CANCELED`: Cancelamento da solicitação de matrícula antes da ativação (exige `statusReason` não vazio).
+  * `ACTIVE` → `LOCKED`: Trancamento temporário da matrícula (libera a vaga na turma; `statusReason` opcional).
+  * `ACTIVE` → `CANCELED`: Cancelamento da matrícula ativa durante o período letivo (libera a vaga na turma; exige `statusReason` não vazio).
+  * `ACTIVE` → `COMPLETED`: Encerramento da matrícula por aprovação nas disciplinas/atividades do período.
+  * `ACTIVE` → `FAILED`: Encerramento da matrícula por reprovação (nota ou frequência abaixo do mínimo).
+  * `LOCKED` → `ACTIVE`: Reativação da matrícula trancada em período subsequente ou vigente com vaga disponível.
+  * `LOCKED` → `CANCELED`: Cancelamento definitivo de uma matrícula que encontrava-se trancada (exige `statusReason` não vazio).
+* **Transições Proibidas (Inválidas):**
+  * Qualquer transição partindo de estados terminais (`CANCELED`, `COMPLETED`, `FAILED`) para qualquer outro estado.
+  * `PENDING` → `LOCKED`, `PENDING` → `COMPLETED`, `PENDING` → `FAILED` (a matrícula precisa estar `ACTIVE` para ser trancada ou encerrada por conclusão/reprovação).
+  * `LOCKED` → `COMPLETED`, `LOCKED` → `FAILED` (deve ser reativada para `ACTIVE` antes do encerramento letivo).
 
 ## 6.2 Ciclo de Vida da Aula (LessonStatus)
-* **Estados:** `SCHEDULED`, `TAUGHT`, `CANCELED`
-* **Estado Inicial:** `SCHEDULED`
-* **Estados Terminais:** `TAUGHT`, `CANCELED`
 
-#### Transições Permitidas
-* `SCHEDULED` → `TAUGHT` (via `teach()`)
-* `SCHEDULED` → `CANCELED` (via `cancel()`)
-
-#### Transições Proibidas
-* **Qualquer Estado Final (`TAUGHT`, `CANCELED`) → Qualquer outro estado:** Estados finais são imutáveis.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a aula já se encontra (ex.: `SCHEDULED` → `SCHEDULED`, `TAUGHT` → `TAUGHT`).
-* `TAUGHT` → `SCHEDULED`: Uma aula já ministrada não pode retroceder para o estado de agendada.
-* `TAUGHT` → `CANCELED`: Não é permitido cancelar uma aula que já foi efetivamente ministrada.
-* `CANCELED` → `SCHEDULED`: Uma aula cancelada não pode ser reagendada diretamente (exige a criação de uma nova aula).
-* `CANCELED` → `TAUGHT`: Uma aula cancelada não pode ser marcada como ministrada.
+* **Estados Válidos:** `SCHEDULED`, `TAUGHT`, `CANCELED`.
+* **Estado Inicial:** `SCHEDULED`.
+* **Estados Terminais:** `TAUGHT`, `CANCELED`.
+* **Transições Permitidas:**
+  * `SCHEDULED` → `TAUGHT`: Aula efetivamente ministrada (exige data não futura e conteúdo preenchido; habilita a chamada dos alunos matriculados).
+  * `SCHEDULED` → `CANCELED`: Aula cancelada antes de sua realização (libera horário e remove pendência de chamada).
+* **Transições Proibidas (Inválidas):**
+  * Qualquer transição partindo de `TAUGHT` ou `CANCELED` (aulas realizadas ou canceladas não retornam para `SCHEDULED` nem alternam entre si).
 
 ## 6.3 Ciclo de Vida da Frequência (AttendanceStatus)
-* **Estados:** `PENDING`, `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`
-* **Estado Inicial:** `PENDING`
-* **Estados Terminais:** `EXCUSED_ABSENCE` *(os estados `PRESENT`, `ABSENT` e `PARTIAL_ABSENCE` admitem retificação dentro do prazo regimental ou abono mediante justificativa aprovada)*
 
-#### Transições Permitidas
-* `PENDING` → `PRESENT` (via `markAsPresent()`)
-* `PENDING` → `ABSENT` (via `markAsAbsent()`)
-* `PENDING` → `PARTIAL_ABSENCE` (via `markAsPartialAbsence()`)
-* `ABSENT` → `EXCUSED_ABSENCE` (via `markAsExcusedAbsence()`, após aprovação de `AbsenceJustification`)
-* `PARTIAL_ABSENCE` → `EXCUSED_ABSENCE` (via `markAsExcusedAbsence()`, após aprovação de `AbsenceJustification`)
-* `PRESENT` ↔ `ABSENT` / `PARTIAL_ABSENCE` (retificação de lançamento pelo professor ou coordenador dentro do prazo regimental)
-
-#### Transições Proibidas
-* **Estado Final (`EXCUSED_ABSENCE`) → Qualquer outro estado:** Uma falta já abonada e justificada oficialmente é imutável.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a frequência já se encontra (ex.: `PRESENT` → `PRESENT`, `ABSENT` → `ABSENT`).
-* `PENDING` → `EXCUSED_ABSENCE`: Não é possível abonar uma falta sem antes ter sido registrada uma ausência (`ABSENT` ou `PARTIAL_ABSENCE`) na chamada.
-* `PRESENT` → `EXCUSED_ABSENCE`: Um aluno que compareceu integralmente à aula não possui falta a ser justificada.
-* `PRESENT` / `ABSENT` / `PARTIAL_ABSENCE` → `PENDING`: Um registro de frequência já lançado não pode retroceder para o estado de pendente.
+* **Estados Válidos:** `PENDING`, `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`.
+* **Estado Inicial:** `PENDING`.
+* **Estados Terminais:** `EXCUSED_ABSENCE`.
+* **Transições Permitidas:**
+  * `PENDING` → `PRESENT`: Registro inicial de presença na chamada.
+  * `PENDING` → `ABSENT`: Registro inicial de falta na chamada.
+  * `PENDING` → `PARTIAL_ABSENCE`: Registro inicial de ausência parcial (atraso ou saída antecipada).
+  * `PRESENT` ↔ `ABSENT` ↔ `PARTIAL_ABSENCE`: Retificação de lançamento dentro das regras de permissão e prazo (ex.: correção de falta indevida para presença ou ausência parcial).
+  * `ABSENT` → `EXCUSED_ABSENCE`: Abono automático após aprovação (`APPROVED`) de uma justificativa de falta (`AbsenceJustification`).
+  * `PARTIAL_ABSENCE` → `EXCUSED_ABSENCE`: Abono automático após aprovação (`APPROVED`) de justificativa vinculada a falta parcial.
+* **Transições Proibidas (Inválidas):**
+  * Qualquer transição direta de `PENDING` → `EXCUSED_ABSENCE` sem registro prévio de falta/ausência parcial e deferimento de justificativa.
+  * Qualquer alteração a partir de `EXCUSED_ABSENCE` (uma vez abonada via justificativa aprovada, a frequência não é revertida para falta).
+  * Retorno de `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE` para `PENDING`.
 
 ## 6.4 Ciclo de Vida da Justificativa de Falta (AbsenceJustificationStatus)
-* **Estados:** `PENDING`, `APPROVED`, `REJECTED`
-* **Estado Inicial:** `PENDING`
-* **Estados Terminais:** `APPROVED`, `REJECTED`
 
-#### Transições Permitidas
-* `PENDING` → `APPROVED` (via `approve()`, disparando a atualização da frequência vinculada para `EXCUSED_ABSENCE`)
-* `PENDING` → `REJECTED` (via `reject()`, mantendo a frequência vinculada como `ABSENT` ou `PARTIAL_ABSENCE`)
-
-#### Transições Proibidas
-* **Qualquer Estado Final (`APPROVED`, `REJECTED`) → Qualquer outro estado:** Decisões já registradas pela secretaria ou coordenação são imutáveis.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a justificativa já se encontra (ex.: `PENDING` → `PENDING`, `APPROVED` → `APPROVED`).
-* `APPROVED` → `PENDING` / `REJECTED`: Uma justificativa já aprovada não pode voltar para análise nem ser rejeitada posteriormente.
-* `REJECTED` → `PENDING` / `APPROVED`: Uma justificativa já rejeitada não pode ser reaberta ou aprovada diretamente (exige nova submissão caso permitida dentro do prazo).
+* **Estados Válidos:** `PENDING`, `APPROVED`, `REJECTED`.
+* **Estado Inicial:** `PENDING`.
+* **Estados Terminais:** `APPROVED`, `REJECTED`.
+* **Transições Permitidas:**
+  * `PENDING` → `APPROVED`: Deferimento pela secretaria ou coordenação (dispara a transição da `Attendance` vinculada para `EXCUSED_ABSENCE`).
+  * `PENDING` → `REJECTED`: Indeferimento pela secretaria ou coordenação com registro de `response` (mantém a `Attendance` em `ABSENT` ou `PARTIAL_ABSENCE`).
+* **Transições Proibidas (Inválidas):**
+  * Qualquer transição a partir de `APPROVED` ou `REJECTED` (decisões sobre justificativas são definitivas).
 
 ## 6.5 Ciclo de Vida da Turma (ClassroomGroupStatus)
-* **Estados:** `OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`
-* **Estado Inicial:** `OPEN`
-* **Estados Terminais:** `CLOSED`, `CANCELED`
 
-#### Transições Permitidas
-* `OPEN` → `IN_PROGRESS` (via `startClasses()`)
-* `OPEN` → `CANCELED` (via `cancel()`)
-* `IN_PROGRESS` → `CLOSED` (via `close()`)
-
-#### Transições Proibidas
-* **Qualquer Estado Final (`CLOSED`, `CANCELED`) → Qualquer outro estado:** Estados finais são imutáveis.
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a turma já se encontra (ex.: `OPEN` → `OPEN`, `IN_PROGRESS` → `IN_PROGRESS`).
-* `OPEN` → `CLOSED`: Não é possível encerrar diretamente uma turma cujas aulas sequer foram iniciadas.
-* `IN_PROGRESS` → `OPEN`: Uma turma com aulas em andamento não pode retroceder para o estado de aberta para novas ofertas iniciais.
-* `IN_PROGRESS` → `CANCELED`: Uma turma que já iniciou o período letivo não pode ser cancelada diretamente (deve ser encerrada via `close()` ou ter suas matrículas individuais tratadas).
-* `CLOSED` → `OPEN` / `IN_PROGRESS`: Uma turma já encerrada não pode ser reaberta.
-* `CANCELED` → `OPEN` / `IN_PROGRESS`: Uma turma cancelada não pode retomar atividades letivas.
+* **Estados Válidos:** `OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`.
+* **Estado Inicial:** `OPEN`.
+* **Estados Terminais:** `CLOSED`, `CANCELED`.
+* **Transições Permitidas:**
+  * `OPEN` → `IN_PROGRESS`: Início do período letivo/aulas da turma (exige ao menos uma disciplina ofertada com professor atribuído).
+  * `OPEN` → `CANCELED`: Cancelamento da turma antes do início das aulas (exige ausência de matrículas `ACTIVE` vinculadas).
+  * `IN_PROGRESS` → `CLOSED`: Encerramento da turma ao término do período letivo (exige conclusão/encerramento das aulas `SCHEDULED` e matrículas ativas).
+* **Transições Proibidas (Inválidas):**
+  * Qualquer transição a partir de `CLOSED` ou `CANCELED`.
+  * `OPEN` → `CLOSED` (uma turma aberta precisa iniciar as aulas antes de ser encerrada).
 
 ## 6.6 Ciclo de Vida do Relatório (ReportStatus)
-* **Estados:** `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`
-* **Estado Inicial:** `PENDING`
-* **Estados Terminais:** `FAILED`, `EXPIRED`
 
-#### Transições Permitidas
-* `PENDING` → `PROCESSING` (via `startProcessing()`, quando o *worker* inicia a extração e renderização)
-* `PROCESSING` → `COMPLETED` (via `complete()`, após gravação do arquivo CSV/PDF no *storage*)
-* `PROCESSING` → `FAILED` (via `fail()`, em caso de erro de consulta, renderização ou upload)
-* `COMPLETED` → `EXPIRED` (via `expire()`, após o vencimento do prazo de retenção `expiresAt`)
+* **Estados Válidos:** `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`.
+* **Estado Inicial:** `PENDING`.
+* **Estados Terminais:** `FAILED`, `EXPIRED`.
+* **Transições Permitidas:**
+  * `PENDING` → `PROCESSING`: Início da geração do arquivo pelo *worker* (`startedAt` preenchido).
+  * `PROCESSING` → `COMPLETED`: Geração concluída com sucesso e arquivo salvo no *storage* (`fileUrl`, `fileSizeBytes`, `completedAt` e `expiresAt` preenchidos).
+  * `PROCESSING` → `FAILED`: Falha na geração ou exportação (`errorMessage` e `completedAt` preenchidos).
+  * `FAILED` → `PENDING`: Reenfileiramento manual ou automático para nova tentativa de processamento.
+  * `COMPLETED` → `EXPIRED`: Expiração do arquivo após o fim do prazo de retenção (`expiresAt`), removendo o arquivo do *storage* e bloqueando downloads.
+* **Transições Proibidas (Inválidas):**
+  * `PENDING` → `COMPLETED` ou `PENDING` → `EXPIRED` (deve passar por `PROCESSING` e `COMPLETED`).
+  * `EXPIRED` → qualquer outro estado (arquivo expirado é definitivo; exige nova solicitação de relatório).
 
-#### Transições Proibidas
-* **Qualquer Estado Final (`FAILED`, `EXPIRED`) → Qualquer outro estado:** Estados finais são imutáveis (uma nova geração exige uma nova solicitação de relatório).
-* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que o relatório já se encontra (ex.: `PENDING` → `PENDING`, `PROCESSING` → `PROCESSING`).
-* `PENDING` → `COMPLETED`: Um relatório não pode ser marcado como concluído sem passar pela etapa de processamento (`PROCESSING`).
-* `PENDING` → `EXPIRED`: Não é possível expirar um arquivo que sequer foi gerado.
-* `PROCESSING` → `PENDING`: Um relatório em execução não deve retroceder para pendente (retomadas de *checkpoint* ocorrem mantendo o estado `PROCESSING`).
-* `COMPLETED` → `PENDING` / `PROCESSING` / `FAILED`: Um relatório já gerado com sucesso não pode voltar à fila nem ser marcado como falho posteriormente.
 ---
 # 7. Desenho Arquitetural
 
 ## 7.1 Visão Macro (System Design e Topologia)
 
-### Estilo Arquitetural
-O **Singular** adota uma arquitetura **Client-Server** com backend estruturado como um **Monólito Modular** (organizado por *Bounded Contexts* do DDD e padrão MVC adaptado).
+O sistema **Singular** segue uma arquitetura **Web cliente-servidor em nuvem (AWS)** organizada como um **Monólito Modular** com *workers* assíncronos desacoplados no mesmo *runtime* Node.js/Fastify, voltado à operação presencial do **Colégio Sanquim** (Mogi Mirim – SP):
 
-Essa escolha evita a sobrecarga operacional de sistemas distribuídos, mantendo o isolamento lógico entre os domínios (`Enrollments`, `Academic Catalog`, `People Management` e `Attendance`) dentro de uma única unidade de implantação (*deploy*), com fronteiras rígidas via *Facades*.
-
-### Diagrama de Contêineres (C4 Model — Nível 2)
-
-```mermaid
-flowchart TD
-    User["Usuários (Secretaria, Coordenação, Professor, Aluno)\n[Navegador Web]"]
-
-    subgraph Singular ["Singular"]
-        SPA["Frontend Web (SPA)\n[React + TypeScript]\nInterface responsiva e controle de visão por perfil"]
-        API["Backend API\n[Node.js + Fastify (MVC Adaptado + DDD)]\nRegras de domínio, RBAC, Facades e geração de PDF/CSV"]
-        DB[("Banco de Dados Relacional\n[PostgreSQL]\nPersistência transacional, integridade e histórico")]
-        Storage[("Object Storage\n[S3 / Local Bucket]\nAnexos de aulas e atestados")]
-    end
-
-    User -->|"HTTPS (TLS 1.2+)"| SPA
-    SPA -->|"REST API / JSON / Arquivos (HTTPS)"| API
-    API -->|"TCP / SQL (Lock Otimista)"| DB
-    API -->|"HTTPS / SDK"| Storage
+```text
++-----------------------------------------------------------------------------+
+|                          NAVEGADOR WEB (SPA React)                          |
+|         Chrome, Firefox, Edge, Safari | pt-BR | HTTPS (TLS 1.2+)            |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       | HTTPS / REST JSON + JWT Bearer
+                                       v
++-----------------------------------------------------------------------------+
+|                       CAMADA DE BORDA & REDE (AWS)                          |
+|       TLS Termination | Rate Limiting | CORS | Request Correlation ID       |
++--------------------------------------+--------------------------------------+
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                  APLICAÇÃO BACKEND — NODE.JS + FASTIFY                      |
+|  +-----------------------------------------------------------------------+  |
+|  | Monólito Modular (DDD + MVC Adaptado)                                 |  |
+|  |  [Enrollments] [Lessons] [Attendance Tracking] [People Management]    |  |
+|  |  [Identity & Access] [Academic Catalog] [Reports]                     |  |
+|  +-----------------------------------+-----------------------------------+  |
+|                                      |                                      |
+|         +----------------------------+----------------------------+         |
+|         | (Processos / Loops em Background no Node.js)            |         |
+|         v                                                         v         |
+|  +------------------------------+  +--------------------------------------+  |
+|  | Report Batch Worker          |  | Daily Cleanup Job (02h00)            |  |
+|  | Lotes de 250 linhas +        |  | Expira relatórios (COMPLETED ->      |  |
+|  | checkpoints no PostgreSQL    |  | EXPIRED) e limpa objetos S3          |  |
+|  +------------------------------+  +--------------------------------------+  |
++---------+----------------------------------------+--------------------------+
+          |                                        |
+          | Drizzle ORM (TCP / SSL)                | AWS SDK v3 (HTTPS)
+          v                                        v
++-----------------------------------+    +------------------------------------+
+|             POSTGRESQL            |    |             AMAZON S3              |
+|  - Dados transacionais & auditoria|    |  - Materiais de aula (anexos)      |
+|  - Fila via FOR UPDATE SKIP LOCKED|    |  - Relatórios CSV/PDF gerados      |
+|  - Backup diário (30d) + PITR     |    |  - Arquivo de logs JSON (Pino)     |
++-----------------------------------+    +------------------------------------+
 ```
 
-### Topologia de Implantação e Operação
-* **Hospedagem (Orçamento de ~R$ 140/mês):** O Frontend estático é servido via CDN/servidor web leve, enquanto o Backend API (Fastify) e o PostgreSQL rodam em instâncias gerenciadas em região próxima (São Paulo / `sa-east-1`), garantindo baixa latência de rede (< 50 ms) para Mogi Mirim.
-* **Alinhamento ao Horário Escolar:** Como o Colégio Sanquim opera de segunda a sexta (07h00 às 17h00) e aos sábados (07h00 às 14h00), rotinas pesadas — como **backups automatizados diários do PostgreSQL**, limpeza de arquivos temporários e processamento de relatórios extensos — são agendadas para a janela noturna (a partir das 02h00) e aos domingos, eliminando concorrência de recursos durante o expediente.
-* **Armazenamento Desacoplado de Arquivos:** Documentos comprobatórios de falta justificada e materiais de apoio das aulas são gravados em *Object Storage* externo ao servidor da aplicação, mantendo o banco relacional leve e rápido para cumprir o SLA de 500 ms.
-
-### Trade-offs da Visão Macro
-* **O que ganhamos (Prós):**
-  * **Custo operacional mínimo:** Opera confortavelmente dentro do orçamento previsto de infraestrutura sem exigir *clusters*, *brokers* de mensageria ou balanceadores complexos.
-  * **Consistência transacional nativa:** Operações críticas (como matrícula e atualização de vagas) ocorrem sob transações ACID na mesma base de dados.
-  * **Baixo overhead de memória e CPU:** O Fastify possui footprint reduzido comparado a frameworks pesados, extraindo máxima performance de instâncias de entrada.
-* **O que abrimos mão (Contras e Riscos):**
-  * **Escalabilidade granular:** Não é possível escalar isoladamente o módulo de matrículas sem escalar o restante da API (risco mitigado pela baixa concorrência simultânea de um único colégio).
-  * **Ponto único de falha na janela ativa:** Por não haver redundância multi-servidor ativa (alinhado ao RNF de 99,0%), falhas críticas dependem de *health checks* e reinicialização automática (*auto-restart*), podendo gerar indisponibilidade pontual de alguns minutos.
+* **Operação e Janelas de Manutenção:** Atende ao expediente presencial de segunda a sexta (07h00–17h00) e sábados (07h00–14h00), utilizando o período noturno e os domingos para rotinas de limpeza/expiração, backups e manutenções.
+* **Sem Mensageria ou Cache Externos:** Não há Kafka, RabbitMQ, SQS nem Redis no desenho alvo (ADR-004 e ADR-005). A comunicação entre *Bounded Contexts* ocorre de forma síncrona em memória via *Facades* explícitas, e a fila de relatórios reside diretamente no PostgreSQL.
 
 ## 7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)
-* **Organização Interna (MVC Adaptado + DDD):** O backend separa estritamente a entrega HTTP (`Controllers`), a renderização de saídas documentais/relatórios (`Views` para PDF/CSV e *Presenters* JSON) e o núcleo de negócio (`Models` subdividido em `Domain`, `Application/Services` e `Infrastructure/Repositories`). A composição de dependências é feita explicitamente via funções de inicialização (`bootstrap()`), sem mágica de contêineres automáticos.
-* **Comunicação entre Bounded Contexts:** Os módulos são isolados e **proibidos de realizar consultas SQL cruzadas** nas tabelas de outros contextos. Toda interação entre contextos (ex.: `Enrollments` consultando vagas em `Academic Catalog`) ocorre em memória através de **Facades** públicas expostas por cada módulo.
-* **Estrutura de Pastas Padrão:**
+
+Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People Management`, `Identity & Access Management`, `Academic Catalog` e `Reports`) é estruturado internamente em camadas bem definidas (**MVC Adaptado + DDD**):
+
+* **Camada de Apresentação / Interface (Controllers & Rotas Fastify):** Recebe requisições HTTP autenticado/autorizado via RBAC, extrai headers (`Authorization`, `X-Idempotency-Key`, `X-Correlation-Id`), valida *payloads* de entrada e delega aos *Application Services*.
+* **Camada de Aplicação (*Application Services*):** Orquestra casos de uso, valida pré-condições de negócio, coordena transações e invoca *Facades* de outros contextos quando necessário.
+* **Camada de Domínio (*Aggregates*, *Entities*, *Value Objects*, *Enums*, *Domain Events*):** Encapsula invariantes e transições de estado (ex.: `Enrollment`, `Lesson`, `Attendance`, `AbsenceJustification`, `Member`, `User`, `Course`, `Subject`, `ClassroomGroup`, `Report`), sem dependências de infraestrutura.
+* **Camada de Infraestrutura (*Repositories Drizzle ORM*, *Facades*, *Storage/Token Adapters*):** Implementa interfaces de repositório sobre PostgreSQL via **Drizzle ORM** e expõe contratos públicos (*Facades*) para consulta ou comando entre módulos.
+
 ```text
-src/
-├── bootstrap.ts                          # Composição manual de dependências (DI explícita) e registro de rotas
-├── shared/                               # Kernel compartilhado (Erros base, CorrelationId, RBAC middlewares, DB/S3 clients)
-└── modules/
-    ├── enrollments/                      # Bounded Context: Enrollments
-    │   ├── models/                       # [M] Camada de Negócio e Dados
-    │   │   ├── domain/                   # Entidades puras (Enrollment), Snapshots, DTOs, Events e Enums
-    │   │   ├── services/                 # Casos de uso (CreateEnrollment, LockEnrollment, CancelEnrollment)
-    │   │   └── repositories/             # Implementação Drizzle/PostgreSQL (reidratação via Enrollment.with())
-    │   ├── views/                        # [V] Presenters JSON e geradores de relatórios (PDF / CSV)
-    │   ├── controllers/                  # [C] Rotas Fastify, validação de schema e chamada aos Services
-    │   └── facades/                      # Contrato público exposto para outros Bounded Contexts
-    │
-    ├── lessons/                          # Bounded Context: Lessons (Mesma estrutura MVC + DDD)
-    │   └── ...                           
-    │
-    ├── attendance-tracking/              # Bounded Context: Attendance Tracking (Mesma estrutura MVC + DDD)
-    │   └── ...                           
-    │
-    ├── people-management/                # Bounded Context: People Management (Mesma estrutura MVC + DDD)
-    │   └── ...                           
-    │
-    ├── identity-access-management/       # Bounded Context: Identity & Access Management (Mesma estrutura MVC + DDD)
-    │   └── ...                           
-    │
-    └── academic-catalog/                 # Bounded Context: Academic Catalog (Mesma estrutura MVC + DDD)
-        └── ...                           
+  HTTP Request (Fastify)
+         |
+         v
+  [Controller / RBAC / Idempotency Middleware]
+         |
+         v
+  [Application Service] ---> (Outro Contexto) ---> [Facade Pública]
+         |                                                 |
+         v                                                 v
+  [Aggregate Root / Domain Model]                 [Service / Repository]
+         |
+         v
+  [Repository Interface] <--- [Drizzle ORM Repository] ---> [PostgreSQL]
 ```
 
+* **Isolamento via *Facades*:** Um *Bounded Context* nunca acessa tabelas ou repositórios internos de outro contexto diretamente; toda integração trans-contexto passa pelas *Facades* documentadas na Seção 4 (como `EnrollmentsFacade`, `LessonsFacade`, `AttendanceTrackingFacade`, `PeopleManagementFacade`, `IamFacade`, `AcademicCatalogFacade` e `TokenSignerFacade`).
+
 ## 7.3 Estratégia de Persistência e Banco de Dados
-* **Modelagem Relacional e Integridade:** Uso de UUIDs gerados na aplicação (`Enrollment.create()`), chaves estrangeiras explícitas dentro do mesmo contexto, referências por ID entre contextos distintos e trilha de auditoria imutável para alterações de estado.
-* **Estratégia de Indexação (Atendimento ao RNF de 500 ms):** Criação de índices B-Tree compostos nas colunas de filtragem e ordenação mais frequentes (`(student_id, sort_key)`, `(classroom_group_id, status)` e `(aula_id, student_id)`), combinados com paginação obrigatória nas listagens.
-* **Controle de Concorrência:** Versionamento otimista (`version: integer`) na tabela de turmas (`classroom_groups`) para controlar o saldo de vagas sem bloqueios de leitura.
-* **Armazenamento de Anexos:** Persistência apenas dos metadados e URLs assinadas no PostgreSQL; binários (atestados e materiais) residem no *Object Storage*.
+
+* **SGBD e ORM:** **PostgreSQL** gerenciado no Amazon RDS acessado via **Drizzle ORM** (ADR-007), com transações ACID e suporte a `tx` compartilhada nas operações críticas.
+* **Chaves Primárias (`UUIDv7`):** Todas as entidades principais utilizam **`UUIDv7`** (ADR-008), combinando unicidade global com ordenação temporal natural para reduzir fragmentação de índices B-Tree.
+* **Controle de Concorrência Otimista (*Optimistic Locking*):** Aplicado em `ClassroomGroup` (`version` integer) durante `reserveSeat` e `releaseSeat` (ADR-003): o `UPDATE` exige `WHERE classroom_group_id = :id AND version = :expectedVersion` e incrementa `version = version + 1`. Conflitos lançam erro de concorrência (`409` / `OptimisticLockError`) sem *overbooking*.
+* **Fila de Relatórios e Checkpoints no PostgreSQL:** A tabela de *jobs* de relatórios atua como fila concorrente usando `SELECT ... FOR UPDATE SKIP LOCKED` e persiste `progress` e `last_processed_cursor` a cada lote de **250 registros** (ADR-006).
+* **Indexação, Paginação e Backup:** Índices B-Tree compostos nas chaves de consulta frequentes (turma/período, aluno/status, data/horário de aula, `idempotency_key`), paginação baseada em cursor ou `LIMIT`/`OFFSET` com índices adequados (ADR-004), backup diário automatizado com retenção de 30 dias e *Point-in-Time Recovery* (PITR).
 
 ## 7.4 Segurança, Autenticação e Observabilidade
 
-### Autenticação e Controle de Acesso (RBAC)
-* **Autenticação via JWT:** O login valida as credenciais no Bounded Context de *Identity & Access Management* (senhas armazenadas com hash via **`Argon2id`**) e emite um token JWT contendo `userId`, `memberId` e `role` (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
-* **Autorização em Camadas:**
-  * *Nível de Rota (RBAC):* Hooks `preHandler` do Fastify bloqueiam perfis não autorizados antes de acionar o Controller.
-  * *Nível de Dados (Ownership):* Nos serviços de consulta e alteração, valida-se a propriedade do recurso (ex.: perfil `STUDENT` só acessa matrículas, aulas e frequências vinculadas ao seu próprio `memberId`).
-
-### Conformidade e Proteção de Dados (LGPD)
-* **Mascaramento de Logs (*Redaction*):** O logger nativo do Fastify (Pino) aplica regras estritas de censura (`redact`) para ocultar `password`, `passwordHash`, autenticação com JWT e cookies HttpOnly + Secure = True (em ambiente produtivo), `cpf` e URLs pré-assinadas antes de persistir qualquer linha de log.
-* **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
-
-### Observabilidade e Retenção de Logs (S3 Log Archive)
-* **Logs Estruturados e Rastreamento (`Pino` + `AsyncLocalStorage`):** Toda requisição HTTP recebe um `X-Correlation-Id` (UUIDv4) na entrada e propaga esse identificador automaticamente em todas as linhas de log (`NDJSON`) emitidas pelos *Controllers*, *Services*, *Facades* e *Repositories*, gravadas localmente com rotação horária.
-* **Arquivamento e Inspeção Sob Demanda:** Os arquivos rotacionados são compactados (`gzip`) e enviados em lote (a cada hora ou na janela noturna) para um bucket dedicado no **Amazon S3** particionado por data (`year=YYYY/month=MM/day=DD/`), sendo removidos do disco local após confirmação do upload. A investigação de incidentes históricos ocorre sob demanda via **script CLI local** (`scripts/debug-logs.ts`), que baixa a partição da data do incidente e filtra as entradas pelo `correlationId`.
-* **Monitoramento de Saúde (`GET /health`):** Endpoint público leve que valida a conectividade ativa com o PostgreSQL (`SELECT 1`) e o acesso ao Amazon S3, acionando *auto-restart* da instância em caso de falha crítica.
+* **Autenticação e RBAC:** Autenticação por e-mail e senha com hash **`Argon2id`** e emissão de **JWT** contendo `userId`, `memberId` (quando vinculado) e `role` (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`). Rotas e serviços aplicam verificação de perfil (*RBAC*) e propriedade/escopo (*ownership*, ex.: aluno acessa apenas seus dados; professor acessa apenas suas turmas/aulas).
+* **Idempotência:** Operações de criação e mudança de estado críticas exigem `X-Idempotency-Key` (`UUIDv4`) no header e/ou restrições únicas (`UNIQUE`) no banco de dados (ADR-009), garantindo que retentativas de rede não dupliquem matrículas, aulas, membros, usuários, turmas ou relatórios.
+* **Auditoria e LGPD:** Eventos críticos de alteração de estado registram de forma imutável (*append-only*) autor, timestamp (`UTC`), `correlationId` e motivo/parecer quando aplicável. Tráfego via HTTPS (TLS 1.2+), dados protegidos em repouso e *redaction* de campos sensíveis (senhas, tokens, documentos/CPF) nos logs.
+* **Observabilidade (Pino + S3 + CLI Local):** Logs estruturados em JSON emitidos com **Pino** (incluindo `correlationId`, `userId`/`memberId` quando autenticado, contexto e nível), arquivados em lote no **Amazon S3** e inspecionados localmente via **script CLI** (ADR-010), sem dependência de APM pago ou AWS Athena.
 
 ## 7.5 Registros de Decisão Arquitetural (ADRs)
 
 ### ADR-001: Escolha da Stack Tecnológica (React + Node.js/Fastify + PostgreSQL)
-* **Status:** Aceito
-* **Contexto:** O sistema substitui um MVP legado desenvolvido em PHP puro + MySQL (escolha originalmente motivada apenas pela afinidade histórica entre PHP e MySQL, sem critérios arquiteturais). Para a versão definitiva do **Singular**, busca-se uma stack moderna, independente de legado, com alta produtividade para a equipe e robustez transacional.
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* React + Node.js/TypeScript com **Fastify** + **PostgreSQL**.
-  * *Opção B:* React + Node.js/TypeScript com **NestJS** + PostgreSQL.
-  * *Opção C:* Evolução do legado em PHP + MySQL.
-* **Decisão:** Adotar **React + TypeScript** no frontend, **Node.js + TypeScript com Fastify** (com injeção de dependência manual via funções `bootstrap()`) no backend, e **PostgreSQL** como banco de dados relacional.
-* **Justificativa (Por que essa decisão?):**
-  1. **Alinhamento Cognitivo da Equipe:** React e Node.js/TypeScript já são domínio comum da maioria dos integrantes, eliminando curva de aprendizado de uma nova linguagem.
-  2. **Estilo Funcional e Clareza de Composição:** O time possui maior familiaridade com programação funcional e composição explícita. O **Fastify** permite registrar rotas e injetar dependências manualmente via funções `bootstrap()`, evitando a complexidade, o acoplamento a *decorators* e a "mágica" em tempo de execução dos contêineres de DI do NestJS. A Orientação a Objetos fica restrita exatamente onde agrega valor real: na modelagem rica das entidades de domínio e *services*.
-  3. **Robustez Relacional (Migração do MySQL para PostgreSQL):** Diferente do MVP em PHP+MySQL, o PostgreSQL oferece suporte superior a tipos de dados, integridade referencial rigorosa, consultas analíticas para relatórios pedagógicos e controle transacional mais maduro.
-  4. **Eficiência de Memória RAM e Cold Start (Hardware de 2 GB):** Diferente do NestJS — que possui maior tempo de inicialização (*cold start*) e alto consumo base de memória RAM para manter o contêiner de Injeção de Dependência e metadados de reflexão (*reflect-metadata*) em execução — o **Fastify** possui footprint mínimo de memória, preservando recursos preciosos da instância de **2 vCPU / 2 GB RAM** para o PostgreSQL e para a renderização de relatórios PDF.
-* **Trade-offs (Consequências):**
-  * *Prós:* Baixíssimo overhead de execução no Fastify, código explícito e fácil de rastrear (sem reflexão/decorators), compartilhamento de tipagem TypeScript entre front e back e alta confiabilidade dos dados no PostgreSQL.
-  * *Contras / Riscos:* A injeção manual de dependências exige disciplina na organização dos arquivos `bootstrap()` para evitar que a inicialização fique extensa à medida que novos módulos surgirem.
+* **Contexto:** O sistema exige uma interface web responsiva em `pt-BR` para secretaria, coordenação, professores e alunos, combinada a um backend transacional com regras de domínio consistentes e operação em nuvem AWS.
+* **Decisão:** Adotar **React** no frontend SPA, **Node.js com Fastify** no backend e **PostgreSQL** (Amazon RDS) como banco relacional principal, complementado por **Amazon S3** para arquivos/relatórios/logs.
+* **Consequências:** Padronização em TypeScript em toda a aplicação, alta produtividade, baixo *overhead* de runtime com Fastify e garantias relacionais/transacionais nativas do PostgreSQL.
 
 ### ADR-002: Adoção de MVC Adaptado com DDD e Isolamento via Facades
-* **Status:** Aceito
-* **Contexto:** O projeto exige a estruturação em padrão MVC, porém o sistema possui regras de negócio complexas (máquinas de estado de matrícula, cálculo de frequência, pré-requisitos). O uso de MVC tradicional ("Model ativo" acoplado ao banco) tende a gerar transações locais acopladas, onde um módulo acessa diretamente tabelas ou modelos de outro, misturando regras de negócio com persistência.
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **MVC Adaptado + DDD**, com camada de Domínio pura e comunicação entre módulos via **Facades**.
-  * *Opção B:* MVC tradicional puro (Controllers chamando Models acoplados diretamente ao ORM).
-  * *Opção C:* Clean Architecture / Hexagonal estrita com múltiplas camadas de abstração.
-* **Decisão:** Estruturar o backend seguindo a divisão macro do MVC (`Controllers`, `Views` e `Models`), mas subdividir a camada `Model` seguindo princípios táticos de DDD (`Domain`, `Services` e `Repositories`). A camada `View` no backend fica restrita aos *Presenters* de resposta JSON e aos geradores de documentos/relatórios exportáveis (**PDF e CSV**), já que toda a UI/UX interativa reside na SPA em React. Módulos só se comunicam expondo **Facades**.
-* **Justificativa (Por que essa decisão?):**
-  * Impede que regras de negócio (como transições de `EnrollmentStatus`) vazem para dentro de queries SQL ou controllers HTTP.
-  * O uso obrigatório de **Facades** proíbe transações locais cruzadas entre módulos, garantindo que cada *Bounded Context* seja dono exclusivo de suas tabelas.
-* **Trade-offs (Consequências):**
-  * *Prós:* Proteção total das invariantes de negócio, facilidade para escrever testes unitários puros na camada de domínio e fronteiras claras para geração de código por AI Coding.
-  * *Contras / Riscos:* Maior volume de código estrutural (*boilerplate* de Snapshots, DTOs de entrada e Facades) e necessidade de disciplina rigorosa da equipe durante revisões de código (*code review*) para não furar o isolamento entre módulos.
+* **Contexto:** O domínio possui regras de negócio ricas em múltiplos subdomínios (*Enrollments*, *Lessons*, *Attendance Tracking*, *People Management*, *IAM*, *Academic Catalog* e *Reports*) que precisam evoluir sem acoplamento direto entre tabelas ou entidades internas.
+* **Decisão:** Organizar cada *Bounded Context* como um módulo de um **Monólito Modular** com camadas de interface (controllers), aplicação (*Application Services*), domínio (*Aggregates*, *Entities*, *Enums*) e infraestrutura (*Repositories* e *Facades*), restringindo a colaboração entre contextos a *Facades* explícitas.
+* **Consequências:** Alta coesão de domínio e clareza de fronteiras sem a complexidade operacional de microsserviços distribuídos; exige disciplina para não vazar modelos internos pelas *Facades*.
 
 ### ADR-003: Controle de Concorrência Otimista no Saldo de Vagas
-* **Status:** Aceito
-* **Contexto:** Durante períodos de matrícula, dois funcionários da secretaria podem tentar matricular alunos simultaneamente na última vaga disponível de uma turma (`ClassroomGroup`).
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Lock Otimista** (via coluna de versão `version` no registro da turma).
-  * *Opção B:* Lock Pessimista (`SELECT ... FOR UPDATE` bloqueando a linha da turma no banco).
-  * *Opção C:* Filas assíncronas sequenciais.
-* **Decisão:** Utilizar **Lock Otimista** na atualização do saldo de vagas da turma.
-* **Justificativa (Por que essa decisão?):**
-  * O cenário operacional é o de um único colégio em uma cidade do interior (Mogi Mirim), sem múltiplas franquias ou tráfego massivo. A probabilidade estatística de colisão no mesmo milissegundo na mesma turma é baixíssima.
-  * Diferente de domínios de alta contenção (como plataformas de *iGaming*, onde uma mesma carteira digital sofre rajadas simultâneas de requisições exigindo bloqueios rígidos para não duplicar o *ledger*), aqui o Lock Pessimista adicionaria risco de *deadlocks* e latência desnecessária nas leituras.
-* **Trade-offs (Consequências):**
-  * *Prós:* Zero bloqueio de leitura no PostgreSQL, implementação nativa e leve via incremento de versão no `UPDATE` e ausência de *deadlocks*.
-  * *Contras / Riscos:* Em caso raro de colisão real, a segunda transação falhará com erro de conflito (`OptimisticLockError`), exigindo que o frontend exiba uma mensagem clara para o operador tentar novamente.
+* **Contexto:** Durante períodos de matrícula, múltiplas solicitações podem tentar ativar ou reativar matrículas na mesma `ClassroomGroup` simultaneamente.
+* **Decisão:** Utilizar controle de concorrência otimista (*Optimistic Locking*) baseado na coluna `version` da `ClassroomGroup`, validando `version = expectedVersion` e incrementando `version` na atualização de `enrolledCount`.
+* **Consequências:** Evita *overbooking* de vagas com simplicidade e sem *locks* longos de aplicação; exige tratamento explícito de conflito (`409` / `OptimisticLockError`) e retentativa controlada quando apropriado.
 
 ### ADR-004: Estratégia de Indexação e Paginação (Sem Cache Distribuído)
-* **Status:** Aceito
-* **Contexto:** O RNF de desempenho exige tempo de resposta de até **500 ms (p95)** nas consultas de matrículas, cronogramas e frequência, dentro de um orçamento de infraestrutura de ~R$ 140/mês.
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Índices compostos no PostgreSQL + Paginação obrigatória**.
-  * *Opção B:* Introdução de servidor de cache em memória (Redis).
-* **Decisão:** Atender ao SLA de 500 ms exclusivamente através de modelagem relacional otimizada, índices estratégicos e paginação nas rotas de listagem.
-* **Justificativa (Por que essa decisão?):**
-  * Para o volume de registros de uma instituição escolar local, o PostgreSQL indexado responde em dezenas de milissegundos. Adicionar Redis aumentaria o custo mensal de nuvem e introduziria complexidade de invalidação de cache (especialmente crítico em dados mutáveis como vagas e frequência).
-* **Trade-offs (Consequências):**
-  * *Prós:* Arquitetura mais simples, menor custo mensal de hospedagem e garantia de dados sempre atualizados (sem *stale cache*).
-  * *Contras / Riscos:* Pequeno acréscimo de tempo nas operações de escrita (`INSERT`/`UPDATE`) devido à atualização das árvores de índices (insignificante para o volume de escrita do colégio).
+* **Contexto:** O sistema opera em horário letivo definido com carga moderada e requisitos de consulta em até 500 ms (p95), onde adicionar um cluster Redis aumentaria custo e invalidação de cache.
+* **Decisão:** Não utilizar cache distribuído (Redis/Memcached), apoiando-se em índices B-Tree bem desenhados no PostgreSQL e consultas paginadas.
+* **Consequências:** Menor complexidade de infraestrutura e dados sempre frescos por leitura direta no PostgreSQL; exige monitoramento contínuo de planos de execução em consultas com filtros compostos e agregações.
 
 ### ADR-005: Comunicação Síncrona em Memória entre Módulos (Sem Mensageria Externa)
-* **Status:** Aceito
-* **Contexto:** Os *Bounded Contexts* precisam coordenar ações (ex.: validar pré-requisitos e abater vaga na turma ao efetivar uma matrícula, ou consolidar dados para relatórios).
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Chamadas síncronas em memória via Services/Facades** dentro da mesma transação de banco quando necessário.
-  * *Opção B:* *Message Broker* externo (RabbitMQ / Kafka / SQS) com consistência eventual.
-* **Decisão:** Toda comunicação entre módulos será realizada via **chamadas diretas em memória através de Facades/Services**, persistindo diretamente no PostgreSQL, sem uso de *brokers* de mensageria.
-* **Justificativa (Por que essa decisão?):**
-  * Como o sistema é um Monólito Modular conectado a um único banco PostgreSQL, introduzir mensageria distribuída adicionaria pontos de falha de rede, necessidade de padrão *Outbox*, tratamento de consistência eventual e custos adicionais de infraestrutura sem nenhum benefício prático para a escala do colégio.
-* **Trade-offs (Consequências):**
-  * *Prós:* Fluxo de execução 100% determinístico e fácil de depurar (*stack trace* único), consistência imediata (sem atraso entre matricular e atualizar a vaga) e custo zero de infraestrutura extra.
-  * *Contras / Riscos:* Acoplamento temporal durante a requisição HTTP (se a chamada interna demorar, a resposta ao usuário aguarda sua conclusão), mitigado pelo baixo tempo de resposta das operações locais em banco.
+* **Contexto:** As integrações entre *Bounded Contexts* no fluxo principal ocorrem dentro do mesmo processo da aplicação e exigem feedback imediato de validação ou consistência.
+* **Decisão:** Realizar a comunicação entre módulos de forma síncrona em memória por meio de chamadas diretas às *Facades* (e transações locais quando aplicável), sem introduzir *brokers* externos (RabbitMQ, Kafka, SQS).
+* **Consequências:** Fluxos determinísticos, depuração direta e menor custo operacional; exige atenção a timeouts e à não criação de dependências circulares síncronas entre contextos.
 
 ### ADR-006: Geração Assíncrona de Relatórios com Fila e Checkpoints no PostgreSQL
-* **Status:** Aceito
-* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais, a exportação de relatórios pedagógicos e históricos (PDF ou CSV) que ultrapassem **1.000 linhas** deve ocorrer de forma assíncrona, respeitando um orçamento menor da infraestrutura (~R$ 140/mês, operando em instância com **2 vCPU e 2 GB de RAM**) sem adicionar *brokers* de mensageria ou servidores de cache externos.
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Fila persistida no PostgreSQL** com processamento via *workers/jobs* internos (*on-demand* / *polling* leve), leitura em lotes (*chunks*) com *checkpoints* e armazenamento do arquivo final no **Amazon S3**.
-  * *Opção B:* Fila dedicada baseada em Redis (BullMQ) + Amazon S3.
-  * *Opção C:* Geração síncrona direta na requisição HTTP com aumento de *timeout*.
-* **Decisão:** Utilizar uma tabela dedicada no **PostgreSQL** (`report_jobs`) atuando como fila e máquina de estados do relatório (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`), processando os dados em **lotes de 250 registros** com gravação de *checkpoints* (`lastProcessedCursor` / `progressPercentage`) para retomada em caso de falhas, realizando o upload do arquivo resultante (CSV/PDF) para o **Amazon S3** e entregando-o via URL pré-assinada (*Presigned URL*).
-* **Justificativa (Por que essa decisão?):**
-  1. **Dimensionamento de Hardware (Limiar de 1.000 Linhas):** Em uma instância de **2 vCPU e 2 GB de RAM**, o corte em **1.000 registros** protege dois gargalos críticos:
-     * *Memória RAM (Prevenção de OOM):* Enquanto exportações CSV são leves, a renderização síncrona de relatórios PDF estilizados acima de 1.000 linhas consome dezenas de megabytes de *heap* no Node.js (e *buffers* de ordenação `work_mem` no PostgreSQL), oferecendo risco de *Out of Memory* (OOM Kill) na máquina de 2 GB. O processamento assíncrono paginado em **lotes de 250 registros** mantém o consumo de RAM baixo, constante e previsível.
-     * *Proteção do Event Loop:* Evita que a serialização e formatação de grandes volumes bloqueiem a *thread* principal do Fastify por vários segundos, preservando o SLA de **500 ms (p95)** para os demais usuários da secretaria e docentes.
-  2. **Zero Custo Adicional de Infraestrutura:** Reutiliza o próprio PostgreSQL como mecanismo de fila e estado (utilizando `SELECT ... FOR UPDATE SKIP LOCKED` para consumo seguro), eliminando o custo e a complexidade operacional de manter uma instância Redis ou RabbitMQ apenas para relatórios esporádicos.
-  3. **Resiliência e Retomada (Checkpoints):** Persistir o cursor do último lote processado no PostgreSQL permite que, em caso de queda ou reinício do servidor, o *job* retome a geração exatamente do ponto onde parou sem reprocessar todo o histórico desde o início.
-  4. **Desacoplamento de Entrega via Amazon S3:** Gravar o CSV/PDF diretamente no S3 evita consumir o disco local da instância e permite que o usuário baixe o arquivo posteriormente sem onerar a API.
-* **Trade-offs (Consequências):**
-  * *Prós:* Economia mensal de infraestrutura, proteção contra queda de memória (OOM) em máquinas modestas, tolerância a falhas com retomada granular e preservação do tempo de resposta da API principal.
-  * *Contras / Riscos:* Pequena carga adicional de escrita (`UPDATE` de progresso a cada lote) no PostgreSQL durante a execução de relatórios extensos e latência inicial de alguns segundos entre a solicitação e a disponibilidade do download (mitigado pelo disparo *on-demand* em memória logo após o `INSERT` do job e feedback visual de progresso no frontend).
- 
- ### ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados
-* **Status:** Aceito
-* **Contexto:** A camada de persistência (`Repositories`) precisa conectar o backend em Node.js/TypeScript + Fastify ao **PostgreSQL**, respeitando o estilo funcional da equipe (sem *decorators* ou reflexão), mantendo baixo consumo de memória RAM na instância de **2 vCPU e 2 GB de RAM**, facilitando a reidratação limpa das entidades de domínio (`Enrollment.with()`) e suportando recursos específicos do PostgreSQL exigidos nas ADRs anteriores (como Lock Otimista e `FOR UPDATE SKIP LOCKED` para a fila de relatórios).
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Drizzle ORM** (ORM leve *SQL-like* com schemas em TypeScript puro e `drizzle-kit` para migrations).
-  * *Opção B:* **Prisma ORM** (ORM tradicional com *schema DSL* próprio e *Query Engine* binário).
-  * *Opção C:* **TypeORM** (ORM baseado em classes e *decorators*).
-  * *Opção D:* **Kysely** (*Query Builder* puro, sem camada de abstração de schema/migrations integrada).
-* **Decisão:** Adotar o **Drizzle ORM** (acompanhado do driver nativo `pg` / `postgres.js` e `drizzle-kit`) como ferramenta padrão de modelagem de tabelas, migrations e construção de queries tipadas nos repositórios.
-* **Justificativa (Por que essa decisão?):**
-  1. **Alinhamento ao Paradigma Funcional e Ausência de Decorators (ADR-001):** Diferente do TypeORM, o Drizzle define tabelas e relações através de funções puras em TypeScript (`pgTable`), sem exigir classes acopladas ao banco ou *decorators*, mantendo total coerência com o estilo funcional e a composição explícita do Fastify.
-  2. **DevEx Superior com Transparência SQL (*If you know SQL, you know Drizzle*):** O Drizzle oferece autocompletar estrito de ponta a ponta (inferindo tipos diretamente do schema para o resultado da query) sem esconder o SQL real gerado. Isso facilita o ajuste fino de índices compostos (ADR-004) e a escrita de consultas analíticas para os relatórios pedagógicos, além de ser altamente previsível para geração de código por agentes de AI Coding.
-  3. **Zero Overhead de Binário / Baixo Consumo de RAM (Hardware de 2 GB):** Diferente do Prisma — que executa um *Query Engine* binário paralelo consumindo dezenas de megabytes de RAM e adicionando latência de serialização entre Node.js e Rust — o Drizzle compila diretamente para SQL leve em JavaScript, deixando a memória da instância livre para o PostgreSQL e para o *Event Loop* do Fastify.
-  4. **Aderência Nativa ao DDD e às ADRs 003 e 006:**
-     * *Reidratação Limpa:* Retorna objetos planos (*Plain Old JavaScript Objects*) que mapeiam 1:1 para os *Snapshots* (`EnrollmentProps`), permitindo chamar `Enrollment.with(row)` sem precisar converter instâncias pesadas de ORM.
-     * *Recursos Avançados do PostgreSQL:* Suporta nativamente cláusulas `.for('update', { skipLocked: true })` (essencial para o consumo seguro da fila `report_jobs` da ADR-006) e condições atômicas de versão (`WHERE version = currentVersion`) para o Lock Otimista (ADR-003), sem recorrer a strings SQL brutas sem tipagem.
-* **Trade-offs (Consequências):**
-  * *Prós:* Excelente DevEx com tipagem estrita sem etapa extra de geração de código em cada alteração de query, baixíssimo consumo de memória RAM, SQL previsível e controle total sobre transações e locks do PostgreSQL.
-  * *Contras / Riscos:* Por ser mais próximo do SQL (*thin wrapper*), exige que os desenvolvedores tenham domínio básico de SQL relacional (JOINs, índices e transações) e não oferece recursos automáticos de *lazy loading* de relacionamentos (o que, na prática, ajuda a evitar o antipadrão de queries N+1).
- 
+* **Contexto:** Relatórios grandes (≥ 1.000 linhas) em CSV ou PDF podem demorar e consumir memória se processados de uma única vez na requisição HTTP.
+* **Decisão:** Executar relatórios < 1.000 linhas de forma síncrona/imediata e processar relatórios ≥ 1.000 linhas de forma assíncrona por um *worker* em background que captura jobs via `SELECT ... FOR UPDATE SKIP LOCKED` no PostgreSQL, processa em lotes de **250 registros** com checkpoints (`progress` e `lastProcessedCursor`) e envia o artefato final ao **Amazon S3**.
+* **Consequências:** Resiliência a falhas ou reinícios (retomada a partir do último checkpoint de 250 linhas) e uso controlado de memória sem serviço de fila externo; exige rotina de expiração dos arquivos no S3 após o TTL.
+
+### ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados
+* **Contexto:** A camada de persistência precisa de tipagem forte em TypeScript, controle explícito sobre SQL/transações e baixa sobrecarga em consultas.
+* **Decisão:** Adotar o **Drizzle ORM** como implementação padrão dos repositórios PostgreSQL em todos os *Bounded Contexts*.
+* **Consequências:** Consultas previsíveis, boa aderência ao modelo relacional e suporte direto a transações e *optimistic locking*; requer padronização de mapeamentos entre *snapshots* de domínio e linhas do banco.
+
 ### ADR-008: Adoção de UUIDv7 para Chaves Primárias
-* **Status:** Aceito
-* **Contexto:** As entidades de domínio do **Singular** (`Enrollment`, `ClassroomGroup`, `Student`, `Attendance`, etc.) precisam de identificadores únicos globais que possam ser gerados na camada de aplicação/domínio (`Enrollment.create()`), expostos de forma segura nas URLs/APIs para diferentes perfis de acesso (RBAC) e indexados de forma eficiente no **PostgreSQL** (instância de **2 vCPU e 2 GB RAM**).
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **UUIDv7** (identificador de 128 bits ordenado cronologicamente por *timestamp* Unix em milissegundos + bits aleatórios).
-  * *Opção B:* **IDs Numéricos Auto-Incrementais** (`SERIAL` / `BIGINT IDENTITY` sequenciais: `1, 2, 3...`).
-  * *Opção C:* **UUIDv4** (identificador de 128 bits totalmente aleatório).
-* **Decisão:** Utilizar **UUIDv7** gerado na camada de domínio (via biblioteca padrão `uuidv7` ou suporte nativo) como chave primária (`UUID`) em todas as tabelas do PostgreSQL.
-* **Justificativa (Por que essa decisão?):**
-  1. **Alinhamento ao DDD (Independência do Banco na Criação):** Com IDs auto-incrementais (`SERIAL`), a entidade só descobre seu próprio ID *depois* de ser inserida no PostgreSQL, acoplando o ciclo de vida do domínio à persistência. O **UUIDv7** permite que `Enrollment.create()` nasça com um `enrollmentId` válido e imutável em memória antes mesmo de tocar no banco.
-  2. **Segurança e Prevenção contra Enumeração (IDOR):** IDs sequenciais (`GET /enrollments/1042`) expõem o volume real de alunos/matrículas da escola e facilitam ataques de enumeração onde um aluno tenta adivinhar o ID de outro (`1043`). O componente aleatório do UUIDv7 torna os identificadores imprevisíveis na API.
-  3. **Performance de Índices B-Tree no PostgreSQL (Vantagem sobre UUIDv4):** Diferente do UUIDv4 — que é totalmente aleatório e causa fragmentação severa de páginas (*page splits*) e alto consumo de cache/I/O nos índices B-Tree do PostgreSQL — o **UUIDv7** possui prefixo temporal monotônico (crescente). Isso faz com que novos registros sejam inseridos sempre ao final do índice, mantendo a localidade de cache em memória RAM (crucial na máquina de **2 GB RAM**) e oferecendo velocidade de escrita próxima à de um `BIGINT` sequencial.
-  4. **Ordenação Cronológica Implícita:** Como os primeiros 48 bits representam o *timestamp* de criação, os registros já possuem ordenação temporal natural e servem como cursores eficientes para paginação e retomada de *jobs* (ADR-006).
-* **Trade-offs (Consequências):**
-  * *Prós:* Desacoplamento entre domínio e banco de dados, proteção contra enumeração de registros na URL, baixa fragmentação de índices no PostgreSQL e paginação por cursor simplificada.
-  * *Contras / Riscos:* Ocupa **16 bytes** por chave (contra 4 ou 8 bytes de um `INTEGER`/`BIGINT`), aumentando levemente o tamanho dos índices em disco (impacto irrelevante para a volumetria de um único colégio), e expõe de forma aproximada o *timestamp* de criação do registro a quem decodificar o UUID (aceitável para o domínio acadêmico).
+* **Contexto:** Identificadores únicos globais são necessários para entidades de domínio sem expor sequências numéricas previsíveis, mantendo boa performance de escrita/indexação no PostgreSQL.
+* **Decisão:** Padronizar **`UUIDv7`** como formato de identificador primário das entidades principais do sistema.
+* **Consequências:** Combina unicidade global com ordenação cronológica aproximada, reduzindo dispersão em índices B-Tree em comparação ao UUIDv4 aleatório.
 
 ### ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria
-* **Status:** Aceito
-* **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais (Seção 3.3), operações críticas de escrita e mudança de estado — como criação de matrícula, trancamento/cancelamento, lançamento de frequência e solicitação de relatórios — devem ser **idempotentes** contra retentativas de rede e cliques duplos, mantendo o esquema do banco mínimo sem Redis e sem criar uma tabela global genérica de chaves HTTP.
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Header HTTP `X-Idempotency-Key` (UUIDv4)** persistido diretamente como coluna `UNIQUE` nas próprias **tabelas de domínio (para criações)** e nas **tabelas de histórico/eventos (*Outbox*/Auditoria, para mudanças de estado)**.
-  * *Opção B:* Tabela global dedicada (`idempotency_keys`) interceptando todas as rotas HTTP.
-  * *Opção C:* Cache externo em Redis com TTL.
-* **Decisão:** Exigir o cabeçalho `X-Idempotency-Key` (UUIDv4 gerado no React via `crypto.randomUUID()`) nos endpoints mutáveis. O valor é passado até a camada de persistência e gravado na mesma operação de escrita da entidade (ex.: coluna `idempotency_key` na tabela `enrollments`) ou do evento de transição de estado (ex.: `enrollment_events`). Em caso de violação da *constraint* `UNIQUE` no PostgreSQL (código `23505`), o repositório recupera e retorna o recurso já persistido anteriormente.
-* **Justificativa (Por que essa decisão?):**
-  1. **Zero Round-Trips Extras no Caminho Feliz:** Diferente de uma tabela separada de idempotência (que exige um `SELECT` antes e um `INSERT` depois), gravar a chave na própria linha da entidade/histórico executa a validação e a persistência em **um único comando SQL atômico**.
-  2. **Alinhamento ao Domínio e Rastreabilidade:** A chave de requisição fica vinculada diretamente ao registro de negócio ou ao log de auditoria/outbox que ela originou, facilitando a rastreabilidade de ponta a ponta sem precisar de rotinas periódicas de limpeza (*garbage collection*) de chaves expiradas.
-  3. **Proteção Nativa pelo PostgreSQL:** A garantia contra duplicidade em concorrência é assegurada diretamente pelo índice único do banco de dados, sem condições de corrida (*race conditions*) entre verificar e inserir.
-* **Trade-offs (Consequências):**
-  * *Prós:* Esquema de banco mais limpo, ausência de consultas extras de verificação antes da escrita, atomicidade garantida pelo PostgreSQL e zero necessidade de jobs de limpeza de chaves antigas.
-  * *Contras / Riscos:* Operações de atualização (`PATCH`/`PUT`) sobre uma mesma entidade exigem que a chave seja armazenada em uma tabela de histórico/eventos (estilo *Outbox*) em vez da tabela principal da entidade (para não perder o histórico de chaves anteriores), e o frontend (React) precisa gerenciar o ciclo de vida do `X-Idempotency-Key` por tentativa de formulário.
- 
-### ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)
-* **Status:** Aceito
-* **Contexto:** O sistema precisa garantir rastreabilidade de ponta a ponta entre Bounded Contexts (via `X-Correlation-Id`) e retenção histórica de logs para diagnóstico de incidentes e auditoria, respeitando um orçamento menor (~R$ 140/mês) e a capacidade limitada de memória da instância (**2 vCPU e 2 GB RAM**).
-* **Alternativas Consideradas:**
-  * *Opção A (Escolhida):* **Pino (logger nativo do Fastify) + `AsyncLocalStorage`**, rotação local horária compactada em `gzip` para o **Amazon S3** e **script CLI manual** para consulta sob demanda.
-  * *Opção B:* Plataformas de APM / Observabilidade gerenciada (Datadog, New Relic) ou *stack* auto-hospedada (ELK / Grafana Loki).
-  * *Opção C:* Arquivamento no Amazon S3 com consultas via **AWS Athena** + AWS Glue Data Catalog.
-* **Decisão:** Utilizar o logger **Pino** integrado ao `AsyncLocalStorage` do Node.js para gerar logs estruturados (`NDJSON`), rotacionando e compactando os arquivos localmente para envio em lote ao **Amazon S3** (particionado por data). Descartar agentes de APM, servidores de indexação e AWS Athena, realizando a depuração de logs históricos através de um **script CLI local** que baixa apenas os arquivos `.gz` da data específica do incidente e filtra pelo `correlationId`.
-* **Justificativa (Por que essa decisão?):**
-  1. **Preservação de Memória RAM (Hardware de 2 GB):** Agentes de APM e *stacks* como ELK/Loki consomem dezenas ou centenas de megabytes de RAM para coleta e indexação em tempo real, o que comprometeria a estabilidade do PostgreSQL e do Fastify na instância de 2 GB. O Pino possui overhead praticamente nulo.
-  2. **Custo Operacional Próximo de Zero (FinOps):** O armazenamento de logs de texto compactados (`gzip`) no S3 custa centavos por mês. Além disso, dispensar o AWS Athena elimina o custo de configuração/manutenção do Glue Data Catalog e cobranças por varredura de queries, já que o volume diário de logs de um único colégio ocupa poucos megabytes e pode ser baixado e filtrado localmente em segundos.
-  3. **Rastreabilidade Limpa no Código:** O uso do `AsyncLocalStorage` propaga o `correlationId` através de toda a pilha de execução (*Controller* → *Service* → *Facade* → *Repository*) sem poluir as assinaturas dos métodos de domínio.
-* **Trade-offs (Consequências):**
-  * *Prós:* Custo adicional próximo de zero, zero impacto na memória RAM da aplicação, retenção histórica de longo prazo no S3 e depuração simples via linha de comando.
-  * *Contras / Riscos:* Ausência de *dashboards* visuais em tempo real ou alertas automáticos complexos de métricas, incapacidade de executar consultas analíticas agregadas sobre meses inteiros de logs de uma só vez e atraso de até 1 hora entre o evento ocorrer e o arquivo aparecer no S3 (mitigado pela leitura direta do arquivo de log local da hora corrente em incidentes imediatos).
+* **Contexto:** Conexões instáveis ou retentativas automáticas de clientes/workers podem reenviar comandos de criação ou alteração de estado.
+* **Decisão:** Exigir `X-Idempotency-Key` (`UUIDv4`) nas operações idempotentes e reforçar a garantia no banco com índices/restrições únicas (`UNIQUE`), retornando o resultado da operação original em retentativas.
+* **Consequências:** Previne duplicação de matrículas, aulas, cadastros e *jobs* sob concorrência ou retentativas; exige armazenamento e consulta indexada da chave de idempotência.
 
+### ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)
+* **Contexto:** O orçamento e a escala do projeto não justificam ferramentas de APM proprietárias ou consultas serverless analíticas sobre logs no S3.
+* **Decisão:** Padronizar logs estruturados com **Pino** (com `correlationId` e *redaction* de dados sensíveis), arquivar arquivos de log no **Amazon S3** e utilizar um **script CLI local** para filtragem e inspeção quando necessário.
+* **Consequências:** Baixo custo e rastreabilidade ponta a ponta por `correlationId` em logs estruturados; análise histórica mais profunda exige baixar/filtrar arquivos localmente via CLI.
