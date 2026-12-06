@@ -45,7 +45,7 @@ Este documento deve ser seguido à risca durante a implementação e revisão de
 
 2. **Proibição de Mocks que Mascaram Quebra de Contrato:** Nos testes de integração (`IT-*`), as **Facades** reais (ou implementações integradas aos repositórios reais no PostgreSQL) devem ser testadas em conjunto, evitando *mocks* permissivos que retornem `{ isValid: true }` ou `{ hasAccess: true }` sem validar critérios reais como status `ACTIVE`, titularidade (`memberId`/`teacherId`), `sortKey` ou conflito de `scheduleSlot`.
 
-3. **Verificação de Efeito Colateral Negativo (O Que NÃO Pode Acontecer):** Quando uma validação falha (ex.: turma sem vagas, aula futura, pré-requisito não cumprido, conflito de horário, permissão negada), o teste deve afirmar explicitamente que:
+3. **Verificação de Efeito Colateral Negativo (O Que NÃO Pode Acontecer):** Quando uma validação falha (ex.: turma sem vagas, aula futura, fora do expediente escolar, pré-requisito não cumprido, conflito de horário, permissão negada), o teste deve afirmar explicitamente que:
 
    * o status da entidade alvo **não mudou**;
 
@@ -59,11 +59,11 @@ Este documento deve ser seguido à risca durante a implementação e revisão de
 
    * disciplinas da matrícula: `subjectIds.length === 2` (remoção permitida) vs. `subjectIds.length === 1` (remoção bloqueada);
 
-   * corte síncrono vs. assíncrono de relatórios: `999` linhas (`SYNC`) vs. `1000` linhas (`ASYNC`) vs. `1001` linhas (`ASYNC`);
+   * corte síncrono vs. assíncrono de relatórios: `999` registros (`200 OK` / `SYNC`) vs. `1000` registros (`202 Accepted` / `ASYNC`) vs. `1001` registros (`202 Accepted` / `ASYNC`);
 
    * lotes de processamento de relatório: `249`, `250` e `251` linhas;
 
-   * intervalo de horário da aula: `endTime === startTime` (inválido), `endTime < startTime` (inválido) e `endTime > startTime` com duração positiva (válido, em qualquer dia ou hora desde que haja autorização RBAC);
+   * intervalo e expediente escolar da aula: `endTime === startTime` (`400`), `endTime < startTime` (`400`), seg–sex `07:00`–`17:00` (válido) vs. `06:59`/`17:01` (`422`), sáb `07:00`–`14:00` (válido) vs. `14:01` (`422`) e domingo (`422`);
 
    * validade de relatório/token: `now < expiresAt`, `now === expiresAt` e `now > expiresAt`.
 
@@ -100,7 +100,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **UT-ENR-03 — Adição e remoção de disciplinas (`addSubject` / `removeSubject`):** Deve permitir alterar `subjectIds` apenas nos estados `PENDING` ou `ACTIVE`; deve impedir duplicação de `subjectId` na adição; deve rejeitar a remoção da última disciplina restante (`subjectIds.length === 1`) ou de `subjectId` inexistente na matrícula; deve rejeitar alterações em matrículas `LOCKED`, `CANCELED`, `COMPLETED` ou `FAILED`.
 
-* **UT-ENR-04 — Trancamento e reativação (`lock` / `reactivate`):** Deve transitar `ACTIVE` → `LOCKED` armazenando `statusReason` opcional (ou `null`), emitir `EnrollmentLocked`, e `LOCKED` → `ACTIVE` limpando `statusReason` para `null` e emitindo `EnrollmentActivated`. Deve proibir `PENDING` → `LOCKED`.
+* **UT-ENR-04 — Trancamento e reativação (`lock` / `reactivate`):** Deve exigir `reason` não vazio em `lock(reason)`, transitar `ACTIVE` → `LOCKED` armazenando `statusReason`, emitir `EnrollmentLocked`, e `LOCKED` → `ACTIVE` limpando `statusReason` para `null` e emitindo `EnrollmentActivated`. Deve proibir `PENDING` → `LOCKED`.
 
 * **UT-ENR-05 — Cancelamento com motivo obrigatório (`cancel`):** Deve exigir `reason` não vazio/não apenas espaços em branco, transitar para `CANCELED` a partir de `PENDING`, `ACTIVE` ou `LOCKED` e emitir `EnrollmentCanceled`. Deve rejeitar cancelamento sem motivo ou a partir de estados terminais.
 
@@ -112,13 +112,13 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **UT-LES-02 — Validação de intervalo horário e duração:** Deve rejeitar criação quando `endTime <= startTime`, `lessonDurationMinutes <= 0` ou duração incompatível com o intervalo.
 
-* **UT-LES-03 — Liberdade de horário e validação de coerência temporal:** Deve aceitar agendamentos e operações em qualquer dia da semana e qualquer horário do dia (inclusive fora do horário comercial/letivo ou em fins de semana), desde que o intervalo temporal seja válido (`endTime > startTime`) e o ator possua permissão RBAC adequada; não deve bloquear o uso do sistema por restrição rígida de horário operacional.
+* **UT-LES-03 — Validação de expediente escolar (`LESSON_OUTSIDE_OPERATING_HOURS`):** Deve aceitar agendamentos e atualizações dentro da janela operacional do colégio (segunda a sexta `07:00`–`17:00` e sábado `07:00`–`14:00`, incluindo os limites exatos) e rejeitar horários anteriores a `07:00`, posteriores a `17:00` (seg–sex) ou `14:00` (sábado), bem como qualquer agendamento aos domingos.
 
-* **UT-LES-04 — Gestão de anexos (`addFile` / `removeFile`):** Deve permitir adicionar e remover `fileId` nos estados `SCHEDULED` e `TAUGHT`, e proibir modificações no estado `CANCELED` ou remoção de `fileId` inexistente.
+* **UT-LES-04 — Gestão de anexos (`addFile` / `removeFile`):** Deve permitir adicionar e remover `fileId` nos estados `SCHEDULED` e `TAUGHT`, e proibir modificações no estado `CANCELED`, adição de `fileId` duplicado ou remoção de `fileId` inexistente.
 
-* **UT-LES-05 — Marcar aula como ministrada (`teach`):** Deve exigir `content` não vazio, transitar `SCHEDULED` → `TAUGHT` e proibir retrocesso `TAUGHT` → `SCHEDULED`, `TAUGHT` → `CANCELED` ou autotransição.
+* **UT-LES-05 — Marcar aula como ministrada (`teach`):** Deve exigir `content` não vazio, rejeitar marcação de aula agendada para data futura (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`), transitar `SCHEDULED` → `TAUGHT` e proibir retrocesso `TAUGHT` → `SCHEDULED`, `TAUGHT` → `CANCELED` ou autotransição.
 
-* **UT-LES-06 — Cancelar aula (`cancel`):** Deve transitar `SCHEDULED` → `CANCELED` e proibir qualquer transição posterior (`CANCELED` → `SCHEDULED`, `CANCELED` → `TAUGHT` ou autotransição).
+* **UT-LES-06 — Cancelar aula (`cancel`):** Deve exigir `reason` não vazio, transitar `SCHEDULED` → `CANCELED` e proibir qualquer transição posterior (`CANCELED` → `SCHEDULED`, `CANCELED` → `TAUGHT` ou autotransição).
 
 ## 2.3 Bounded Context: Attendance Tracking
 
@@ -134,7 +134,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 ## 2.4 Bounded Context: People Management
 
-* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve validar dígitos verificadores de `cpf` (e `cnpj` quando informado), exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios.
+* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve validar dígitos verificadores de `cpf` ou `cnpj` (exigindo exclusividade mútua quando aplicável), exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios.
 
 * **UT-MEM-02 — Vínculo único com usuário (`linkUser`):** Deve vincular `userId` quando `userId === null` e rejeitar tentativa de sobrescrever um `userId` já vinculado.
 
@@ -174,7 +174,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 ## 3.2 Comunicação entre Bounded Contexts via Facades (Todas as Costuras)
 
-* **IT-FAC-01 — Efetivação de matrícula e abate de vaga via `AcademicCatalogFacade`:** Ao chamar `ActivateEnrollmentService`, validar que `reserveClassroomSeat` atualiza `enrolled_count + 1` e `version + 1` em `classroom_groups`; se a reserva falhar por falta de vaga ou conflito de versão, a matrícula deve permanecer `PENDING` sem alterar `enrolled_count`.
+* **IT-FAC-01 — Efetivação de matrícula e abate de vaga via `AcademicCatalogFacade`:** Ao chamar `ActivateEnrollmentService`, validar que `reserveClassroomSeat` atualiza `enrolled_count + 1` e `version + 1` em `classroom_groups`; se a reserva falhar por falta de vaga (`422`) ou conflito de versão (`409`), a matrícula deve permanecer `PENDING` sem alterar `enrolled_count`.
 
 * **IT-FAC-02 — Liberação de vaga no cancelamento/trancamento via `AcademicCatalogFacade`:** Ao chamar `LockEnrollmentService` ou `CancelEnrollmentService` em matrícula `ACTIVE`, validar chamada a `releaseClassroomSeat` (`enrolled_count - 1`, `version + 1`) e gravação em `enrollment_events`; ao cancelar/trancar matrícula já `LOCKED` ou `PENDING`, validar que a vaga não é decrementada abaixo do devido.
 
@@ -182,51 +182,51 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-FAC-04 — Aprovação de justificativa abonando falta e limiar mínimo via `AcademicCatalogFacade`:** Ao chamar `ApproveAbsenceJustificationService`, validar atualização atômica de `absence_justifications.status = 'APPROVED'`, `attendances.status = 'EXCUSED_ABSENCE'`, recálculo de percentual e consulta via `getAttendanceMinimumThreshold`.
 
-* **IT-FAC-05 — Inativação e reativação de membro integradas ao `IamFacade` e `LessonsFacade`:** Ao chamar `InactivateMemberService` para professor com aula `SCHEDULED` futura sem substituto, validar bloqueio via `hasScheduledLessonsForTeacher` sem alterar `Member` nem `User`; quando sem bloqueio e com `userId` vinculado, validar revogação via `revokeUserAccessForMember` (`users.status = 'INACTIVE'`). Testar também `ReactivateMemberService` + `restoreUserAccessForMember`.
+* **IT-FAC-05 — Inativação e reativação de membro integradas ao `IamFacade` e `LessonsFacade`:** Ao chamar `InactivateMemberService` para professor com aula `SCHEDULED` futura sem substituto, validar bloqueio via `hasScheduledLessonsForTeacher` (`422 MEMBER_BLOCKING_FUTURE_LESSONS`) sem alterar `Member` nem `User`; quando sem bloqueio e com `userId` vinculado, validar revogação via `revokeUserAccessForMember` (`users.status = 'INACTIVE'`). Testar também `ReactivateMemberService` + `restoreUserAccessForMember`.
 
 * **IT-FAC-06 — Validação de seleção na criação e adição de disciplina via `AcademicCatalogFacade`:** Em `CreateEnrollmentService` e `AddEnrollmentSubjectService`, testar que `validateEnrollmentSelection` rejeita curso `INACTIVE`, turma `CLOSED`/`CANCELED` ou sem vagas, disciplina fora da oferta da turma, pré-requisito não `COMPLETED` e conflito de `scheduleSlot`.
 
 * **IT-FAC-07 — Remoção de disciplina respeitando mínimos do período via `AcademicCatalogFacade`:** Em `RemoveEnrollmentSubjectService`, validar consulta a `getTermMinimumRequirements` e bloqueio quando a remoção viola o mínimo de disciplinas/créditos do período ou deixa a matrícula sem disciplinas.
 
-* **IT-FAC-08 — Elegibilidade e duplicidade de matrícula via `PeopleManagementFacade` + `EnrollmentsQueryFacade`:** Em `CreateEnrollmentService`, testar rejeição quando `studentId` não existe, está `INACTIVE`, não tem vínculo `STUDENT` ou já possui matrícula `PENDING`/`ACTIVE` no mesmo `sortKey`.
+* **IT-FAC-08 — Elegibilidade e duplicidade de matrícula via `PeopleManagementFacade` + `EnrollmentsQueryFacade`:** Em `CreateEnrollmentService`, testar rejeição quando `studentId` não existe (`404`), está `INACTIVE` ou não tem vínculo `STUDENT` (`422`), ou já possui matrícula `PENDING`/`ACTIVE` no mesmo `sortKey` (`409`).
 
-* **IT-FAC-09 — Fechamento letivo bloqueado por aulas ou chamadas pendentes via `LessonsFacade` + `AttendanceTrackingFacade`:** Em `ConcludeEnrollmentService`, testar bloqueio quando `hasScheduledLessonsForEnrollment` retorna aulas `SCHEDULED` ou quando `evaluateEnrollmentAttendanceClosure` aponta chamadas `PENDING` ou frequência abaixo do mínimo exigido; validar sucesso (`COMPLETED`/`FAILED`) quando tudo está regularizado.
+* **IT-FAC-09 — Fechamento letivo bloqueado por aulas ou chamadas pendentes via `LessonsFacade` + `AttendanceTrackingFacade`:** Em `ConcludeEnrollmentService`, testar bloqueio (`422 ENROLLMENT_CLOSURE_PREREQUISITES_NOT_MET`) quando `hasScheduledLessonsForEnrollment` retorna aulas `SCHEDULED` ou quando `evaluateEnrollmentAttendanceClosure` aponta chamadas `PENDING` ou frequência abaixo do mínimo exigido; validar sucesso (`COMPLETED`/`FAILED`) quando tudo está regularizado.
 
-* **IT-FAC-10 — Reativação de matrícula `LOCKED` e disponibilidade de vaga via `AcademicCatalogFacade`:** Em `ReactivateEnrollmentService`, testar sucesso em turma `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` (`enrolled_count + 1`, `version + 1`) e falha quando a turma está `CLOSED`/`CANCELED` ou sem vagas.
+* **IT-FAC-10 — Reativação de matrícula `LOCKED` e disponibilidade de vaga via `AcademicCatalogFacade`:** Em `ReactivateEnrollmentService`, testar sucesso em turma `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` (`enrolled_count + 1`, `version + 1`) e falha quando a turma está `CLOSED`/`CANCELED` ou sem vagas (`422`).
 
-* **IT-FAC-11 — Agendamento de aula validando catálogo, professor e conflito via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado ou há conflito de horário para turma ou docente; testar sucesso em qualquer horário ou dia da semana quando não há conflito e há permissão RBAC.
+* **IT-FAC-11 — Agendamento de aula validando catálogo, professor, conflito e expediente via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado, há conflito de horário para turma ou docente (`409 LESSON_SCHEDULE_CONFLICT`) ou o horário viola o expediente escolar (`422 LESSON_OUTSIDE_OPERATING_HOURS`); testar sucesso dentro da janela operacional sem conflitos.
 
-* **IT-FAC-12 — Cancelamento de aula removendo pendência de chamada via `AttendanceTrackingFacade`:** Em `CancelLessonService`, validar transição para `CANCELED`, exigência de motivo quando no mesmo dia e chamada a `cancelLessonAttendancePendencies` sem deixar chamadas `PENDING` órfãs.
+* **IT-FAC-12 — Cancelamento de aula removendo pendência de chamada via `AttendanceTrackingFacade`:** Em `CancelLessonService`, validar transição para `CANCELED`, exigência de motivo (`reason`) e chamada a `cancelLessonAttendancePendencies` sem deixar chamadas `PENDING` órfãs.
 
 * **IT-FAC-13 — Acesso de aluno a detalhes e histórico de aulas via `EnrollmentsFacade` + `LessonsFacade`:** Em `GetLessonDetailsService` e `ListTaughtLessonsHistoryService`, testar que `validateActiveStudentEnrollment` e `validateStudentLessonAccess` liberam apenas aulas de turmas/disciplinas com matrícula `ACTIVE` do aluno e bloqueiam acesso indevido.
 
-* **IT-FAC-14 — Registro de frequência validando aula `TAUGHT` e matrícula `ACTIVE` via `LessonsFacade` + `EnrollmentsFacade`:** Em `RecordAttendanceService`, testar bloqueio quando aula ainda está `SCHEDULED` ou `CANCELED`, quando o aluno não possui matrícula `ACTIVE` na turma/disciplina, quando o professor não é o titular ou quando o prazo regimental expirou.
+* **IT-FAC-14 — Registro de frequência validando aula `TAUGHT` e matrícula `ACTIVE` via `LessonsFacade` + `EnrollmentsFacade`:** Em `RecordAttendanceService`, testar bloqueio quando aula ainda está `SCHEDULED` ou `CANCELED` (`409 ATTENDANCE_LESSON_NOT_TAUGHT`), quando o aluno não possui matrícula `ACTIVE` na turma/disciplina, quando o professor não é o titular ou quando o prazo regimental expirou (`422 ATTENDANCE_DEADLINE_EXCEEDED`).
 
-* **IT-FAC-15 — Retificação de frequência e solicitação de justificativa via `LessonsFacade` + `AttendanceQueryFacade`:** Em `UpdateAttendanceService`, testar bloqueio em `EXCUSED_ABSENCE`, bloqueio quando há justificativa `PENDING` e exceção via `specialAuthorization` para `COORDINATOR`; em `RequestAbsenceJustificationService`, testar bloqueio em frequência `PRESENT`/`PENDING`/`EXCUSED_ABSENCE`, duplicidade de justificativa `PENDING`/`APPROVED`, prazo excedido ou arquivo inexistente no `ObjectStorageFacade`.
+* **IT-FAC-15 — Retificação de frequência e solicitação de justificativa via `LessonsFacade` + `AttendanceQueryFacade`:** Em `UpdateAttendanceService`, testar bloqueio em `EXCUSED_ABSENCE`, bloqueio quando há justificativa `PENDING` (`409 ATTENDANCE_PENDING_JUSTIFICATION_EXISTS`) e exceção para `COORDINATOR` fora do prazo regimental; em `RequestAbsenceJustificationService`, testar bloqueio em frequência `PRESENT`/`PENDING`/`EXCUSED_ABSENCE`, duplicidade de justificativa `PENDING`/`APPROVED`, prazo excedido ou arquivo inexistente no `ObjectStorageFacade`.
 
-* **IT-FAC-16 — Indeferimento de justificativa e resumo de frequência via `AttendanceQueryFacade` + `AcademicCatalogFacade`:** Em `RejectAbsenceJustificationService`, testar manutenção de `ABSENT`/`PARTIAL_ABSENCE` sem abono; em `GetStudentAttendanceSummaryService`, validar cálculo de percentual, sinalização de alerta de risco abaixo do limiar e filtro de escopo por perfil.
+* **IT-FAC-16 — Indeferimento de justificativa e resumo de frequência via `AttendanceQueryFacade` + `AcademicCatalogFacade`:** Em `RejectAbsenceJustificationService`, testar manutenção de `ABSENT`/`PARTIAL_ABSENCE` sem abono e persistência de `response`; em `GetStudentAttendanceSummaryService`, validar cálculo de `attendancePercentage`, flag `lowAttendanceRisk` abaixo de 75% e filtro de escopo por perfil.
 
-* **IT-FAC-17 — Cadastro e vínculo de membro com `IamFacade` + `PeopleQueryFacade`:** Em `RegisterMemberService` e `LinkUserToMemberService`, testar falha quando `userId` não existe no IAM, está `INACTIVE`, já está vinculado a outro membro ou possui `role` incompatível com `memberAffiliationType` (ex.: `TEACHER` tentando vincular a `UserRole.STUDENT`).
+* **IT-FAC-17 — Cadastro e vínculo de membro com `IamFacade` + `PeopleQueryFacade`:** Em `RegisterMemberService` e `LinkUserToMemberService`, testar falha quando `userId` não existe no IAM, está `INACTIVE`, já está vinculado a outro membro (`409`) ou possui `role` incompatível com `memberAffiliationType` (`422 MEMBER_INCOMPATIBLE_USER_ROLE`, ex.: `TEACHER` tentando vincular a `UserRole.STUDENT`).
 
-* **IT-FAC-18 — Atualização cadastral e sincronização de e-mail via `PeopleQueryFacade` + `IamFacade`:** Em `UpdateMemberDetailsService`, testar bloqueio de duplicidade de `email`/`cnpj`, bloqueio de alteração de `cpf`/`memberAffiliationType` por `STUDENT`/`TEACHER` e sincronização via `syncMemberEmail` quando `syncEmailWithIam = true`.
+* **IT-FAC-18 — Atualização cadastral e sincronização de e-mail via `PeopleQueryFacade` + `IamFacade`:** Em `UpdateMemberDetailsService`, testar bloqueio de duplicidade de `email`/`cnpj` (`409`), bloqueio de alteração de `cpf`/`memberAffiliationType` por `STUDENT`/`TEACHER` (`403`) e sincronização via `syncMemberEmail` quando aplicável.
 
-* **IT-FAC-19 — Autenticação e emissão de JWT via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService`, testar sucesso com vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado), além de falha genérica para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
+* **IT-FAC-19 — Autenticação e emissão de Cookie `HttpOnly` via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService` e `POST /api/v1/auth/login`, testar sucesso com definição de Cookie `HttpOnly` (validando flag `Secure` por ambiente) e vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado), além de falha `401 INVALID_CREDENTIALS` para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
 
-* **IT-FAC-20 — Remoção de disciplina e encerramento/cancelamento de turma via `LessonsFacade` + `EnrollmentsFacade`:** Em `RemoveCourseSubjectService`, testar bloqueio quando `hasLessonsForSubjectInCourse` ou `hasActiveEnrollmentsForClassroom` retornam vínculos ativos; em `CloseClassroomGroupService`, testar bloqueio quando restam aulas `SCHEDULED` ou matrículas `ACTIVE`; em `CancelClassroomGroupService`, testar bloqueio quando há matrículas `ACTIVE` ou status diferente de `OPEN`.
+* **IT-FAC-20 — Remoção de disciplina e encerramento/cancelamento de turma via `LessonsFacade` + `EnrollmentsFacade`:** Em `RemoveCourseSubjectService`, testar bloqueio (`422 ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando `hasLessonsForSubjectInCourse` ou `hasActiveEnrollmentsForClassroom` retornam vínculos ativos; em `CloseClassroomGroupService`, testar bloqueio quando restam aulas `SCHEDULED` ou matrículas `ACTIVE`; em `CancelClassroomGroupService`, testar bloqueio quando há matrículas `ACTIVE` ou status diferente de `OPEN`.
 
-* **IT-FAC-21 — Validação de escopo de docente em consultas e relatórios via `AcademicCatalogFacade`:** Em `validateTeacherScope`, testar que um `TEACHER` só obtém autorização para `classroomGroupId` e `subjectId` onde possui alocação ativa, sendo bloqueado em turmas/disciplinas de outros docentes.
+* **IT-FAC-21 — Validação de escopo de docente em consultas e relatórios via `AcademicCatalogFacade`:** Em `validateTeacherScope`, testar que um `TEACHER` só obtém autorização para `classroomGroupId` e `subjectId` onde possui alocação ativa, sendo bloqueado (`403 Forbidden`) em turmas/disciplinas de outros docentes.
 
-* **IT-FAC-22 — Solicitação e download de relatório via `PeopleManagementFacade` + `AcademicCatalogFacade` + `ObjectStorageFacade`:** Em `RequestReportService`, testar bloqueio de solicitante `INACTIVE` ou sem perfil permitido (`validateRequesterScope`), bloqueio de `TEACHER` fora do seu escopo (`validateTeacherScope`), validação de parâmetros inválidos e, em `DownloadReportService`, bloqueio para terceiro não autorizado ou relatório não `COMPLETED`/expirado.
+* **IT-FAC-22 — Solicitação e download de relatório via `PeopleManagementFacade` + `AcademicCatalogFacade` + `ObjectStorageFacade`:** Em `RequestReportService`, testar bloqueio de solicitante `INACTIVE` ou sem perfil permitido (`validateRequesterScope`), bloqueio de `TEACHER` fora do seu escopo (`validateTeacherScope`), validação de parâmetros inválidos (`422`) e, em `DownloadReportService`, bloqueio para terceiro não autorizado (`403`) ou relatório não `COMPLETED` (`409`) / expirado (`410 Gone`).
 
 * **IT-FAC-23 — Extração e geração de relatório em lotes via `ReportsDataExtractorFacade` + `ReportRendererFacade` + `ObjectStorageFacade`:** Em `ProcessReportJobService` e `CompleteOrFailReportService`, validar extração em lotes de 250 linhas, upload do arquivo CSV/PDF ao S3, transição para `COMPLETED` com `fileUrl`/`fileSizeBytes`/`expiresAt` e, em caso de erro de renderização/upload, transição para `FAILED` com `errorMessage` preenchido.
 
 ## 3.3 Segurança, RBAC, Ownership e LGPD
 
-* **IT-SEC-01 — Matriz RBAC nas rotas Fastify (Acesso Livre por Horário com RBAC Ativo):** Garantir que usuários autenticados com RBAC válido possam acessar e operar o sistema em qualquer horário e dia da semana sem bloqueio por janela operacional, e garantir retorno `403 Forbidden` quando `STUDENT` tenta criar matrícula ou agendar aula, `ADMINISTRATIVE_STAFF` tenta cancelar matrícula ou criar/editar curso (exclusivos `COORDINATOR`) ou `TEACHER` tenta aprovar justificativa de falta.
+* **IT-SEC-01 — Matriz RBAC e Autenticação via Cookie `HttpOnly` nas rotas Fastify:** Garantir retorno `401 Unauthorized` quando o Cookie `HttpOnly` estiver ausente, inválido ou expirado; garantir limpeza do cookie no `POST /api/v1/auth/logout` (`204 No Content`); garantir retorno `403 Forbidden` quando `STUDENT` tenta criar matrícula ou agendar aula, `ADMINISTRATIVE_STAFF` tenta cancelar matrícula ou criar/editar curso (exclusivos `COORDINATOR`) ou `TEACHER` tenta aprovar justificativa de falta.
 
 * **IT-SEC-02 — Isolamento de dados por titularidade (Ownership):** Garantir que um `STUDENT` autenticado receba `403`/`404` ao tentar consultar matrícula, detalhe de aula, frequência ou enviar justificativa de falta pertencente a outro `studentId`, e que um `TEACHER` não consiga lançar chamada, alterar aula ou gerar relatório de turma onde não é docente alocado.
 
-* **IT-SEC-03 — Redaction de dados sensíveis nos logs (LGPD):** Capturar a saída JSON do logger **Pino** durante login, criação de usuário, cadastro de membro e geração de URLs pré-assinadas e verificar que `password`, `passwordHash`, `authorization`, `cookie`, `cpf`, `cnpj` e URLs pré-assinadas estão mascarados (`[Redacted]`).
+* **IT-SEC-03 — Redaction de dados sensíveis nos logs (LGPD):** Capturar a saída JSON do logger **Pino** durante login, criação de usuário, cadastro de membro e geração de URLs pré-assinadas e verificar que `password`, `plainPassword`, `currentPassword`, `newPassword`, `passwordHash`, `authorization`, `cookie`, `set-cookie`, `cpf`, `cnpj` e URLs pré-assinadas estão mascarados (`[Redacted]`).
 
 ## 3.4 Idempotência e Trilha de Auditoria (ADR-009)
 
@@ -234,11 +234,11 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-IDEMP-02 — Retentativa de transição de estado:** Enviar duas requisições idênticas de mudança de estado (ex.: cancelamento/trancamento de matrícula ou solicitação de justificativa) com a mesma `X-Idempotency-Key`; validar unicidade na tabela de eventos/auditoria, ausência de efeito colateral duplicado e preservação de `actor_id` e `correlation_id`.
 
-* **IT-IDEMP-03 — Chave `X-Idempotency-Key` inválida ou ausente:** Rejeitar requisições mutáveis sem cabeçalho `X-Idempotency-Key` ou com valor fora do formato `UUIDv4` antes de mutar qualquer estado no banco.
+* **IT-IDEMP-03 — Chave `X-Idempotency-Key` inválida ou ausente:** Rejeitar requisições mutáveis (`POST`, `PUT`, `PATCH`, `DELETE`) sem cabeçalho `X-Idempotency-Key` ou com valor fora do formato `UUIDv4` (`400 Bad Request`) antes de mutar qualquer estado no banco.
 
 ## 3.5 Fila e Checkpoints de Relatórios no PostgreSQL (ADR-006)
 
-* **IT-REP-01 — Corte síncrono vs. assíncrono (1.000 linhas):** Testar exatamente `999` linhas (execução síncrona imediata), `1.000` linhas (enfileiramento assíncrono em `report_jobs` com `PENDING`) e `1.500` linhas (enfileiramento assíncrono em `report_jobs` com `PENDING`).
+* **IT-REP-01 — Corte síncrono vs. assíncrono (1.000 linhas):** Testar exatamente `999` linhas (`200 OK` com `status: "COMPLETED"` e `downloadUrl` preenchida imediatamente), `1.000` linhas (`202 Accepted` com `status: "PENDING"` e `downloadUrl: null` em `report_jobs`) e `1.500` linhas (`202 Accepted` com `status: "PENDING"` e `downloadUrl: null`).
 
 * **IT-REP-02 — Processamento em lotes de 250 e retomada por checkpoint:** Simular interrupção do *worker* após processar 500 de 1.200 registros (`last_processed_cursor` e `processed_rows = 500` salvos após o segundo lote de 250); reiniciar o *worker* e verificar que ele retoma a partir do registro 501 sem duplicar nem omitir linhas no arquivo final no S3.
 
@@ -248,39 +248,39 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **E2E-01 — Jornada Completa da Matrícula ao Diário de Frequência:**
 
-  1. `COORDINATOR` cria curso (`Course`), adiciona disciplinas com pré-requisito (`Subject`) e abre turma (`ClassroomGroup`) alocando professor e horário.
+  1. `COORDINATOR` autentica via `POST /api/v1/auth/login` (Cookie `HttpOnly`), cria curso (`Course`), adiciona disciplinas com pré-requisito (`Subject`) e abre turma (`ClassroomGroup`) alocando professor e horário.
 
   2. `ADMINISTRATIVE_STAFF` cadastra aluno (`Member` + `User`), cria matrícula (`PENDING`) e ativa (`ACTIVE`), verificando redução de 1 vaga na turma.
 
-  3. `TEACHER` agenda aula (`SCHEDULED`) com intervalo válido (inclusive em horário fora de expediente comercial, validando que o RBAC autoriza o uso do sistema sem bloqueio por horário), anexa material de apoio, marca como ministrada (`TAUGHT`) e lança falta (`ABSENT`) para o aluno.
+  3. `TEACHER` agenda aula (`SCHEDULED`) dentro do horário de expediente escolar (`07:00`–`17:00` seg–sex ou `07:00`–`14:00` sáb), anexa material de apoio, marca como ministrada (`TAUGHT`) e lança falta (`ABSENT`) para o aluno.
 
-  4. `STUDENT` consulta sua frequência, visualiza o registro/alerta e submete justificativa (`AbsenceJustification`) com comprovante anexado.
+  4. `STUDENT` consulta sua frequência, visualiza o registro/alerta (`lowAttendanceRisk`) e submete justificativa (`AbsenceJustification`) com comprovante anexado.
 
   5. `ADMINISTRATIVE_STAFF` aprova a justificativa; sistema atualiza frequência para `EXCUSED_ABSENCE` e recalcula o percentual de presença do aluno.
 
 * **E2E-02 — Bloqueio de Matrícula por Pré-requisito, Choque de Horário e Falta de Vagas:**
 
-  1. Tentar matricular aluno em disciplina sem ter `COMPLETED` o pré-requisito -> API retorna `422 Unprocessable Entity` e não cria matrícula.
+  1. Tentar matricular aluno em disciplina sem ter `COMPLETED` o pré-requisito -> API retorna `422 Unprocessable Entity` (`ENROLLMENT_SUBJECTS_VALIDATION_FAILED`) e não cria matrícula.
 
-  2. Tentar matricular aluno em duas disciplinas no mesmo `scheduleSlot` -> API retorna `409 Conflict` / `422 Unprocessable Entity`.
+  2. Tentar matricular aluno em duas disciplinas no mesmo `scheduleSlot` -> API retorna `422 Unprocessable Entity` (`ENROLLMENT_SUBJECTS_VALIDATION_FAILED`).
 
-  3. Tentar ativar matrícula em turma com `availableSeats === 0` -> API rejeita e mantém matrícula `PENDING` e `enrolledCount === maxCapacity`.
+  3. Tentar ativar matrícula em turma com `availableSeats === 0` -> API retorna `422 Unprocessable Entity` (`ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE`) e mantém matrícula `PENDING` e `enrolledCount === maxCapacity`.
 
 * **E2E-03 — Ciclo de Trancamento, Liberação de Vaga, Reativação e Cancelamento:**
 
   1. Turma com `maxCapacity = 1` recebe aluno A (`ACTIVE`, `availableSeats = 0`).
 
-  2. Aluno A tranca matrícula (`LOCKED`) -> vaga é liberada (`availableSeats = 1`).
+  2. Aluno A tranca matrícula (`LOCKED`) informando `reason` -> vaga é liberada (`availableSeats = 1`).
 
   3. Aluno B ocupa a vaga (`ACTIVE`, `availableSeats = 0`).
 
-  4. Tentativa de reativar aluno A falha por falta de vagas sem alterar `status` (`LOCKED`) nem `enrolledCount`.
+  4. Tentativa de reativar aluno A falha por falta de vagas (`422`) sem alterar `status` (`LOCKED`) nem `enrolledCount`.
 
-  5. `COORDINATOR` tenta cancelar matrícula sem `reason` -> rejeitado; cancela com `reason` válido -> transita para `CANCELED` (estado terminal) e bloqueia operações posteriores sobre ela.
+  5. `COORDINATOR` tenta cancelar matrícula sem `reason` -> rejeitado (`400`); cancela com `reason` válido -> transita para `CANCELED` (estado terminal) e bloqueia operações posteriores sobre ela (`409`).
 
 * **E2E-04 — Solicitação, Consulta por `reportId`, Polling e Download de Relatório Extenso:**
 
-  1. `COORDINATOR` solicita `ATTENDANCE_SHEET` em `PDF` com ≥ 1.000 linhas -> recebe `202 Accepted` e `reportId`.
+  1. `COORDINATOR` solicita `ATTENDANCE_SHEET` em `PDF` com ≥ 1.000 linhas -> recebe `202 Accepted` com `reportId`, `status: "PENDING"` e `downloadUrl: null`.
 
   2. Consulta `GET /api/v1/reports/:reportId` até `status === 'COMPLETED'`.
 
@@ -310,7 +310,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
   * **Cenário:** Dois operadores tentam agendar aulas diferentes para a mesma turma (ou mesmo professor) no mesmo dia e intervalo de horário simultaneamente.
 
-  * **Resultado Esperado:** Apenas 1 agendamento é efetivado e o segundo é rejeitado por conflito de horário (`409 Conflict`), mantendo a grade da turma e do docente sem sobreposição.
+  * **Resultado Esperado:** Apenas 1 agendamento é efetivado e o segundo é rejeitado por conflito de horário (`409 Conflict` / `LESSON_SCHEDULE_CONFLICT`), mantendo a grade da turma e do docente sem sobreposição.
 
 * **PERF-01 — Latência de Consultas sob Carga (SLA 500 ms — Seção 3.1 / ADR-004):**
 
