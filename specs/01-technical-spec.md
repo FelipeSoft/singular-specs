@@ -5010,19 +5010,19 @@ src/
     │   └── facades/                      # Contrato público exposto para outros Bounded Contexts
     │
     ├── lessons/                          # Bounded Context: Lessons (Mesma estrutura MVC + DDD)
-    │   └── ...                           # domain (Lesson), services (ScheduleLesson, MarkLessonTaught), views (PDF/CSV), facades
+    │   └── ...                           
     │
     ├── attendance-tracking/              # Bounded Context: Attendance Tracking (Mesma estrutura MVC + DDD)
-    │   └── ...                           # domain (Attendance, AbsenceJustification), services, views (Relatórios), facades
+    │   └── ...                           
     │
     ├── people-management/                # Bounded Context: People Management (Mesma estrutura MVC + DDD)
-    │   └── ...                           # domain (Member), services (RegisterMember), repositories, controllers, facades
+    │   └── ...                           
     │
     ├── identity-access-management/       # Bounded Context: Identity & Access Management (Mesma estrutura MVC + DDD)
-    │   └── ...                           # domain (User, UserRole), services (AuthenticateUser), controllers, facades (RBAC)
+    │   └── ...                           
     │
     └── academic-catalog/                 # Bounded Context: Academic Catalog (Mesma estrutura MVC + DDD)
-        └── ...                           # domain (Course, ClassroomGroup, Subject), services (ReserveSeat), facades
+        └── ...                           
 ```
 
 ## 7.3 Estratégia de Persistência e Banco de Dados
