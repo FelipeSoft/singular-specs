@@ -25,29 +25,63 @@
     - [4.1.5 EnrollmentEvent «Domain Event»](#415-enrollmentevent-domain-event)
   - [4.2 Bounded Context: Lessons](#42-bounded-context-lessons)
     - [4.2.1 Lesson «Aggregate Root»](#421-lesson-aggregate-root)
+    - [4.2.2 LessonProps «Snapshot»](#422-lessonprops-snapshot)
+    - [4.2.3 CreateLessonInput «DTO»](#423-createlessoninput-dto)
+    - [4.2.4 LessonStatus «Enum»](#424-lessonstatus-enum)
   - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
     - [4.3.1 Attendance «Aggregate Root»](#431-attendance-aggregate-root)
-    - [4.3.2 AbsenceJustification «Entity»](#432-absencejustification-entity)
+    - [4.3.2 AttendanceProps «Snapshot»](#432-attendanceprops-snapshot)
+    - [4.3.3 CreateAttendanceInput «DTO»](#433-createattendanceinput-dto)
+    - [4.3.4 AttendanceStatus «Enum»](#434-attendancestatus-enum)
+    - [4.3.5 AbsenceJustification «Entity»](#435-absencejustification-entity)
+    - [4.3.6 AbsenceJustificationProps «Snapshot»](#436-absencejustificationprops-snapshot)
+    - [4.3.7 CreateAbsenceJustificationInput «DTO»](#437-createabsencejustificationinput-dto)
+    - [4.3.8 AbsenceJustificationStatus «Enum»](#438-absencejustificationstatus-enum)
   - [4.4 Bounded Context: People Management](#44-bounded-context-people-management)
     - [4.4.1 Member «Aggregate Root»](#441-member-aggregate-root)
+    - [4.4.2 MemberProps «Snapshot»](#442-memberprops-snapshot)
+    - [4.4.3 CreateMemberInput «DTO»](#443-creatememberinput-dto)
+    - [4.4.4 MemberStatus «Enum»](#444-memberstatus-enum)
+    - [4.4.5 MemberAffiliationType «Enum»](#445-memberaffiliationtype--enum)
   - [4.5 Bounded Context: Identity & Access Management](#45-bounded-context-identity--access-management)
     - [4.5.1 User «Aggregate Root»](#451-user-aggregate-root)
     - [4.5.2 UserProps «Snapshot»](#452-userprops-snapshot)
-    - [4.5.3 UserRole «Enum»](#453-userrole-enum)
-    - [4.5.4 UserStatus «Enum»](#454-userstatus-enum)
+    - [4.5.3 CreateUserInput «DTO»](#453-createuserinput-dto)
+    - [4.5.4 UserRole «Enum»](#454-userrole-enum)
+    - [4.5.5 UserStatus «Enum»](#455-userstatus-enum)
   - [4.6 Bounded Context: Academic Catalog](#46-bounded-context-academic-catalog)
     - [4.6.1 Course «Aggregate Root»](#461-course-aggregate-root)
-    - [4.6.2 ClassroomGroup «Aggregate Root»](#462-classroomgroup-aggregate-root)
-    - [4.6.3 Subject «Entity»](#463-subject-entity)
+    - [4.6.2 CourseProps «Snapshot»](#462-courseprops-snapshot)
+    - [4.6.3 CreateCourseInput «DTO»](#463-createcourseinput-dto)
+    - [4.6.4 CourseStatus «Enum»](#464-coursestatus-enum)
+    - [4.6.5 Subject «Entity»](#465-subject-entity)
+    - [4.6.6 SubjectProps «Snapshot»](#466-subjectprops-snapshot)
+    - [4.6.7 ClassroomGroup «Aggregate Root»](#467-classroomgroup-aggregate-root)
+    - [4.6.8 ClassroomGroupProps «Snapshot»](#468-classroomgroupprops-snapshot)
+    - [4.6.9 CreateClassroomGroupInput «DTO»](#469-createclassroomgroupinput-dto)
   - [4.7 Bounded Context: Reports](#47-bounded-context-reports)
+    - [4.7.1 Report «Aggregate Root»](#471-report-aggregate-root)
+    - [4.7.2 ReportProps «Snapshot»](#472-reportprops-snapshot)
+    - [4.7.3 CreateReportInput «DTO»](#473-createreportinput-dto)
+    - [4.7.4 ReportStatus «Enum»](#474-reportstatus-enum)
+    - [4.7.5 ReportFormat «Enum»](#475-reportformat-enum)
+    - [4.7.6 ReportType «Enum»](#476-reporttype-enum)
+    - [4.7.7 ReportEvent «Domain Event»](#477-reportevent-domain-event)
 - [5. Contratos de Operação (Restrições e Garantias)](#5-contratos-de-operação-restrições-e-garantias)
-  - [5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)](#51-contratos-de-matrículas-pré-condiçõesrestrições-e-pós-condiçõesgarantias)
-  - [5.2 Contratos de Aulas](#52-contratos-de-aulas)
-  - [5.3 Contratos de Frequência](#53-contratos-de-frequência)
+  - [5.1 Contratos de Matrículas (Enrollments)](#51-contratos-de-matrículas-enrollments)
+  - [5.2 Contratos de Aulas (Lessons)](#52-contratos-de-aulas-lessons)
+  - [5.3 Contratos de Frequência e Justificativas (Attendance Tracking)](#53-contratos-de-frequência-e-justificativas-attendance-tracking)
+  - [5.4 Contratos de Gestão de Pessoas (People Management)](#54-contratos-de-gestão-de-pessoas-people-management)
+  - [5.5 Contratos de Identidade e Acesso (Identity & Access Management)](#55-contratos-de-identidade-e-acesso-identity--access-management)
+  - [5.6 Contratos de Catálogo Acadêmico (Academic Catalog)](#56-contratos-de-catálogo-acadêmico-academic-catalog)
+  - [5.7 Contratos de Relatórios (Reports)](#57-contratos-de-relatórios-reports)
 - [6. Máquinas de Estados](#6-máquinas-de-estados)
-  - [6.1 Ciclo de Vida da Matrícula (EnrollmentStatus — Permitidas e Proibidas)](#61-ciclo-de-vida-da-matrícula-enrollmentstatus--permitidas-e-proibidas)
-  - [6.2 Ciclo de Vida da Aula (Agendada, Ministrada, Cancelada)](#62-ciclo-de-vida-da-aula-agendada-ministrada-cancelada)
-  - [6.3 Ciclo de Vida da Justificativa de Falta (Pendente, Aprovada, Rejeitada)](#63-ciclo-de-vida-da-justificativa-de-falta-pendente-aprovada-rejeitada)
+  - [6.1 Ciclo de Vida da Matrícula (EnrollmentStatus)](#61-ciclo-de-vida-da-matrícula-enrollmentstatus)
+  - [6.2 Ciclo de Vida da Aula (LessonStatus)](#62-ciclo-de-vida-da-aula-lessonstatus)
+  - [6.3 Ciclo de Vida da Frequência (AttendanceStatus)](#63-ciclo-de-vida-da-frequência-attendancestatus)
+  - [6.4 Ciclo de Vida da Justificativa de Falta (AbsenceJustificationStatus)](#64-ciclo-de-vida-da-justificativa-de-falta-absencejustificationstatus)
+  - [6.5 Ciclo de Vida da Turma (ClassroomGroupStatus)](#65-ciclo-de-vida-da-turma-classroomgroupstatus)
+  - [6.6 Ciclo de Vida do Relatório (ReportStatus)](#66-ciclo-de-vida-do-relatório-reportstatus)
 - [7. Desenho Arquitetural](#7-desenho-arquitetural)
   - [7.1 Visão Macro (System Design e Topologia)](#71-visão-macro-system-design-e-topologia)
   - [7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)](#72-visão-micro-arquitetura-interna-e-bounded-contexts)
@@ -91,6 +125,8 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 * **Professor:** Visualiza suas turmas, registra planos de aula, marca aulas como ministradas ou canceladas, adiciona conteúdos/anexos e lança a frequência diária.
 * **Aluno:** Consulta suas matrículas e disciplinas ativas, acessa planos de aula e materiais, acompanha sua frequência e envia justificativas de ausência com documentos comprobatórios.
 
+
+---
 # 2. Requisitos Funcionais
 ## 2.1 Gestão de Matrículas
 - **Matricular Aluno:** O sistema deve permitir ao funcionário da secretaria realizar a matrícula de um aluno em disciplinas disponíveis, validando pré-requisitos, choques de horário e disponibilidade de vagas.
@@ -113,7 +149,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 - **Atualizar Frequência:** O sistema deve permitir a alteração de registros de frequência já lançados (ex.: correção de presença/falta), respeitando prazos regimentais e permissões do perfil (professor ou coordenador).
 - **Justificar Frequência:** O sistema deve permitir que o coordenador ou funcionário da secretaria registre abono ou justificativa de falta para um aluno mediante motivo ou documento comprobatório, recalculando o percentual de frequência.
 - **Consultar Frequência:** O sistema deve permitir a consulta ao histórico e ao percentual de frequência por aluno ou por turma, exibindo alertas de risco de reprovação por falta conforme o perfil de acesso do usuário.
-
+---
 # 3. Requisitos Não Funcionais
 
 ## 3.1 Desempenho e Concorrência
@@ -134,7 +170,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 3.4 Usabilidade e Interoperabilidade
 - **Exportação de Relatórios:** A exportação de históricos de aulas ministradas e relatórios de frequência deve ser processada de forma assíncrona caso o volume de registros ultrapasse 1.000 linhas, notificando o usuário quando o arquivo (CSV/PDF) estiver disponível.
 - **Rastreabilidade de Erros:** Todas as violações de regras de negócio ou transições inválidas de estado devem retornar mensagens padronizadas e legíveis, acompanhadas de um código de correlação (`correlationId`) para suporte técnico.
-
+---
 # 4. Modelo de Domínio (DDD)
 
 ## 4.1 Bounded Context: Enrollments
@@ -1065,14 +1101,395 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
 * `ReportProcessingStarted` — Disparado quando o *worker* inicia a geração (`PROCESSING`).
 * `ReportCompleted` — Disparado na conclusão com sucesso (`COMPLETED`), contendo `reportId`, `requestedById` e `fileUrl` (pode ser consumido pelo contexto de notificações para avisar o usuário).
 * `ReportFailed` — Disparado em caso de erro (`FAILED`), contendo `errorMessage` para alerta ou retentativa.
-
+---
 # 5. Contratos de Operação (Restrições e Garantias)
-## 5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)
-## 5.2 Contratos de Aulas
-## 5.3 Contratos de Frequência
 
+## 5.1 Contratos de Matrículas (Enrollments)
+
+### Operação: Criar Matrícula (`Enrollment.create` / `EnrollmentsService.createEnrollment`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O `studentId` deve referenciar um `Member` existente com status `ACTIVE` e vínculo `STUDENT`.
+  * O `courseId` deve referenciar um `Course` com status `ACTIVE`.
+  * O `classroomGroupId` deve referenciar uma `ClassroomGroup` vinculada ao `courseId`, com status `OPEN` e saldo de vagas positivo (`availableSeats > 0`).
+  * Todas as disciplinas em `subjectIds` devem pertencer à matriz curricular do curso e ser ofertadas na `ClassroomGroup` informada.
+  * O aluno deve ter concluído com aprovação (`COMPLETED`) todos os pré-requisitos exigidos pelas disciplinas selecionadas.
+  * Não pode haver choque de horário (`scheduleSlot`) entre as disciplinas escolhidas nem matrícula ativa/pendente duplicada do mesmo aluno para a mesma turma/período (`sortKey`).
+* **Pós-condições (Garantias):**
+  * Uma nova entidade `Enrollment` é persistida com identificador `UUIDv7` e status inicial `PENDING`.
+  * O evento `EnrollmentCreated` é registrado de forma imutável na trilha de auditoria contendo `actorId`, `correlationId` e `idempotencyKey`.
+  * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original já persistido é retornado sem duplicação.
+
+### Operação: Ativar Matrícula (`Enrollment.activate` / `EnrollmentsService.activateEnrollment`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar estritamente no estado `PENDING`.
+  * A turma (`ClassroomGroup`) vinculada deve possuir vaga disponível (`enrolledCount < maxCapacity`) no momento da efetivação.
+* **Pós-condições (Garantias):**
+  * O status da matrícula transita para `ACTIVE`.
+  * Uma vaga é reservada na `ClassroomGroup` (`enrolledCount + 1`) com incremento de `version` sob controle de concorrência otimista (lançando `OptimisticLockError` em caso de colisão simultânea).
+  * O evento `EnrollmentActivated` é persistido na trilha de auditoria.
+
+### Operação: Adicionar ou Remover Disciplina (`Enrollment.addSubject` / `Enrollment.removeSubject`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar no estado `PENDING` ou `ACTIVE`.
+  * Para adição: a disciplina (`subjectId`) deve ser ofertada pela `ClassroomGroup`, o aluno deve cumprir seus pré-requisitos e não pode haver conflito de horário com as disciplinas já vinculadas.
+  * Para remoção: a remoção não pode deixar a matrícula com lista de disciplinas vazia (`subjectIds.length > 1`) nem violar o mínimo de créditos/disciplinas do período.
+* **Pós-condições (Garantias):**
+  * A lista `subjectIds` da matrícula é atualizada e `updatedAt` é renovado.
+  * Caso a matrícula já esteja `ACTIVE`, os registros futuros de frequência (`Attendance`) do aluno são ajustados para refletir apenas as aulas das disciplinas vigentes.
+
+### Operação: Trancar Matrícula (`Enrollment.lock` / `EnrollmentsService.lockEnrollment`)
+* **Atores Autorizados:** `STUDENT` (apenas a própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar no estado `ACTIVE`.
+  * Se acionada por `STUDENT`, o `memberId` autenticado deve ser o titular (`studentId`) da matrícula.
+* **Pós-condições (Garantias):**
+  * O status da matrícula transita para `LOCKED` e `statusReason` armazena o motivo opcional informado.
+  * A vaga ocupada pelo aluno na `ClassroomGroup` é liberada (`enrolledCount - 1`, `version + 1`).
+  * O evento `EnrollmentLocked` é registrado na trilha de auditoria.
+
+### Operação: Reativar Matrícula (`Enrollment.reactivate` / `EnrollmentsService.reactivateEnrollment`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar no estado `LOCKED`.
+  * A turma (`ClassroomGroup`) vinculada deve estar com status `OPEN` ou `IN_PROGRESS` e possuir vaga disponível (`availableSeats > 0`).
+* **Pós-condições (Garantias):**
+  * O status da matrícula retorna para `ACTIVE` e `statusReason` é limpo (`null`).
+  * Uma vaga volta a ser reservada na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`).
+  * O evento `EnrollmentActivated` é registrado na trilha de auditoria.
+
+### Operação: Cancelar Matrícula (`Enrollment.cancel` / `EnrollmentsService.cancelEnrollment`)
+* **Atores Autorizados:** `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar em estado não terminal (`PENDING`, `ACTIVE` ou `LOCKED`).
+  * O campo `reason` (motivo do cancelamento) é obrigatório e não pode ser vazio.
+* **Pós-condições (Garantias):**
+  * O status da matrícula transita definitivamente para o estado terminal `CANCELED`, persistindo o motivo em `statusReason`.
+  * Se a matrícula estava `ACTIVE`, a vaga ocupada na `ClassroomGroup` é liberada (`enrolledCount - 1`, `version + 1`).
+  * O evento `EnrollmentCanceled` é gravado na trilha de auditoria contendo `reason`, `actorId` e `correlationId`.
+
+### Operação: Encerrar Matrícula por Aprovação ou Reprovação (`Enrollment.complete` / `Enrollment.fail`)
+* **Atores Autorizados:** `COORDINATOR` (ou rotina de fechamento letivo autorizada)
+* **Pré-condições (Restrições):**
+  * A matrícula deve estar estritamente no estado `ACTIVE`.
+  * Não podem existir aulas agendadas (`SCHEDULED`) pendentes de realização ou chamadas (`Attendance`) em status `PENDING` nas disciplinas da matrícula.
+* **Pós-condições (Garantias):**
+  * O status da matrícula transita definitivamente para `COMPLETED` (aprovação) ou `FAILED` (reprovação por nota ou frequência inferior ao mínimo regimental).
+  * O evento `EnrollmentCompleted` ou `EnrollmentFailed` é emitido, habilitando a validação de pré-requisitos para matrículas em períodos futuros (`sortKey` subsequente).
+
+## 5.2 Contratos de Aulas (Lessons)
+
+### Operação: Agendar Aula (`Lesson.create` / `LessonsService.scheduleLesson`)
+* **Atores Autorizados:** `TEACHER` (apenas para suas próprias disciplinas/turmas), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * A turma (`classroomGroupId`) deve existir e estar com status `OPEN` ou `IN_PROGRESS`.
+  * A disciplina (`subjectId`) deve estar vinculada à oferta da turma (`ClassroomGroup`).
+  * O docente (`memberId`) deve possuir status `ACTIVE`, vínculo `TEACHER` e estar oficialmente alocado à disciplina naquela turma.
+  * A data (`scheduledFor`) e os horários (`startTime` < `endTime`) devem respeitar o horário de funcionamento do colégio (**segunda a sexta-feira das 07h00 às 17h00; sábados das 07h00 às 14h00**), sendo proibidos agendamentos aos domingos.
+  * Não pode existir outra aula com status `SCHEDULED` ou `TAUGHT` sobrepondo o mesmo intervalo de horário para a mesma turma (`classroomGroupId`) ou para o mesmo professor (`memberId`).
+  * A duração (`lessonDurationMinutes`) deve ser estritamente positiva e coerente com a diferença entre `startTime` e `endTime`.
+* **Pós-condições (Garantias):**
+  * Uma nova entidade `Lesson` é persistida com identificador `UUIDv7` e status inicial `SCHEDULED`.
+  * O plano de aula fica imediatamente visível para consulta dos alunos matriculados na turma e da coordenação.
+
+### Operação: Atualizar Dados da Aula Planejada (`LessonsService.updateLesson`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula deve estar estritamente no estado `SCHEDULED` (aulas `TAUGHT` ou `CANCELED` são imutáveis quanto ao agendamento).
+  * Caso data ou horário sejam alterados, mantêm-se as validações de janela operacional do colégio e ausência de choque de horário para turma e docente.
+* **Pós-condições (Garantias):**
+  * Os campos permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) são atualizados e `updatedAt` é renovado.
+
+### Operação: Anexar ou Remover Material de Apoio (`Lesson.addFile` / `Lesson.removeFile`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula deve estar no estado `SCHEDULED` ou `TAUGHT` (não é permitido anexar materiais a aulas canceladas).
+  * O arquivo deve existir previamente no *Object Storage* (S3) com metadados válidos e dentro dos limites permitidos de tamanho/extensão.
+* **Pós-condições (Garantias):**
+  * O identificador do arquivo (`fileId`) é adicionado ou removido da coleção `fileIds` da aula.
+  * Os materiais anexados ficam disponíveis para download via URL pré-assinada aos alunos com matrícula `ACTIVE` na turma.
+
+### Operação: Definir Aula como Ministrada (`Lesson.teach` / `LessonsService.markLessonAsTaught`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula deve estar estritamente no estado `SCHEDULED`.
+  * A data da aula (`scheduledFor`) não pode ser uma data futura em relação à data corrente de execução.
+  * O conteúdo ministrado (`content`) deve estar preenchido com descrição não vazia.
+* **Pós-condições (Garantias):**
+  * O status da aula transita definitivamente para o estado terminal `TAUGHT`.
+  * O sistema aciona o contexto de *Attendance Tracking* para gerar/habilitar a lista de chamada (`Attendance` com status inicial `PENDING`) para todos os alunos com matrícula `ACTIVE` naquela turma e disciplina.
+  * A alteração é registrada na trilha de auditoria.
+
+### Operação: Cancelar Aula (`Lesson.cancel` / `LessonsService.cancelLesson`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula deve estar estritamente no estado `SCHEDULED`.
+  * Justificativa obrigatória caso o cancelamento ocorra no mesmo dia da aula ou conforme regra institucional definida pela coordenação.
+* **Pós-condições (Garantias):**
+  * O status da aula transita definitivamente para o estado terminal `CANCELED`.
+  * A aula deixa de gerar pendência de chamada no contexto de *Attendance Tracking* e libera o horário na grade da turma e do professor.
+  * O cancelamento é gravado na trilha de auditoria com autor, data/hora e motivo.
+
+## 5.3 Contratos de Frequência e Justificativas (Attendance Tracking)
+
+### Operação: Registrar Frequência da Aula (`Attendance.markAsPresent` / `markAsAbsent` / `markAsPartialAbsence`)
+* **Atores Autorizados:** `TEACHER` (titular da aula), `ADMINISTRATIVE_STAFF` (apoio à chamada), `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A aula vinculada (`lessonId`) deve estar no estado `TAUGHT` (não é permitido lançar chamada para aulas `SCHEDULED` ou `CANCELED`).
+  * O aluno (`memberId`) deve possuir matrícula `ACTIVE` na turma e disciplina correspondentes à aula.
+  * O registro de frequência (`Attendance`) deve existir em status `PENDING` e o lançamento deve ocorrer dentro do prazo regimental estabelecido pela instituição.
+  * Se acionada por `TEACHER`, o docente autenticado deve ser o responsável pela aula vinculada.
+* **Pós-condições (Garantias):**
+  * O status da frequência transita de `PENDING` para `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`.
+  * O percentual acumulado de frequência do aluno na disciplina é recalculado automaticamente, sinalizando alerta caso o índice fique abaixo do mínimo exigido.
+  * O lançamento é registrado na trilha de auditoria com `actorId` e timestamp.
+
+### Operação: Atualizar / Retificar Frequência Lançada (`AttendanceTrackingService.updateAttendance`)
+* **Atores Autorizados:** `TEACHER` (dentro do prazo regimental da chamada), `COORDINATOR` (inclusive fora do prazo padrão, mediante autorização especial)
+* **Pré-condições (Restrições):**
+  * A frequência deve estar nos estados `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`.
+  * Não é permitido alterar registros que já estejam no estado terminal `EXCUSED_ABSENCE`.
+  * Não pode existir uma solicitação de justificativa (`AbsenceJustification`) em análise (`PENDING`) para aquele registro de frequência sem antes concluí-la.
+* **Pós-condições (Garantias):**
+  * O novo status (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`) substitui o anterior e `updatedAt` é atualizado.
+  * O percentual de frequência do aluno é recalculado.
+  * A retificação é gravada de forma imutável na trilha de auditoria contendo o estado anterior, o novo estado, o autor e o timestamp.
+
+### Operação: Solicitar Justificativa de Falta (`Attendance.justifyAbsent` / `AbsenceJustification.create`)
+* **Atores Autorizados:** `STUDENT` (apenas para suas próprias faltas), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O registro de frequência (`attendanceId`) deve existir e estar estritamente no estado `ABSENT` ou `PARTIAL_ABSENCE`.
+  * Se acionada por `STUDENT`, o aluno autenticado deve ser o titular do registro de frequência (`memberId`) e a submissão deve respeitar o prazo limite contado a partir da data da aula.
+  * Não pode existir outra justificativa com status `PENDING` ou `APPROVED` vinculada ao mesmo `attendanceId`.
+  * O campo `reason` deve ser informado e, caso `fileId` seja enviado, o documento comprobatório (ex.: atestado médico) deve estar armazenado previamente no *Object Storage* (S3).
+* **Pós-condições (Garantias):**
+  * Uma nova entidade `AbsenceJustification` é criada com identificador `UUIDv7` e status inicial `PENDING`, vinculada ao `attendanceId`.
+  * A solicitação fica disponível na fila de análise da secretaria e coordenação pedagógica.
+
+### Operação: Aprovar Justificativa de Falta (`AbsenceJustification.approve` / `Attendance.markAsExcusedAbsence`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A justificativa (`AbsenceJustification`) deve estar estritamente no estado `PENDING`.
+  * A frequência vinculada (`attendanceId`) deve estar no estado `ABSENT` ou `PARTIAL_ABSENCE`.
+* **Pós-condições (Garantias):**
+  * O status da `AbsenceJustification` transita definitivamente para o estado terminal `APPROVED`, registrando o parecer opcional/obrigatório em `response`.
+  * Na mesma transação atômica, o status da frequência vinculada (`Attendance`) transita para o estado terminal `EXCUSED_ABSENCE`.
+  * O percentual de frequência do aluno é recalculado considerando o abono da falta.
+  * A decisão é gravada de forma imutável na trilha de auditoria contendo `actorId`, `correlationId`, `response` e timestamp.
+
+### Operação: Reprovar Justificativa de Falta (`AbsenceJustification.reject`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A justificativa (`AbsenceJustification`) deve estar estritamente no estado `PENDING`.
+  * O parecer explicativo (`response`) deve ser preenchido informando ao aluno o motivo do indeferimento.
+* **Pós-condições (Garantias):**
+  * O status da `AbsenceJustification` transita definitivamente para o estado terminal `REJECTED`, persistindo a justificativa da decisão em `response`.
+  * O registro de frequência (`Attendance`) permanece inalterado em `ABSENT` ou `PARTIAL_ABSENCE` e o percentual de frequência do aluno não sofre abono.
+  * A decisão é gravada de forma imutável na trilha de auditoria.
+
+## 5.4 Contratos de Gestão de Pessoas (People Management)
+
+### Operação: Cadastrar Membro (`Member.create` / `PeopleManagementService.registerMember`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O `cpf` deve possuir formato e dígitos verificadores válidos e não pode estar cadastrado em outro `Member` existente.
+  * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e ser único no cadastro.
+  * O `email` deve possuir formato válido e ser único entre os membros cadastrados.
+  * Os campos de telefone (`phoneCountryCode`, `phoneAreaCode`, `phoneNumber`) e endereço completo (`addressStreet`, `addressNumber`, `addressNeighborhood`, `addressCity`, `addressState`, `addressZipCode`, `addressCountry`) devem estar devidamente preenchidos.
+  * Caso `userId` seja informado no cadastro inicial, deve referenciar um `User` existente no contexto de *IAM* que ainda não esteja vinculado a nenhum outro membro, com `role` compatível com o `memberAffiliationType`.
+* **Pós-condições (Garantias):**
+  * Uma nova entidade `Member` é persistida com identificador `UUIDv7` e status inicial `ACTIVE`.
+  * Dados sensíveis (como `cpf` e `cnpj`) são armazenados com proteção em repouso e mascarados nos logs de aplicação (conformidade LGPD).
+  * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original já persistido é retornado sem duplicação.
+
+### Operação: Vincular Conta de Usuário ao Membro (`Member.linkUser` / `PeopleManagementService.linkUserToMember`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O membro (`memberId`) deve existir, estar com status `ACTIVE` e ainda não possuir conta de acesso vinculada (`userId === null`).
+  * O `userId` informado deve referenciar um `User` existente e `ACTIVE` no contexto de *IAM*, ainda não associado a outro membro.
+  * O perfil (`UserRole`) do usuário no *IAM* deve corresponder ao vínculo institucional (`MemberAffiliationType`) do membro (ex.: `STUDENT` ↔ `STUDENT`, `TEACHER` ↔ `TEACHER`).
+* **Pós-condições (Garantias):**
+  * O identificador `userId` é associado permanentemente ao `Member` e `updatedAt` é atualizado.
+  * O vínculo é registrado na trilha de auditoria com `actorId`, `correlationId` e timestamp.
+
+### Operação: Atualizar Dados Cadastrais do Membro (`PeopleManagementService.updateMemberDetails`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, ou o próprio titular (`STUDENT` / `TEACHER`) restrito exclusivamente à atualização de seus dados de contato e endereço
+* **Pré-condições (Restrições):**
+  * O membro (`memberId`) deve existir no sistema.
+  * Caso o `email` ou `cnpj` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
+  * Documentos imutáveis de identificação civil (`cpf`) e o tipo de vínculo (`memberAffiliationType`) não podem ser alterados pelo próprio titular, exigindo intervenção administrativa.
+* **Pós-condições (Garantias):**
+  * Os dados atualizados são persistidos no snapshot do `Member` e `updatedAt` é renovado.
+  * Caso o e-mail de contato seja alterado mediante solicitação administrativa, a sincronização com o contexto de *IAM* pode ser acionada conforme política institucional.
+
+### Operação: Inativar ou Reativar Membro (`Member.inactivate` / `Member.reactivate`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * Para inativação (`inactivate()`): o membro deve estar atualmente com status `ACTIVE` e não pode possuir vínculos operacionais impeditivos em andamento sem tratamento (ex.: professor alocado a aulas `SCHEDULED` futuras sem substituto definido).
+  * Para reativação (`reactivate()`): o membro deve estar atualmente com status `INACTIVE`.
+* **Pós-condições (Garantias):**
+  * O status do membro transita entre `ACTIVE` e `INACTIVE`, atualizando `updatedAt`.
+  * Ao inativar um membro que possua `userId` vinculado, o contexto de *IAM* é notificado via Facade para revogar/inativar o acesso de login correspondente.
+  * A alteração de status é registrada na trilha de auditoria.
+
+## 5.5 Contratos de Identidade e Acesso (Identity & Access Management)
+
+### Operação: Criar Conta de Usuário (`User.create` / `IamService.createUser`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O `email` deve possuir formato válido e ser estritamente único no cadastro de usuários do sistema.
+  * A senha em texto plano (`plainPassword`) deve atender à política mínima de complexidade institucional (mínimo de 8 caracteres, combinando letras e números/caracteres especiais).
+  * O perfil (`role`) deve ser um valor válido do enum `UserRole` (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* **Pós-condições (Garantias):**
+  * A senha é transformada em hash criptográfico irreversível utilizando **`Argon2id`** antes de qualquer persistência; o valor em texto plano (`plainPassword`) nunca é armazenado nem registrado em logs.
+  * Uma nova entidade `User` é persistida com identificador `UUIDv7`, `passwordHash` e status inicial `ACTIVE`.
+  * A criação da conta é gravada na trilha de auditoria contendo `actorId`, `role` atribuído e timestamp.
+
+### Operação: Autenticar Usuário (`User.verifyPassword` / `IamService.authenticateUser`)
+* **Atores Autorizados:** Qualquer usuário não autenticado com credenciais cadastradas (endpoint público de login)
+* **Pré-condições (Restrições):**
+  * Deve existir um `User` correspondente ao `email` informado.
+  * O usuário deve estar com status `ACTIVE` (contas `INACTIVE` têm o acesso negado imediatamente).
+  * A senha fornecida deve corresponder ao `passwordHash` armazenado na verificação via `verifyPassword()`.
+* **Pós-condições (Garantias):**
+  * Em caso de sucesso, é emitido um token **JWT** assinado contendo `userId`, `memberId` (quando vinculado) e `role` para autorização nas rotas subsequentes.
+  * Em caso de falha (e-mail inexistente, senha incorreta ou usuário inativo), retorna erro genérico de autenticação sem revelar qual dado divergiu, protegendo contra enumeração de contas.
+  * Os headers de autorização e senhas submetidas são mascarados (*redacted*) pelos logs do Pino.
+
+### Operação: Atualizar Credenciais de Acesso (`User.updateAuthenticationPair` / `IamService.updateCredentials`)
+* **Atores Autorizados:** O próprio titular autenticado (`STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`) ou `COORDINATOR` / `ADMINISTRATIVE_STAFF` em casos de redefinição administrativa
+* **Pré-condições (Restrições):**
+  * O usuário (`userId`) deve existir e estar com status `ACTIVE`.
+  * Pelo menos um dos parâmetros (`email` ou `newPassword`) deve ser informado (não nulo).
+  * Caso `email` seja alterado, o novo endereço deve ser válido e não pode estar em uso por outra conta.
+  * Caso `newPassword` seja informada pelo próprio usuário, exige-se a confirmação da senha atual via `verifyPassword()` e conformidade com a política de complexidade.
+* **Pós-condições (Garantias):**
+  * Se `newPassword` foi fornecida, um novo `passwordHash` é gerado via **`Argon2id`**, invalidando a senha anterior.
+  * Os campos atualizados são persistidos no snapshot de `User` e `updatedAt` é renovado.
+  * A alteração de credenciais é registrada na trilha de auditoria (sem exposição dos valores sensíveis).
+
+### Operação: Revogar ou Reabilitar Acesso (`IamService.inactivateUser` / `IamService.activateUser`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O usuário alvo (`userId`) deve existir.
+  * Um operador não pode inativar sua própria conta de acesso ativa para evitar bloqueio administrativo acidental.
+* **Pós-condições (Garantias):**
+  * O status do usuário transita entre `ACTIVE` e `INACTIVE`, atualizando `updatedAt`.
+  * Usuários com status `INACTIVE` ficam impedidos de gerar novos tokens de sessão ou executar operações protegidas na API.
+  * A alteração é gravada de forma imutável na trilha de auditoria.
+
+## 5.6 Contratos de Catálogo Acadêmico (Academic Catalog)
+
+### Operação: Criar ou Atualizar Curso (`Course.create` / `Course.updateDetails` / `Course.activate` / `Course.inactivate`)
+* **Atores Autorizados:** `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`) na criação.
+  * O nome do curso (`name`) deve ser informado e não pode colidir com outro curso ativo de mesmo nome.
+  * Para inativação (`inactivate()`): o curso deve estar atualmente com status `ACTIVE`.
+* **Pós-condições (Garantias):**
+  * Na criação, uma nova entidade `Course` é persistida com identificador `UUIDv7` e status inicial `ACTIVE`.
+  * Na inativação, o curso passa a impedir a abertura de novas turmas (`ClassroomGroup`), sem interromper turmas que já estejam com status `OPEN` ou `IN_PROGRESS`.
+
+### Operação: Gerenciar Disciplinas e Pré-requisitos na Matriz (`Course.addSubject` / `Course.removeSubject` / `Course.updateSubjectPrerequisites`)
+* **Atores Autorizados:** `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O curso (`courseId`) deve existir e estar com status `ACTIVE`.
+  * Na adição (`addSubject`): o nome da disciplina (`name`) deve ser único dentro da matriz curricular daquele curso, `workloadHours` deve ser estritamente positivo (`> 0`) e `sortKey` deve ser um inteiro positivo (`>= 1`).
+  * Na definição de pré-requisitos (`setPrerequisites` / `updateSubjectPrerequisites`): todos os `prerequisiteSubjectIds` devem pertencer ao mesmo `Course`, possuir `sortKey` anterior ou igual ao da disciplina alvo e **não podem formar dependências circulares** (ex.: Disciplina A exigir B e B exigir A).
+  * Na remoção (`removeSubject`): a disciplina não pode ser pré-requisito de nenhuma outra disciplina da matriz nem estar vinculada a turmas com aulas ou matrículas ativas.
+* **Pós-condições (Garantias):**
+  * A entidade `Subject` é criada, atualizada ou removida dentro do agregado `Course`, recalculando automaticamente `totalWorkloadHours` e atualizando `updatedAt`.
+
+### Operação: Abrir Turma e Alocar Disciplinas/Professores (`ClassroomGroup.create` / `offerSubject` / `assignTeacher`)
+* **Atores Autorizados:** `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`) na criação da turma.
+  * O curso (`courseId`) deve existir e estar com status `ACTIVE`.
+  * A capacidade máxima (`maxCapacity`) deve ser estritamente positiva (`> 0`) e o período letivo (`academicTerm`) e `sortKey` devem ser informados.
+  * Ao ofertar disciplina (`offerSubject`) ou atribuir docente (`assignTeacher`):
+    * A turma deve estar com status `OPEN` ou `IN_PROGRESS`.
+    * A disciplina (`subjectId`) deve pertencer à matriz curricular do `courseId` vinculado.
+    * O docente (`teacherId`) deve referenciar um `Member` com status `ACTIVE` e vínculo `TEACHER`.
+    * Não pode haver choque de grade horária (`scheduleSlot`) entre disciplinas ofertadas na mesma turma nem conflito de horário para o mesmo professor em outras turmas do mesmo período letivo (`academicTerm`).
+* **Pós-condições (Garantias):**
+  * A turma (`ClassroomGroup`) é persistida com identificador `UUIDv7`, status inicial `OPEN`, `enrolledCount = 0` e `version = 1`.
+  * As ofertas (`offerings`) vinculam oficialmente disciplina, professor e horário semanal, servindo de base para o agendamento de aulas no contexto de *Lessons*.
+
+### Operação: Reservar ou Liberar Vaga na Turma (`ClassroomGroup.reserveSeat` / `ClassroomGroup.releaseSeat`)
+* **Atores Autorizados:** Acionado internamente via Facade pelo contexto de *Enrollments* durante efetivação, reativação, trancamento ou cancelamento de matrícula
+* **Pré-condições (Restrições):**
+  * Para reserva (`reserveSeat`): a turma deve estar com status `OPEN` ou `IN_PROGRESS`, possuir saldo de vagas positivo (`enrolledCount < maxCapacity`) e a versão no banco de dados deve corresponder exatamente à `version` lida em memória.
+  * Para liberação (`releaseSeat`): o contador atual deve ser maior que zero (`enrolledCount > 0`) e a `version` no banco deve corresponder à versão lida.
+* **Pós-condições (Garantias):**
+  * O saldo `enrolledCount` é incrementado (`+1`) ou decrementado (`-1`) atomicamente junto com o incremento da coluna de controle `version = version + 1` (*Optimistic Locking* — ADR-003).
+  * Caso outra transação simultânea tenha alterado a mesma turma milissegundos antes, o banco rejeita a escrita e lança `OptimisticLockError`, garantindo que `enrolledCount` jamais ultrapasse `maxCapacity`.
+
+### Operação: Transicionar Ciclo de Vida da Turma (`ClassroomGroup.startClasses` / `close` / `cancel`)
+* **Atores Autorizados:** `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * Para iniciar aulas (`startClasses`): a turma deve estar em `OPEN` e possuir ao menos uma disciplina ofertada com professor alocado.
+  * Para encerrar (`close`): a turma deve estar em `IN_PROGRESS` e todas as aulas agendadas (`SCHEDULED`) e matrículas ativas vinculadas devem ter sido devidamente concluídas.
+  * Para cancelar (`cancel`): a turma deve estar estritamente em `OPEN` e não pode possuir matrículas `ACTIVE` vinculadas sem prévio cancelamento/remanejamento.
+* **Pós-condições (Garantias):**
+  * O status da turma transita conforme a máquina de estados da Seção 6.5 (`IN_PROGRESS`, `CLOSED` ou `CANCELED`), atualizando `updatedAt`.
+
+## 5.7 Contratos de Relatórios (Reports)
+
+### Operação: Solicitar Geração de Relatório (`Report.create` / `ReportsService.requestReport`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos relatórios pedagógicos das suas próprias turmas e disciplinas)
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O solicitante (`requestedById`) deve referenciar um `Member` com status `ACTIVE` e perfil compatível com o escopo do `ReportType` solicitado.
+  * O tipo (`type`) e o formato (`format`: `CSV` ou `PDF`) devem ser valores válidos dos respectivos enums.
+  * Os filtros obrigatórios em `parameters` (ex.: `classroomGroupId`, `academicTerm` ou intervalo de datas) devem ser válidos e respeitar as regras de isolamento de acesso (*Ownership* — um professor não pode solicitar diários de turmas às quais não está vinculado).
+* **Pós-condições (Garantias):**
+  * Uma nova entidade `Report` é persistida na tabela de fila (`report_jobs`) com identificador `UUIDv7`, `parameters` e status inicial `PENDING`.
+  * **Execução Síncrona (< 1.000 linhas):** Caso a estimativa de volume seja inferior ao limiar de 1.000 registros (Seção 3.4), o sistema pode renderizar e devolver o arquivo imediatamente na resposta HTTP.
+  * **Execução Assíncrona (≥ 1.000 linhas):** Para volumes iguais ou superiores a 1.000 registros (ADR-006), a API retorna imediatamente `202 Accepted` com o `reportId` para acompanhamento e dispara o processamento em segundo plano sem bloquear o *Event Loop*.
+  * Em caso de retentativa com a mesma `X-Idempotency-Key`, o registro original do relatório é retornado sem reenfileirar duplicatas.
+
+### Operação: Processar Relatório em Segundo Plano (`Report.startProcessing` / `ReportWorker.processJob`)
+* **Atores Autorizados:** Processo interno de *Worker* assíncrono do sistema
+* **Pré-condições (Restrições):**
+  * O registro do relatório deve ser capturado de forma exclusiva na fila do PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` em status `PENDING` (ou retomado em status `PROCESSING` após reinicialização do servidor).
+* **Pós-condições (Garantias):**
+  * O status transita para `PROCESSING` (via `startProcessing()`) e `startedAt` é registrado.
+  * A extração de dados ocorre paginada em **lotes de 250 registros** com gravação de *checkpoints* (`lastProcessedCursor` e progresso) no PostgreSQL para proteger o limite de 2 GB de RAM da instância e permitir retomada granular em caso de queda (ADR-006).
+
+### Operação: Concluir ou Falhar Geração do Relatório (`Report.complete` / `Report.fail`)
+* **Atores Autorizados:** Processo interno de *Worker* assíncrono do sistema
+* **Pré-condições (Restrições):**
+  * O relatório deve estar estritamente no estado `PROCESSING`.
+  * Para conclusão (`complete()`): o arquivo CSV ou PDF deve ter sido gerado integralmente e enviado com sucesso para o *Object Storage* (**Amazon S3**).
+* **Pós-condições (Garantias):**
+  * **Em caso de sucesso (`complete`):** O status transita para `COMPLETED`, persistindo `fileUrl`, `fileSizeBytes`, `completedAt` e definindo o prazo de expiração (`expiresAt`). O evento `ReportCompleted` é emitido para notificar o solicitante.
+  * **Em caso de falha (`fail`):** O status transita definitivamente para `FAILED`, persistindo a descrição diagnóstica em `errorMessage` e `completedAt`. O evento `ReportFailed` é registrado na trilha de auditoria.
+
+### Operação: Consultar e Baixar Relatório Gerado (`Report.isReadyForDownload` / `ReportsService.downloadReport`)
+* **Atores Autorizados:** O próprio solicitante (`requestedById`) ou `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * O relatório (`reportId`) deve existir e pertencer ao solicitante autenticado (salvo perfil `COORDINATOR`).
+  * O relatório deve estar com status `COMPLETED` e a data/hora corrente deve ser anterior a `expiresAt` (`isReadyForDownload() === true`).
+* **Pós-condições (Garantias):**
+  * O sistema gera uma **URL pré-assinada (*Presigned URL*)** temporária do Amazon S3 para download direto do arquivo CSV/PDF, sem trafegar o binário pela memória da API.
+
+### Operação: Expirar Relatório Vencido (`Report.expire` / Rotina Noturna de Limpeza)
+* **Atores Autorizados:** *Job* agendado interno (executado na janela de manutenção noturna às 02h00)
+* **Pré-condições (Restrições):**
+  * O relatório deve estar com status `COMPLETED` e possuir `expiresAt` ultrapassado em relação à data/hora atual.
+* **Pós-condições (Garantias):**
+  * O objeto físico correspondente é removido do bucket no Amazon S3.
+  * O status da entidade `Report` transita definitivamente para o estado terminal `EXPIRED` e `fileUrl` é invalidado (`null`), mantendo o histórico auditável da solicitação no PostgreSQL.
+---
 # 6. Máquinas de Estados
-## 6.1 Ciclo de Vida da Matrícula (EnrollmentStatus — Permitidas e Proibidas)
+## 6.1 Ciclo de Vida da Matrícula (EnrollmentStatus)
 * **Estados:** `PENDING`, `ACTIVE`, `COMPLETED`, `FAILED`, `LOCKED`, `CANCELED`
 * **Estado Inicial:** `PENDING`
 * **Estados Terminais:** `CANCELED`, `COMPLETED`, `FAILED`
@@ -1096,9 +1513,96 @@ Contexto delimitado responsável pela solicitação, processamento assíncrono, 
 * `LOCKED` → `PENDING`: Uma matrícula que já foi ativada não pode voltar para o estado de pendente.
 * `LOCKED` → `COMPLETED` / `FAILED`: Um aluno com matrícula trancada não pode ser aprovado ou reprovado sem antes reativar a matrícula.
 
-## 6.2 Ciclo de Vida da Aula (Agendada, Ministrada, Cancelada)
-## 6.3 Ciclo de Vida da Justificativa de Falta (Pendente, Aprovada, Rejeitada)
+## 6.2 Ciclo de Vida da Aula (LessonStatus)
+* **Estados:** `SCHEDULED`, `TAUGHT`, `CANCELED`
+* **Estado Inicial:** `SCHEDULED`
+* **Estados Terminais:** `TAUGHT`, `CANCELED`
 
+#### Transições Permitidas
+* `SCHEDULED` → `TAUGHT` (via `teach()`)
+* `SCHEDULED` → `CANCELED` (via `cancel()`)
+
+#### Transições Proibidas
+* **Qualquer Estado Final (`TAUGHT`, `CANCELED`) → Qualquer outro estado:** Estados finais são imutáveis.
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a aula já se encontra (ex.: `SCHEDULED` → `SCHEDULED`, `TAUGHT` → `TAUGHT`).
+* `TAUGHT` → `SCHEDULED`: Uma aula já ministrada não pode retroceder para o estado de agendada.
+* `TAUGHT` → `CANCELED`: Não é permitido cancelar uma aula que já foi efetivamente ministrada.
+* `CANCELED` → `SCHEDULED`: Uma aula cancelada não pode ser reagendada diretamente (exige a criação de uma nova aula).
+* `CANCELED` → `TAUGHT`: Uma aula cancelada não pode ser marcada como ministrada.
+
+## 6.3 Ciclo de Vida da Frequência (AttendanceStatus)
+* **Estados:** `PENDING`, `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`
+* **Estado Inicial:** `PENDING`
+* **Estados Terminais:** `EXCUSED_ABSENCE` *(os estados `PRESENT`, `ABSENT` e `PARTIAL_ABSENCE` admitem retificação dentro do prazo regimental ou abono mediante justificativa aprovada)*
+
+#### Transições Permitidas
+* `PENDING` → `PRESENT` (via `markAsPresent()`)
+* `PENDING` → `ABSENT` (via `markAsAbsent()`)
+* `PENDING` → `PARTIAL_ABSENCE` (via `markAsPartialAbsence()`)
+* `ABSENT` → `EXCUSED_ABSENCE` (via `markAsExcusedAbsence()`, após aprovação de `AbsenceJustification`)
+* `PARTIAL_ABSENCE` → `EXCUSED_ABSENCE` (via `markAsExcusedAbsence()`, após aprovação de `AbsenceJustification`)
+* `PRESENT` ↔ `ABSENT` / `PARTIAL_ABSENCE` (retificação de lançamento pelo professor ou coordenador dentro do prazo regimental)
+
+#### Transições Proibidas
+* **Estado Final (`EXCUSED_ABSENCE`) → Qualquer outro estado:** Uma falta já abonada e justificada oficialmente é imutável.
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a frequência já se encontra (ex.: `PRESENT` → `PRESENT`, `ABSENT` → `ABSENT`).
+* `PENDING` → `EXCUSED_ABSENCE`: Não é possível abonar uma falta sem antes ter sido registrada uma ausência (`ABSENT` ou `PARTIAL_ABSENCE`) na chamada.
+* `PRESENT` → `EXCUSED_ABSENCE`: Um aluno que compareceu integralmente à aula não possui falta a ser justificada.
+* `PRESENT` / `ABSENT` / `PARTIAL_ABSENCE` → `PENDING`: Um registro de frequência já lançado não pode retroceder para o estado de pendente.
+
+## 6.4 Ciclo de Vida da Justificativa de Falta (AbsenceJustificationStatus)
+* **Estados:** `PENDING`, `APPROVED`, `REJECTED`
+* **Estado Inicial:** `PENDING`
+* **Estados Terminais:** `APPROVED`, `REJECTED`
+
+#### Transições Permitidas
+* `PENDING` → `APPROVED` (via `approve()`, disparando a atualização da frequência vinculada para `EXCUSED_ABSENCE`)
+* `PENDING` → `REJECTED` (via `reject()`, mantendo a frequência vinculada como `ABSENT` ou `PARTIAL_ABSENCE`)
+
+#### Transições Proibidas
+* **Qualquer Estado Final (`APPROVED`, `REJECTED`) → Qualquer outro estado:** Decisões já registradas pela secretaria ou coordenação são imutáveis.
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a justificativa já se encontra (ex.: `PENDING` → `PENDING`, `APPROVED` → `APPROVED`).
+* `APPROVED` → `PENDING` / `REJECTED`: Uma justificativa já aprovada não pode voltar para análise nem ser rejeitada posteriormente.
+* `REJECTED` → `PENDING` / `APPROVED`: Uma justificativa já rejeitada não pode ser reaberta ou aprovada diretamente (exige nova submissão caso permitida dentro do prazo).
+
+## 6.5 Ciclo de Vida da Turma (ClassroomGroupStatus)
+* **Estados:** `OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`
+* **Estado Inicial:** `OPEN`
+* **Estados Terminais:** `CLOSED`, `CANCELED`
+
+#### Transições Permitidas
+* `OPEN` → `IN_PROGRESS` (via `startClasses()`)
+* `OPEN` → `CANCELED` (via `cancel()`)
+* `IN_PROGRESS` → `CLOSED` (via `close()`)
+
+#### Transições Proibidas
+* **Qualquer Estado Final (`CLOSED`, `CANCELED`) → Qualquer outro estado:** Estados finais são imutáveis.
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que a turma já se encontra (ex.: `OPEN` → `OPEN`, `IN_PROGRESS` → `IN_PROGRESS`).
+* `OPEN` → `CLOSED`: Não é possível encerrar diretamente uma turma cujas aulas sequer foram iniciadas.
+* `IN_PROGRESS` → `OPEN`: Uma turma com aulas em andamento não pode retroceder para o estado de aberta para novas ofertas iniciais.
+* `IN_PROGRESS` → `CANCELED`: Uma turma que já iniciou o período letivo não pode ser cancelada diretamente (deve ser encerrada via `close()` ou ter suas matrículas individuais tratadas).
+* `CLOSED` → `OPEN` / `IN_PROGRESS`: Uma turma já encerrada não pode ser reaberta.
+* `CANCELED` → `OPEN` / `IN_PROGRESS`: Uma turma cancelada não pode retomar atividades letivas.
+
+## 6.6 Ciclo de Vida do Relatório (ReportStatus)
+* **Estados:** `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`
+* **Estado Inicial:** `PENDING`
+* **Estados Terminais:** `FAILED`, `EXPIRED`
+
+#### Transições Permitidas
+* `PENDING` → `PROCESSING` (via `startProcessing()`, quando o *worker* inicia a extração e renderização)
+* `PROCESSING` → `COMPLETED` (via `complete()`, após gravação do arquivo CSV/PDF no *storage*)
+* `PROCESSING` → `FAILED` (via `fail()`, em caso de erro de consulta, renderização ou upload)
+* `COMPLETED` → `EXPIRED` (via `expire()`, após o vencimento do prazo de retenção `expiresAt`)
+
+#### Transições Proibidas
+* **Qualquer Estado Final (`FAILED`, `EXPIRED`) → Qualquer outro estado:** Estados finais são imutáveis (uma nova geração exige uma nova solicitação de relatório).
+* **Autotransições (`X` → `X`):** Não é permitido transitar para o mesmo estado em que o relatório já se encontra (ex.: `PENDING` → `PENDING`, `PROCESSING` → `PROCESSING`).
+* `PENDING` → `COMPLETED`: Um relatório não pode ser marcado como concluído sem passar pela etapa de processamento (`PROCESSING`).
+* `PENDING` → `EXPIRED`: Não é possível expirar um arquivo que sequer foi gerado.
+* `PROCESSING` → `PENDING`: Um relatório em execução não deve retroceder para pendente (retomadas de *checkpoint* ocorrem mantendo o estado `PROCESSING`).
+* `COMPLETED` → `PENDING` / `PROCESSING` / `FAILED`: Um relatório já gerado com sucesso não pode voltar à fila nem ser marcado como falho posteriormente.
+---
 # 7. Desenho Arquitetural
 
 ## 7.1 Visão Macro (System Design e Topologia)
@@ -1184,14 +1688,14 @@ src/
 ## 7.4 Segurança, Autenticação e Observabilidade
 
 ### Autenticação e Controle de Acesso (RBAC)
-* **Autenticação via JWT:** O login valida as credenciais no Bounded Context de *Identity & Access Management* (senhas armazenadas com hash via **`Argon2id`**) e emite um token JWT contendo `userId`, `memberId` e `role` (`STUDENT`, `TEACHER`, `SECRETARY`, `COORDINATOR`).
+* **Autenticação via JWT:** O login valida as credenciais no Bounded Context de *Identity & Access Management* (senhas armazenadas com hash via **`Argon2id`**) e emite um token JWT contendo `userId`, `memberId` e `role` (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 * **Autorização em Camadas:**
   * *Nível de Rota (RBAC):* Hooks `preHandler` do Fastify bloqueiam perfis não autorizados antes de acionar o Controller.
   * *Nível de Dados (Ownership):* Nos serviços de consulta e alteração, valida-se a propriedade do recurso (ex.: perfil `STUDENT` só acessa matrículas, aulas e frequências vinculadas ao seu próprio `memberId`).
 
 ### Conformidade e Proteção de Dados (LGPD)
 * **Mascaramento de Logs (*Redaction*):** O logger nativo do Fastify (Pino) aplica regras estritas de censura (`redact`) para ocultar `password`, `passwordHash`, tokens JWT (`authorization` header), `cpf` e URLs pré-assinadas antes de persistir qualquer linha de log.
-* **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`, `attendance_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
+* **Trilha de Auditoria Imutável:** Operações mutáveis exigem o cabeçalho `X-Idempotency-Key` (UUIDv4) e gravam registros *append-only* nas tabelas de eventos do domínio (`enrollment_events`) contendo `actor_id`, `correlation_id`, `idempotency_key` e timestamp.
 
 ### Observabilidade e Retenção de Logs (S3 Log Archive)
 * **Logs Estruturados e Rastreamento (`Pino` + `AsyncLocalStorage`):** Toda requisição HTTP recebe um `X-Correlation-Id` (UUIDv4) na entrada e propaga esse identificador automaticamente em todas as linhas de log (`NDJSON`) emitidas pelos *Controllers*, *Services*, *Facades* e *Repositories*, gravadas localmente com rotação horária.
@@ -1201,7 +1705,7 @@ src/
 ## 7.5 Registros de Decisão Arquitetural (ADRs)
 
 ### ADR-001: Escolha da Stack Tecnológica (React + Node.js/Fastify + PostgreSQL)
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** O sistema substitui um MVP legado desenvolvido em PHP puro + MySQL (escolha originalmente motivada apenas pela afinidade histórica entre PHP e MySQL, sem critérios arquiteturais). Para a versão definitiva do **Singular**, busca-se uma stack moderna, independente de legado, com alta produtividade para a equipe e robustez transacional.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* React + Node.js/TypeScript com **Fastify** + **PostgreSQL**.
@@ -1218,7 +1722,7 @@ src/
   * *Contras / Riscos:* A injeção manual de dependências exige disciplina na organização dos arquivos `bootstrap()` para evitar que a inicialização fique extensa à medida que novos módulos surgirem.
 
 ### ADR-002: Adoção de MVC Adaptado com DDD e Isolamento via Facades
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** O projeto exige a estruturação em padrão MVC, porém o sistema possui regras de negócio complexas (máquinas de estado de matrícula, cálculo de frequência, pré-requisitos). O uso de MVC tradicional ("Model ativo" acoplado ao banco) tende a gerar transações locais acopladas, onde um módulo acessa diretamente tabelas ou modelos de outro, misturando regras de negócio com persistência.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **MVC Adaptado + DDD**, com camada de Domínio pura e comunicação entre módulos via **Facades**.
@@ -1233,7 +1737,7 @@ src/
   * *Contras / Riscos:* Maior volume de código estrutural (*boilerplate* de Snapshots, DTOs de entrada e Facades) e necessidade de disciplina rigorosa da equipe durante revisões de código (*code review*) para não furar o isolamento entre módulos.
 
 ### ADR-003: Controle de Concorrência Otimista no Saldo de Vagas
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** Durante períodos de matrícula, dois funcionários da secretaria podem tentar matricular alunos simultaneamente na última vaga disponível de uma turma (`ClassroomGroup`).
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Lock Otimista** (via coluna de versão `version` no registro da turma).
@@ -1248,7 +1752,7 @@ src/
   * *Contras / Riscos:* Em caso raro de colisão real, a segunda transação falhará com erro de conflito (`OptimisticLockError`), exigindo que o frontend exiba uma mensagem clara para o operador tentar novamente.
 
 ### ADR-004: Estratégia de Indexação e Paginação (Sem Cache Distribuído)
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** O RNF de desempenho exige tempo de resposta de até **500 ms (p95)** nas consultas de matrículas, cronogramas e frequência, dentro de um orçamento de infraestrutura de ~R$ 140/mês.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Índices compostos no PostgreSQL + Paginação obrigatória**.
@@ -1261,7 +1765,7 @@ src/
   * *Contras / Riscos:* Pequeno acréscimo de tempo nas operações de escrita (`INSERT`/`UPDATE`) devido à atualização das árvores de índices (insignificante para o volume de escrita do colégio).
 
 ### ADR-005: Comunicação Síncrona em Memória entre Módulos (Sem Mensageria Externa)
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** Os *Bounded Contexts* precisam coordenar ações (ex.: validar pré-requisitos e abater vaga na turma ao efetivar uma matrícula, ou consolidar dados para relatórios).
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Chamadas síncronas em memória via Services/Facades** dentro da mesma transação de banco quando necessário.
@@ -1274,7 +1778,7 @@ src/
   * *Contras / Riscos:* Acoplamento temporal durante a requisição HTTP (se a chamada interna demorar, a resposta ao usuário aguarda sua conclusão), mitigado pelo baixo tempo de resposta das operações locais em banco.
 
 ### ADR-006: Geração Assíncrona de Relatórios com Fila e Checkpoints no PostgreSQL
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais, a exportação de relatórios pedagógicos e históricos (PDF ou CSV) que ultrapassem **1.000 linhas** deve ocorrer de forma assíncrona, respeitando um orçamento menor da infraestrutura (~R$ 140/mês, operando em instância com **2 vCPU e 2 GB de RAM**) sem adicionar *brokers* de mensageria ou servidores de cache externos.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Fila persistida no PostgreSQL** com processamento via *workers/jobs* internos (*on-demand* / *polling* leve), leitura em lotes (*chunks*) com *checkpoints* e armazenamento do arquivo final no **Amazon S3**.
@@ -1293,7 +1797,7 @@ src/
   * *Contras / Riscos:* Pequena carga adicional de escrita (`UPDATE` de progresso a cada lote) no PostgreSQL durante a execução de relatórios extensos e latência inicial de alguns segundos entre a solicitação e a disponibilidade do download (mitigado pelo disparo *on-demand* em memória logo após o `INSERT` do job e feedback visual de progresso no frontend).
  
  ### ADR-007: Adoção do Drizzle ORM como Camada de Acesso a Dados
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** A camada de persistência (`Repositories`) precisa conectar o backend em Node.js/TypeScript + Fastify ao **PostgreSQL**, respeitando o estilo funcional da equipe (sem *decorators* ou reflexão), mantendo baixo consumo de memória RAM na instância de **2 vCPU e 2 GB de RAM**, facilitando a reidratação limpa das entidades de domínio (`Enrollment.with()`) e suportando recursos específicos do PostgreSQL exigidos nas ADRs anteriores (como Lock Otimista e `FOR UPDATE SKIP LOCKED` para a fila de relatórios).
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Drizzle ORM** (ORM leve *SQL-like* com schemas em TypeScript puro e `drizzle-kit` para migrations).
@@ -1313,7 +1817,7 @@ src/
   * *Contras / Riscos:* Por ser mais próximo do SQL (*thin wrapper*), exige que os desenvolvedores tenham domínio básico de SQL relacional (JOINs, índices e transações) e não oferece recursos automáticos de *lazy loading* de relacionamentos (o que, na prática, ajuda a evitar o antipadrão de queries N+1).
  
 ### ADR-008: Adoção de UUIDv7 para Chaves Primárias
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** As entidades de domínio do **Singular** (`Enrollment`, `ClassroomGroup`, `Student`, `Attendance`, etc.) precisam de identificadores únicos globais que possam ser gerados na camada de aplicação/domínio (`Enrollment.create()`), expostos de forma segura nas URLs/APIs para diferentes perfis de acesso (RBAC) e indexados de forma eficiente no **PostgreSQL** (instância de **2 vCPU e 2 GB RAM**).
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **UUIDv7** (identificador de 128 bits ordenado cronologicamente por *timestamp* Unix em milissegundos + bits aleatórios).
@@ -1330,13 +1834,13 @@ src/
   * *Contras / Riscos:* Ocupa **16 bytes** por chave (contra 4 ou 8 bytes de um `INTEGER`/`BIGINT`), aumentando levemente o tamanho dos índices em disco (impacto irrelevante para a volumetria de um único colégio), e expõe de forma aproximada o *timestamp* de criação do registro a quem decodificar o UUID (aceitável para o domínio acadêmico).
 
 ### ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** Conforme estabelecido nos Requisitos Não Funcionais (Seção 3.3), operações críticas de escrita e mudança de estado — como criação de matrícula, trancamento/cancelamento, lançamento de frequência e solicitação de relatórios — devem ser **idempotentes** contra retentativas de rede e cliques duplos, mantendo o esquema do banco mínimo sem Redis e sem criar uma tabela global genérica de chaves HTTP.
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Header HTTP `X-Idempotency-Key` (UUIDv4)** persistido diretamente como coluna `UNIQUE` nas próprias **tabelas de domínio (para criações)** e nas **tabelas de histórico/eventos (*Outbox*/Auditoria, para mudanças de estado)**.
   * *Opção B:* Tabela global dedicada (`idempotency_keys`) interceptando todas as rotas HTTP.
   * *Opção C:* Cache externo em Redis com TTL.
-* **Decisão:** Exigir o cabeçalho `X-Idempotency-Key` (UUIDv4 gerado no React via `crypto.randomUUID()`) nos endpoints mutáveis. O valor é passado até a camada de persistência e gravado na mesma operação de escrita da entidade (ex.: coluna `idempotency_key` na tabela `enrollments`) ou do evento de transição de estado (ex.: `enrollment_events / `report_jobs`). Em caso de violação da *constraint* `UNIQUE` no PostgreSQL (código `23505`), o repositório recupera e retorna o recurso já persistido anteriormente.
+* **Decisão:** Exigir o cabeçalho `X-Idempotency-Key` (UUIDv4 gerado no React via `crypto.randomUUID()`) nos endpoints mutáveis. O valor é passado até a camada de persistência e gravado na mesma operação de escrita da entidade (ex.: coluna `idempotency_key` na tabela `enrollments`) ou do evento de transição de estado (ex.: `enrollment_events`). Em caso de violação da *constraint* `UNIQUE` no PostgreSQL (código `23505`), o repositório recupera e retorna o recurso já persistido anteriormente.
 * **Justificativa (Por que essa decisão?):**
   1. **Zero Round-Trips Extras no Caminho Feliz:** Diferente de uma tabela separada de idempotência (que exige um `SELECT` antes e um `INSERT` depois), gravar a chave na própria linha da entidade/histórico executa a validação e a persistência em **um único comando SQL atômico**.
   2. **Alinhamento ao Domínio e Rastreabilidade:** A chave de requisição fica vinculada diretamente ao registro de negócio ou ao log de auditoria/outbox que ela originou, facilitando a rastreabilidade de ponta a ponta sem precisar de rotinas periódicas de limpeza (*garbage collection*) de chaves expiradas.
@@ -1346,7 +1850,7 @@ src/
   * *Contras / Riscos:* Operações de atualização (`PATCH`/`PUT`) sobre uma mesma entidade exigem que a chave seja armazenada em uma tabela de histórico/eventos (estilo *Outbox*) em vez da tabela principal da entidade (para não perder o histórico de chaves anteriores), e o frontend (React) precisa gerenciar o ciclo de vida do `X-Idempotency-Key` por tentativa de formulário.
  
 ### ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)
-* **Status:** Proposto
+* **Status:** Aceito
 * **Contexto:** O sistema precisa garantir rastreabilidade de ponta a ponta entre Bounded Contexts (via `X-Correlation-Id`) e retenção histórica de logs para diagnóstico de incidentes e auditoria, respeitando um orçamento menor (~R$ 140/mês) e a capacidade limitada de memória da instância (**2 vCPU e 2 GB RAM**).
 * **Alternativas Consideradas:**
   * *Opção A (Escolhida):* **Pino (logger nativo do Fastify) + `AsyncLocalStorage`**, rotação local horária compactada em `gzip` para o **Amazon S3** e **script CLI manual** para consulta sob demanda.
