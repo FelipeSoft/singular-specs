@@ -8,12 +8,56 @@
 - **Rastreabilidade:** Toda requisição aceita/retorna o cabeçalho `X-Correlation-Id` (UUIDv4) e os erros incluem `correlationId` para suporte técnico (Seção 3.4 e ADR-010).
 - **Idempotência:** Operações de escrita e transição de estado (`POST`, `PUT`, `PATCH`, `DELETE`) exigem `X-Idempotency-Key` (UUIDv4) (ADR-009).
 - **Padrão de Erros (RFC 7807 adaptado):**
+  - Todo erro retorna os campos `title`, `details`, `code`, `status` e `correlationId` (e `validation[]` quando `status` for `400`).
   - `400 Bad Request`: Falha de validação de schema/payload (`validation[]`).
   - `401 Unauthorized`: Cookie ausente, inválido, expirado ou token JWT inválido.
   - `403 Forbidden`: Perfil (`role`) sem permissão RBAC ou tentativa de acesso a recurso de terceiros (*Ownership*).
   - `404 Not Found`: Recurso não encontrado.
   - `409 Conflict`: Violação de unicidade, transição de estado proibida ou conflito de concorrência otimista (`OptimisticLockError`).
+  - `410 Gone`: Recurso expirado ou indisponível no ciclo de vida (ex.: download de relatório expirado).
   - `422 Unprocessable Entity`: Violação de regra de negócio (pré-requisitos, choque de horário, limite de vagas).
+  - `500 Internal Server Error` *(parcela menor)*: Falha inesperada na aplicação ou persistência sem exposição de detalhes sensíveis.
+  - `502 Bad Gateway` / `503 Service Unavailable` / `504 Gateway Timeout` *(parcela menor)*: Falha temporária, indisponibilidade ou tempo esgotado em dependência/integração externa (ex.: *Object Storage* / S3).
+
+```json
+{
+  "title": "Invalid state transition",
+  "details": "Only PENDING enrollments can be activated.",
+  "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+  "status": 409,
+  "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
+}
+```
+
+### Exemplo de Resposta `400 Bad Request` (Validação de Schema / Payload)
+
+```json
+{
+  "title": "Validation failed",
+  "details": "One or more fields failed schema validation.",
+  "code": "VALIDATION_ERROR",
+  "status": 400,
+  "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012",
+  "validation": [
+    {
+      "field": "email",
+      "message": "Invalid email format"
+    }
+  ]
+}
+```
+
+### Exemplo de Resposta `5XX` (Falha Inesperada / Dependência Indisponível — Parcela Menor)
+
+```json
+{
+  "title": "Internal server error",
+  "details": "An unexpected error occurred while processing the request.",
+  "code": "INTERNAL_SERVER_ERROR",
+  "status": 500,
+  "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
+}
+```
 
 ---
 
@@ -59,26 +103,69 @@
   * `400 Bad Request`: Dados inválidos ou ausentes no payload.
     ```json
     {
-      "title": "The payload is invalid",
+      "title": "Validation failed",
       "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012",
       "validation": [
         {
-          "message": "Student ID should not be empty",
-          "field": "studentId"
+          "field": "studentId",
+          "message": "Student ID should not be empty"
         }
       ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para criar matrícula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to perform this action.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
     }
     ```
   * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma turma ou período (`sortKey`).
     ```json
     {
       "title": "Enrollment already exists",
-      "details": "The student already has an active or pending enrollment for this classroom group.",
+      "details": "The student already has an active or pending enrollment for this classroom group and academic term.",
+      "code": "ENROLLMENT_DUPLICATE_IN_TERM",
+      "status": 409,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9013"
     }
     ```
   * `422 Unprocessable Entity`: Pré-requisitos não cumpridos, choque de horário entre disciplinas ou ausência de vagas na turma.
+    ```json
+    {
+      "title": "Subjects validation failed",
+      "details": "One or more selected subjects failed prerequisite, schedule slot, or credit requirements.",
+      "code": "ENROLLMENT_SUBJECTS_VALIDATION_FAILED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9014"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9015"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Instancia `Enrollment.create()` com identificador `UUIDv7` e status `PENDING`.
   * Valida via Facade de *People Management* se o aluno está `ACTIVE` e via Facade de *Academic Catalog* se o curso/turma estão abertos, com vagas disponíveis e sem conflito de horário.
@@ -94,9 +181,82 @@
 * **Body Payload:** *(Vazio)*
 * **Respostas:**
   * `204 No Content`: Matrícula ativada (`ACTIVE`) e vaga reservada na turma.
+  * `400 Bad Request`: Parâmetro `enrollmentId` em formato inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload or path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9020",
+      "validation": [
+        {
+          "field": "enrollmentId",
+          "message": "Invalid UUIDv7 identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9021"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para ativar matrícula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to perform this action.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9022"
+    }
+    ```
   * `404 Not Found`: Matrícula não encontrada.
-  * `409 Conflict`: Transição de estado inválida (matrícula não está `PENDING`) ou conflito de concorrência otimista (`OptimisticLockError`) na reserva da última vaga da turma.
-  * `422 Unprocessable Entity`: Turma atingiu `maxCapacity` (`availableSeats === 0`).
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9023"
+    }
+    ```
+  * `409 Conflict`: Transição de estado inválida (matrícula não está `PENDING`) ou conflito de concorrência otimista (`OptimisticLockError`) na reserva da vaga.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only PENDING enrollments can be activated.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9024"
+    }
+    ```
+  * `422 Unprocessable Entity`: Turma atingiu `maxCapacity` (`availableSeats === 0`) ou está indisponível.
+    ```json
+    {
+      "title": "Classroom or course unavailable",
+      "details": "The classroom group has no available seats or is unavailable for enrollment activation.",
+      "code": "ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9025"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Service unavailable",
+      "details": "The service is temporarily unable to process the request.",
+      "code": "SERVICE_UNAVAILABLE",
+      "status": 503,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9026"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.activate()` (`PENDING` → `ACTIVE`).
   * Aciona `ClassroomGroup.reserveSeat()` via Facade de *Academic Catalog*, incrementando `enrolledCount` e `version` sob *Optimistic Locking* (ADR-003).
@@ -122,8 +282,81 @@
 * **Respostas:**
   * `204 No Content`: Grade de disciplinas da matrícula atualizada com sucesso.
   * `400 Bad Request`: Lista de disciplinas vazia ou IDs inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9030",
+      "validation": [
+        {
+          "field": "subjectIds",
+          "message": "At least one subject ID must be provided"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9031"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para alterar disciplinas da matrícula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to perform this action.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9032"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9033"
+    }
+    ```
   * `409 Conflict`: Matrícula em estado que não permite alteração (`LOCKED`, `CANCELED`, `COMPLETED`, `FAILED`).
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Subjects cannot be updated for enrollments in a locked or terminal state.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9034"
+    }
+    ```
   * `422 Unprocessable Entity`: Choque de horário, disciplina não ofertada na turma, pré-requisito ausente ou violação do mínimo de créditos.
+    ```json
+    {
+      "title": "Subjects validation failed",
+      "details": "Updated subjects conflict with schedule slots, prerequisites, or minimum credit rules.",
+      "code": "ENROLLMENT_SUBJECTS_VALIDATION_FAILED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9035"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9036"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.addSubject()` / `enrollment.removeSubject()`.
   * Caso a matrícula já esteja `ACTIVE`, sincroniza registros futuros de `Attendance` no contexto de *Attendance Tracking*.
@@ -143,8 +376,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Matrícula trancada (`LOCKED`) com sucesso.
-  * `403 Forbidden`: Aluno tentando trancar matrícula pertencente a outro estudante.
+  * `400 Bad Request`: Motivo (`reason`) ausente ou inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9040",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9041"
+    }
+    ```
+  * `403 Forbidden`: Aluno tentando trancar matrícula pertencente a outro estudante ou perfil sem permissão.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to lock this enrollment.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9042"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9043"
+    }
+    ```
   * `409 Conflict`: Matrícula não está no estado `ACTIVE` ou conflito de versão na liberação de vaga.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only ACTIVE enrollments can be locked.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9044"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9045"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.lock(reason)` (`ACTIVE` → `LOCKED`).
   * Aciona `ClassroomGroup.releaseSeat()` liberando uma vaga na turma (`enrolledCount - 1`, `version + 1`).
@@ -160,8 +457,82 @@
 * **Body Payload:** *(Vazio)*
 * **Respostas:**
   * `204 No Content`: Matrícula reativada (`ACTIVE`) e vaga reservada novamente.
+  * `400 Bad Request`: Parâmetro `enrollmentId` em formato inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9050",
+      "validation": [
+        {
+          "field": "enrollmentId",
+          "message": "Invalid UUIDv7 identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9051"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para reativar matrícula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to perform this action.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9052"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9053"
+    }
+    ```
   * `409 Conflict`: Matrícula não está `LOCKED` ou conflito de concorrência otimista.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only LOCKED enrollments can be reactivated.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9054"
+    }
+    ```
   * `422 Unprocessable Entity`: Turma já encerrada (`CLOSED`) ou sem vagas disponíveis.
+    ```json
+    {
+      "title": "Classroom or course unavailable",
+      "details": "The classroom group is closed or has no available seats.",
+      "code": "ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9055"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9056"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.reactivate()` (`LOCKED` → `ACTIVE`), limpa `statusReason`, reserva vaga na `ClassroomGroup` e emite `EnrollmentActivated`.
 
@@ -181,7 +552,71 @@
 * **Respostas:**
   * `204 No Content`: Matrícula cancelada definitivamente (`CANCELED`).
   * `400 Bad Request`: Campo `reason` ausente ou em branco.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9060",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9061"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can cancel enrollments.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9062"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9063"
+    }
+    ```
   * `409 Conflict`: Matrícula já se encontra em estado terminal (`CANCELED`, `COMPLETED`, `FAILED`).
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Enrollment is already in a terminal state and cannot be canceled.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9064"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9065"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.cancel(reason)` para estado terminal `CANCELED`.
   * Caso estivesse `ACTIVE`, libera a vaga na `ClassroomGroup` (`releaseSeat()`).
@@ -202,8 +637,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Matrícula encerrada como `COMPLETED` ou `FAILED`.
+  * `400 Bad Request`: Campo `outcome` inválido ou ausente.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9070",
+      "validation": [
+        {
+          "field": "outcome",
+          "message": "Outcome must be either COMPLETED or FAILED"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9071"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can conclude enrollments.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9072"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9073"
+    }
+    ```
   * `409 Conflict`: Matrícula não está `ACTIVE`.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only ACTIVE enrollments can be concluded.",
+      "code": "ENROLLMENT_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9074"
+    }
+    ```
   * `422 Unprocessable Entity`: Existem aulas `SCHEDULED` ou chamadas `PENDING` não finalizadas nas disciplinas da matrícula.
+    ```json
+    {
+      "title": "Closure prerequisites not met",
+      "details": "There are still SCHEDULED lessons or PENDING attendance records for this enrollment.",
+      "code": "ENROLLMENT_CLOSURE_PREREQUISITES_NOT_MET",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9075"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9076"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.complete()` ou `enrollment.fail()`, emitindo `EnrollmentCompleted` ou `EnrollmentFailed` e habilitando validação de pré-requisitos futuros.
 
@@ -238,6 +747,52 @@
       }
     }
     ```
+  * `400 Bad Request`: Parâmetros de paginação ou filtro inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9080",
+      "validation": [
+        {
+          "field": "limit",
+          "message": "Limit must not exceed 100"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9081"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para consultar os filtros solicitados.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to access these enrollment records.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9082"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9083"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Operação somente leitura; aplica filtro de *Ownership* caso o solicitante seja `STUDENT`.
 
@@ -266,9 +821,81 @@
 * **Respostas:**
   * `201 Created`: Aula agendada com status `SCHEDULED`.
   * `400 Bad Request`: Dados inválidos (`endTime <= startTime`, duração inválida ou data mal formatada).
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9100",
+      "validation": [
+        {
+          "field": "endTime",
+          "message": "End time must be later than start time"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9101"
+    }
+    ```
   * `403 Forbidden`: Professor tentando agendar aula para turma/disciplina à qual não está alocado.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You are not assigned to this classroom group and subject.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9102"
+    }
+    ```
+  * `404 Not Found`: Turma, disciplina ou docente não encontrado.
+    ```json
+    {
+      "title": "Lesson resource not found",
+      "details": "The referenced lesson or classroom offering was not found.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9103"
+    }
+    ```
   * `409 Conflict`: Choque de horário no mesmo dia/intervalo para a turma (`classroomGroupId`) ou para o docente (`memberId`).
+    ```json
+    {
+      "title": "Schedule conflict",
+      "details": "There is already a scheduled lesson overlapping this time interval for the classroom or teacher.",
+      "code": "LESSON_SCHEDULE_CONFLICT",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9104"
+    }
+    ```
   * `422 Unprocessable Entity`: Data/horário fora do expediente escolar (seg–sex 07h00–17h00, sáb 07h00–14h00, domingos proibidos).
+    ```json
+    {
+      "title": "Outside operating hours",
+      "details": "The scheduled date or time is outside school operating hours.",
+      "code": "LESSON_OUTSIDE_OPERATING_HOURS",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9105"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9106"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Cria entidade `Lesson` com identificador `UUIDv7` e status inicial `SCHEDULED`.
 
@@ -291,8 +918,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Dados da aula planejada atualizados.
+  * `400 Bad Request`: Payload ou `lessonId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9110",
+      "validation": [
+        {
+          "field": "lessonDurationMinutes",
+          "message": "Duration must be a positive integer"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9111"
+    }
+    ```
+  * `403 Forbidden`: Professor não titular da aula tentando alterá-la.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to update this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9112"
+    }
+    ```
+  * `404 Not Found`: Aula não encontrada.
+    ```json
+    {
+      "title": "Lesson not found",
+      "details": "No lesson was found with the provided identifier.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9113"
+    }
+    ```
   * `409 Conflict`: Aula não está mais em `SCHEDULED` (`TAUGHT` ou `CANCELED` são imutáveis) ou novo horário gera conflito.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only SCHEDULED lessons can be updated.",
+      "code": "LESSON_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9114"
+    }
+    ```
   * `422 Unprocessable Entity`: Novo horário fora da janela operacional do colégio.
+    ```json
+    {
+      "title": "Outside operating hours",
+      "details": "The updated schedule is outside school operating hours.",
+      "code": "LESSON_OUTSIDE_OPERATING_HOURS",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9115"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9116"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Atualiza os atributos de planejamento da `Lesson` e renova `updatedAt`.
 
@@ -311,8 +1012,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Arquivo vinculado aos materiais da aula (`fileIds`).
+  * `400 Bad Request`: `fileId` ou `lessonId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9120",
+      "validation": [
+        {
+          "field": "fileId",
+          "message": "File ID must be a valid UUID"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9121"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para anexar arquivos nesta aula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to attach materials to this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9122"
+    }
+    ```
   * `404 Not Found`: Aula ou arquivo no *Object Storage* não encontrado.
+    ```json
+    {
+      "title": "Lesson material not found",
+      "details": "The lesson or referenced file material was not found.",
+      "code": "LESSON_MATERIAL_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9123"
+    }
+    ```
   * `409 Conflict`: Aula cancelada (`CANCELED`) não aceita anexos.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Materials cannot be attached to a CANCELED lesson.",
+      "code": "LESSON_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9124"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade do *Object Storage*.
+    ```json
+    {
+      "title": "Bad gateway",
+      "details": "Failed to communicate with the object storage service.",
+      "code": "BAD_GATEWAY",
+      "status": 502,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9125"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `lesson.addFile(fileId)`, disponibilizando o download via URL pré-assinada para os alunos ativos da turma.
 
@@ -325,7 +1090,62 @@
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Referência do arquivo removida da aula.
+  * `400 Bad Request`: Parâmetros de rota inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9130",
+      "validation": [
+        {
+          "field": "fileId",
+          "message": "Invalid file identifier format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9131"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para remover arquivo desta aula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to remove materials from this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9132"
+    }
+    ```
   * `404 Not Found`: Aula ou `fileId` não encontrado na lista de anexos.
+    ```json
+    {
+      "title": "Lesson material not found",
+      "details": "The specified file was not found attached to this lesson.",
+      "code": "LESSON_MATERIAL_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9133"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9134"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `lesson.removeFile(fileId)`.
 
@@ -344,9 +1164,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Aula marcada como ministrada (`TAUGHT`) e lista de chamada habilitada.
-  * `400 Bad Request`: Conteúdo ministrado (`content`) vazio.
+  * `400 Bad Request`: Conteúdo ministrado (`content`) vazio ou `lessonId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9140",
+      "validation": [
+        {
+          "field": "content",
+          "message": "Taught lesson content should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9141"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para marcar esta aula como ministrada.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to mark this lesson as taught.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9142"
+    }
+    ```
+  * `404 Not Found`: Aula não encontrada.
+    ```json
+    {
+      "title": "Lesson not found",
+      "details": "No lesson was found with the provided identifier.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9143"
+    }
+    ```
   * `409 Conflict`: Aula não está em `SCHEDULED`.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Only SCHEDULED lessons can be marked as TAUGHT.",
+      "code": "LESSON_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9144"
+    }
+    ```
   * `422 Unprocessable Entity`: Tentativa de marcar como ministrada uma aula agendada para data futura.
+    ```json
+    {
+      "title": "Future lesson cannot be taught",
+      "details": "A lesson scheduled for a future date cannot be marked as TAUGHT.",
+      "code": "LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9145"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9146"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `lesson.teach()` (`SCHEDULED` → `TAUGHT`).
   * Aciona via Facade o contexto de *Attendance Tracking* para criar registros `Attendance` (`PENDING`) para todos os alunos com matrícula `ACTIVE` na turma e disciplina.
@@ -366,7 +1259,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Aula cancelada (`CANCELED`) com sucesso.
+  * `400 Bad Request`: Motivo (`reason`) ausente ou inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9150",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9151"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para cancelar esta aula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to cancel this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9152"
+    }
+    ```
+  * `404 Not Found`: Aula não encontrada.
+    ```json
+    {
+      "title": "Lesson not found",
+      "details": "No lesson was found with the provided identifier.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9153"
+    }
+    ```
   * `409 Conflict`: Aula já está `TAUGHT` ou `CANCELED`.
+    ```json
+    {
+      "title": "Invalid state transition",
+      "details": "Lessons that are already TAUGHT or CANCELED cannot be canceled.",
+      "code": "LESSON_INVALID_STATE_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9154"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9155"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `lesson.cancel()` (`SCHEDULED` → `CANCELED`), liberando o horário na grade e evitando geração de pendência de chamada.
 
@@ -378,6 +1336,52 @@
 * **Query Params:** `classroomGroupId`, `subjectId`, `memberId`, `status`, `startDate`, `endDate`, `page`, `limit`
 * **Respostas:**
   * `200 OK`: Lista paginada de aulas e detalhes de plano/conteúdo conforme perfil de acesso.
+  * `400 Bad Request`: Parâmetros de consulta inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9160",
+      "validation": [
+        {
+          "field": "startDate",
+          "message": "Start date must be a valid ISO date (YYYY-MM-DD)"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9161"
+    }
+    ```
+  * `403 Forbidden`: Tentativa de consultar aulas fora do escopo permitido para o perfil.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to access these lessons.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9162"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9163"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Operação somente leitura; para `STUDENT`, restringe às turmas/disciplinas em que possui matrícula ativa.
 
@@ -411,8 +1415,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Frequências registradas e percentuais recalculados.
-  * `409 Conflict`: Aula ainda não foi marcada como `TAUGHT` ou registros já foram lançados.
+  * `400 Bad Request`: Lista de registros vazia ou status inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9200",
+      "validation": [
+        {
+          "field": "records",
+          "message": "Records array must contain at least one item"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9201"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para lançar frequência desta aula.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to record attendance for this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9202"
+    }
+    ```
+  * `404 Not Found`: Aula ou registro de frequência não encontrado.
+    ```json
+    {
+      "title": "Attendance not found",
+      "details": "The target lesson or attendance record was not found.",
+      "code": "ATTENDANCE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9203"
+    }
+    ```
+  * `409 Conflict`: Aula ainda não foi marcada como `TAUGHT` ou registros já foram lançados/incompatíveis.
+    ```json
+    {
+      "title": "Lesson not taught",
+      "details": "Attendance can only be recorded for lessons marked as TAUGHT.",
+      "code": "ATTENDANCE_LESSON_NOT_TAUGHT",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9204"
+    }
+    ```
   * `422 Unprocessable Entity`: Fora do prazo regimental de lançamento de chamada ou aluno sem matrícula `ACTIVE` na turma.
+    ```json
+    {
+      "title": "Attendance deadline exceeded",
+      "details": "The allowed window for recording attendance has expired.",
+      "code": "ATTENDANCE_DEADLINE_EXCEEDED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9205"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9206"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Transita os registros de `Attendance` de `PENDING` para `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE` (`markAsPresent()`, `markAsAbsent()`, `markAsPartialAbsence()`).
   * Recalcula percentual de frequência e grava eventos imutáveis em `attendance_events`.
@@ -433,8 +1511,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Frequência retificada com sucesso.
+  * `400 Bad Request`: Status ou motivo de retificação inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9210",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9211"
+    }
+    ```
+  * `403 Forbidden`: Usuário sem permissão para retificar este registro.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to rectify this attendance record.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9212"
+    }
+    ```
+  * `404 Not Found`: Registro de frequência não encontrado.
+    ```json
+    {
+      "title": "Attendance not found",
+      "details": "No attendance record was found with the provided identifier.",
+      "code": "ATTENDANCE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9213"
+    }
+    ```
   * `409 Conflict`: Frequência já está no estado terminal `EXCUSED_ABSENCE` ou possui justificativa `PENDING` em análise.
+    ```json
+    {
+      "title": "Pending justification exists",
+      "details": "Attendance cannot be rectified while an absence justification is PENDING review.",
+      "code": "ATTENDANCE_PENDING_JUSTIFICATION_EXISTS",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9214"
+    }
+    ```
   * `422 Unprocessable Entity`: Prazo regimental expirado para perfil `TEACHER`.
+    ```json
+    {
+      "title": "Attendance deadline exceeded",
+      "details": "The deadline for rectifying attendance has expired for this role.",
+      "code": "ATTENDANCE_DEADLINE_EXCEEDED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9215"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9216"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Atualiza o status da `Attendance`, recalcula o índice de presença do aluno e registra trilha imutável em `attendance_events`.
 
@@ -466,9 +1618,82 @@
       "updatedAt": "2026-12-05T15:00:00.000Z"
     }
     ```
+  * `400 Bad Request`: Motivo ausente ou identificador inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9220",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Justification reason should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9221"
+    }
+    ```
   * `403 Forbidden`: Aluno tentando justificar falta de outro estudante.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You can only submit absence justifications for your own attendance records.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9222"
+    }
+    ```
+  * `404 Not Found`: Registro de frequência não encontrado.
+    ```json
+    {
+      "title": "Attendance not found",
+      "details": "No attendance record was found with the provided identifier.",
+      "code": "ATTENDANCE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9223"
+    }
+    ```
   * `409 Conflict`: Já existe justificativa `PENDING` ou `APPROVED` para esta frequência, ou status atual não é `ABSENT`/`PARTIAL_ABSENCE`.
+    ```json
+    {
+      "title": "Pending justification exists",
+      "details": "A justification already exists or the attendance status is not eligible for justification.",
+      "code": "ATTENDANCE_PENDING_JUSTIFICATION_EXISTS",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9224"
+    }
+    ```
   * `422 Unprocessable Entity`: Prazo limite de entrega de justificativa expirado.
+    ```json
+    {
+      "title": "Attendance deadline exceeded",
+      "details": "The deadline for submitting an absence justification has expired.",
+      "code": "ATTENDANCE_DEADLINE_EXCEEDED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9225"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9226"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `attendance.justifyAbsent(input)`, criando a entidade `AbsenceJustification` em `PENDING`.
 
@@ -487,7 +1712,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Justificativa aprovada (`APPROVED`) e falta convertida para `EXCUSED_ABSENCE`.
+  * `400 Bad Request`: Payload ou identificador inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9230",
+      "validation": [
+        {
+          "field": "absenceJustificationId",
+          "message": "Invalid justification identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9231"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para aprovar justificativa.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to approve absence justifications.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9232"
+    }
+    ```
+  * `404 Not Found`: Justificativa de falta não encontrada.
+    ```json
+    {
+      "title": "Absence justification not found",
+      "details": "No absence justification was found with the provided identifier.",
+      "code": "ABSENCE_JUSTIFICATION_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9233"
+    }
+    ```
   * `409 Conflict`: Justificativa já analisada (`APPROVED` ou `REJECTED`).
+    ```json
+    {
+      "title": "Absence justification already decided",
+      "details": "This absence justification has already been approved or rejected.",
+      "code": "ABSENCE_JUSTIFICATION_ALREADY_DECIDED",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9234"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9235"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `justification.approve()` e `attendance.markAsExcusedAbsence()` na mesma transação atômica.
   * Recalcula percentual de frequência do aluno e registra auditoria imutável.
@@ -508,7 +1798,71 @@
 * **Respostas:**
   * `204 No Content`: Justificativa indeferida (`REJECTED`); falta permanece como `ABSENT`/`PARTIAL_ABSENCE`.
   * `400 Bad Request`: Parecer (`response`) obrigatório não informado.
-  * `409 Conflict`: Justificativa já analisada.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9240",
+      "validation": [
+        {
+          "field": "response",
+          "message": "Response is required when rejecting a justification"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9241"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para reprovar justificativa.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to reject absence justifications.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9242"
+    }
+    ```
+  * `404 Not Found`: Justificativa de falta não encontrada.
+    ```json
+    {
+      "title": "Absence justification not found",
+      "details": "No absence justification was found with the provided identifier.",
+      "code": "ABSENCE_JUSTIFICATION_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9243"
+    }
+    ```
+  * `409 Conflict`: Justificativa já analisada (`APPROVED` ou `REJECTED`).
+    ```json
+    {
+      "title": "Absence justification already decided",
+      "details": "This absence justification has already been approved or rejected.",
+      "code": "ABSENCE_JUSTIFICATION_ALREADY_DECIDED",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9244"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9245"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `justification.reject()` (`PENDING` → `REJECTED`), persiste o parecer em `response` e registra auditoria.
 
@@ -520,6 +1874,52 @@
 * **Query Params:** `memberId`, `classroomGroupId`, `subjectId`, `lessonId`, `status`, `page`, `limit`
 * **Respostas:**
   * `200 OK`: Retorna histórico detalhado de chamadas, percentual consolidado de presença e flag de alerta de risco de reprovação por falta.
+  * `400 Bad Request`: Parâmetros de consulta inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9250",
+      "validation": [
+        {
+          "field": "page",
+          "message": "Page must be greater than or equal to 1"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9251"
+    }
+    ```
+  * `403 Forbidden`: Tentativa de consultar frequência de outro aluno ou fora do escopo permitido.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view these attendance records.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9252"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9253"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Operação somente leitura.
 
@@ -556,7 +1956,61 @@
 * **Respostas:**
   * `201 Created`: Membro criado com status inicial `ACTIVE`.
   * `400 Bad Request`: CPF/CNPJ inválido ou campos obrigatórios de endereço/telefone ausentes.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9300",
+      "validation": [
+        {
+          "field": "cpf",
+          "message": "Invalid CPF format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9301"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para cadastrar membro.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to register members.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9302"
+    }
+    ```
   * `409 Conflict`: CPF, CNPJ, e-mail ou `userId` já cadastrados em outro membro.
+    ```json
+    {
+      "title": "Duplicate member record",
+      "details": "A member with the same CPF, CNPJ, email, or userId already exists.",
+      "code": "MEMBER_DUPLICATE_RECORD",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9303"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9304"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Instancia `Member.create()` com identificador `UUIDv7` e status `ACTIVE`; dados sensíveis são mascarados nos logs (LGPD).
 
@@ -575,8 +2029,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Conta de usuário vinculada com sucesso ao membro.
+  * `400 Bad Request`: `userId` ou `memberId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9310",
+      "validation": [
+        {
+          "field": "userId",
+          "message": "User ID must be a valid UUID"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9311"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para vincular usuário.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to link users to members.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9312"
+    }
+    ```
+  * `404 Not Found`: Membro não encontrado.
+    ```json
+    {
+      "title": "Member not found",
+      "details": "No member was found with the provided identifier.",
+      "code": "MEMBER_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9313"
+    }
+    ```
   * `409 Conflict`: Membro já possui `userId` vinculado ou `userId` já pertence a outro membro.
+    ```json
+    {
+      "title": "User already linked",
+      "details": "The member already has a linked user account or the user is already linked to another member.",
+      "code": "MEMBER_USER_ALREADY_LINKED",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9314"
+    }
+    ```
   * `422 Unprocessable Entity`: `UserRole` incompatível com `memberAffiliationType` ou usuário inativo.
+    ```json
+    {
+      "title": "Incompatible user role",
+      "details": "The user role is incompatible with the member affiliation type or the user account is inactive.",
+      "code": "MEMBER_INCOMPATIBLE_USER_ROLE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9315"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9316"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `member.linkUser(userId)` e registra trilha de auditoria.
 
@@ -606,8 +2134,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Dados cadastrais atualizados.
-  * `403 Forbidden`: Tentativa de editar cadastro de terceiros ou alterar CPF/vínculo sem permissão administrativa.
+  * `400 Bad Request`: Campos inválidos ou ausentes.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9320",
+      "validation": [
+        {
+          "field": "email",
+          "message": "Invalid email format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9321"
+    }
+    ```
+  * `403 Forbidden`: Tentativa de editar cadastro de terceiros ou alterar campos restritos sem permissão administrativa.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to update this member profile.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9322"
+    }
+    ```
+  * `404 Not Found`: Membro não encontrado.
+    ```json
+    {
+      "title": "Member not found",
+      "details": "No member was found with the provided identifier.",
+      "code": "MEMBER_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9323"
+    }
+    ```
   * `409 Conflict`: Novo e-mail já utilizado por outro membro.
+    ```json
+    {
+      "title": "Duplicate member record",
+      "details": "Another member already uses the provided email address.",
+      "code": "MEMBER_DUPLICATE_RECORD",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9324"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9325"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Atualiza snapshot de `Member` e renova `updatedAt`.
 
@@ -620,8 +2212,82 @@
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Status do membro alterado (`INACTIVE` ou `ACTIVE`).
+  * `400 Bad Request`: Parâmetro `memberId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9330",
+      "validation": [
+        {
+          "field": "memberId",
+          "message": "Invalid member identifier format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9331"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para alterar status de membro.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to change member status.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9332"
+    }
+    ```
+  * `404 Not Found`: Membro não encontrado.
+    ```json
+    {
+      "title": "Member not found",
+      "details": "No member was found with the provided identifier.",
+      "code": "MEMBER_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9333"
+    }
+    ```
   * `409 Conflict`: Membro já se encontra no estado alvo.
+    ```json
+    {
+      "title": "Invalid status transition",
+      "details": "The member is already in the requested status.",
+      "code": "MEMBER_INVALID_STATUS_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9334"
+    }
+    ```
   * `422 Unprocessable Entity`: Professor possui aulas `SCHEDULED` futuras sem substituto antes da inativação.
+    ```json
+    {
+      "title": "Blocking future lessons",
+      "details": "The teacher has future SCHEDULED lessons without a replacement assigned.",
+      "code": "MEMBER_BLOCKING_FUTURE_LESSONS",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9335"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9336"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `member.inactivate()` ou `member.reactivate()`; na inativação, sincroniza bloqueio da conta de acesso no contexto de *IAM* via Facade.
 
@@ -641,10 +2307,9 @@
   }
   ```
 * **Respostas:**
-  * `200 OK`: Credenciais válidas; retorna token JWT de sessão.
+  * `200 OK`: Credenciais válidas; define Cookie `HttpOnly` de sessão e retorna dados básicos do usuário.
     ```json
     {
-      "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "expiresIn": 28800,
       "user": {
         "userId": "0195a1b2-c3d4-7000-8000-000000000800",
@@ -654,12 +2319,40 @@
       }
     }
     ```
+  * `400 Bad Request`: E-mail ou senha ausentes/mal formatados.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9098",
+      "validation": [
+        {
+          "field": "email",
+          "message": "Invalid email format"
+        }
+      ]
+    }
+    ```
   * `401 Unauthorized`: E-mail inexistente, senha incorreta ou usuário com status `INACTIVE`.
     ```json
     {
       "title": "Invalid credentials",
       "details": "The provided email or password is incorrect, or the account is inactive.",
+      "code": "INVALID_CREDENTIALS",
+      "status": 401,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9099"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9100"
     }
     ```
 * **Efeitos no Domínio:**
@@ -693,7 +2386,61 @@
     }
     ```
   * `400 Bad Request`: Senha fora da política mínima de complexidade ou e-mail inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9400",
+      "validation": [
+        {
+          "field": "plainPassword",
+          "message": "Password does not meet complexity requirements"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9401"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para criar conta de usuário.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to create user accounts.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9402"
+    }
+    ```
   * `409 Conflict`: E-mail já cadastrado no IAM.
+    ```json
+    {
+      "title": "Email already in use",
+      "details": "Another user account already uses the provided email address.",
+      "code": "IAM_EMAIL_ALREADY_IN_USE",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9403"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9404"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `User.create()` gerando hash `Argon2id` e persistindo o usuário com `UUIDv7`.
 
@@ -714,8 +2461,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: E-mail e/ou senha atualizados com sucesso.
-  * `401 Unauthorized`: `currentPassword` incorreta (exigida quando alterada pelo próprio titular).
+  * `400 Bad Request`: Campos inválidos ou política de senha não atendida.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9410",
+      "validation": [
+        {
+          "field": "newPassword",
+          "message": "New password must be at least 8 characters long"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão inválida ou `currentPassword` incorreta.
+    ```json
+    {
+      "title": "Invalid credentials",
+      "details": "Current password is incorrect or session is invalid.",
+      "code": "INVALID_CREDENTIALS",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9411"
+    }
+    ```
+  * `403 Forbidden`: Tentativa de alterar credenciais de outro usuário sem permissão administrativa.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to update these credentials.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9412"
+    }
+    ```
+  * `404 Not Found`: Conta de usuário não encontrada.
+    ```json
+    {
+      "title": "User not found",
+      "details": "No user account was found with the provided identifier.",
+      "code": "IAM_USER_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9413"
+    }
+    ```
   * `409 Conflict`: Novo e-mail já está em uso por outro usuário.
+    ```json
+    {
+      "title": "Email already in use",
+      "details": "Another user account already uses the provided email address.",
+      "code": "IAM_EMAIL_ALREADY_IN_USE",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9414"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9415"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `user.updateAuthenticationPair(email, newPassword)` gerando novo hash `Argon2id`.
 
@@ -728,7 +2539,72 @@
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Status de acesso atualizado (`INACTIVE` ou `ACTIVE`).
+  * `400 Bad Request`: Parâmetro `userId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9420",
+      "validation": [
+        {
+          "field": "userId",
+          "message": "Invalid user identifier format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9421"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para alterar status de conta.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to change user account status.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9422"
+    }
+    ```
+  * `404 Not Found`: Conta de usuário não encontrada.
+    ```json
+    {
+      "title": "User not found",
+      "details": "No user account was found with the provided identifier.",
+      "code": "IAM_USER_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9423"
+    }
+    ```
   * `409 Conflict`: Tentativa de inativar a própria conta autenticada ou estado já aplicado.
+    ```json
+    {
+      "title": "Self inactivation forbidden",
+      "details": "An authenticated operator cannot inactivate their own active account.",
+      "code": "IAM_SELF_INACTIVATION_FORBIDDEN",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9424"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9425"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Bloqueia ou libera a emissão de novos tokens JWT para o usuário e registra auditoria.
 
@@ -750,7 +2626,62 @@
   ```
 * **Respostas:**
   * `201 Created`: Curso criado com status inicial `ACTIVE`.
+  * `400 Bad Request`: Campos obrigatórios ausentes ou inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9500",
+      "validation": [
+        {
+          "field": "name",
+          "message": "Course name should not be empty"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9501"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can create courses.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9502"
+    }
+    ```
   * `409 Conflict`: Já existe curso ativo com o mesmo nome.
+    ```json
+    {
+      "title": "Duplicate course name",
+      "details": "An ACTIVE course with the same name already exists.",
+      "code": "ACADEMIC_CATALOG_DUPLICATE_COURSE_NAME",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9503"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9504"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Instancia `Course.create()` com identificador `UUIDv7` e matriz curricular inicialmente vazia.
 
@@ -774,8 +2705,82 @@
   ```
 * **Respostas:**
   * `201 Created`: Disciplina adicionada à matriz curricular do curso.
+  * `400 Bad Request`: Campos inválidos ou carga horária/ordem incorreta.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9510",
+      "validation": [
+        {
+          "field": "workloadHours",
+          "message": "Workload hours must be greater than zero"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9511"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can add subjects to a course.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9512"
+    }
+    ```
+  * `404 Not Found`: Curso não encontrado.
+    ```json
+    {
+      "title": "Course not found",
+      "details": "No course was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_COURSE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9513"
+    }
+    ```
   * `409 Conflict`: Disciplina com mesmo nome já existe neste curso.
-  * `422 Unprocessable Entity`: Pré-requisito inexistente no curso, `sortKey` incoerente ou dependência circular detectada.
+    ```json
+    {
+      "title": "Duplicate subject name",
+      "details": "A subject with the same name already exists in this course curriculum.",
+      "code": "ACADEMIC_CATALOG_DUPLICATE_SUBJECT_NAME",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9514"
+    }
+    ```
+  * `422 Unprocessable Entity`: Pré-requisito inexistente no curso, `sortKey` incoerente, curso inativo ou dependência circular detectada.
+    ```json
+    {
+      "title": "Invalid prerequisites",
+      "details": "Prerequisite subjects are invalid, missing in the course, or form a dependency cycle.",
+      "code": "ACADEMIC_CATALOG_INVALID_PREREQUISITES",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9515"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9516"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `course.addSubject(input)`, criando entidade filha `Subject` (`UUIDv7`) e recalculando `totalWorkloadHours`.
 
@@ -796,7 +2801,72 @@
   ```
 * **Respostas:**
   * `204 No Content`: Matriz curricular atualizada com sucesso.
+  * `400 Bad Request`: Parâmetros ou `prerequisiteSubjectIds` inválidos.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The request has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9520",
+      "validation": [
+        {
+          "field": "prerequisiteSubjectIds",
+          "message": "Each prerequisite ID must be a valid UUID"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9521"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can update curriculum subjects.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9522"
+    }
+    ```
+  * `404 Not Found`: Curso ou disciplina não encontrado.
+    ```json
+    {
+      "title": "Subject not found",
+      "details": "The specified course or subject was not found in the curriculum.",
+      "code": "ACADEMIC_CATALOG_SUBJECT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9523"
+    }
+    ```
   * `422 Unprocessable Entity`: Ciclo de pré-requisitos detectado ou tentativa de remover disciplina que é pré-requisito de outra / vinculada a turma ativa.
+    ```json
+    {
+      "title": "Subject in use",
+      "details": "The subject is referenced as a prerequisite or is linked to active offerings or enrollments.",
+      "code": "ACADEMIC_CATALOG_SUBJECT_IN_USE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9524"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9525"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `course.updateSubjectPrerequisites()` ou `course.removeSubject()`.
 
@@ -818,7 +2888,72 @@
   ```
 * **Respostas:**
   * `201 Created`: Turma criada com status `OPEN`, `enrolledCount = 0` e `version = 1`.
-  * `422 Unprocessable Entity`: Curso inexistente ou inativo (`INACTIVE`).
+  * `400 Bad Request`: Campos obrigatórios ausentes ou capacidade inválida.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9530",
+      "validation": [
+        {
+          "field": "maxCapacity",
+          "message": "Max capacity must be at least 1"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9531"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can create classroom groups.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9532"
+    }
+    ```
+  * `404 Not Found`: Curso não encontrado.
+    ```json
+    {
+      "title": "Course not found",
+      "details": "No course was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_COURSE_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9533"
+    }
+    ```
+  * `422 Unprocessable Entity`: Curso inativo (`INACTIVE`) ou parâmetros inválidos para criação da turma.
+    ```json
+    {
+      "title": "Course or classroom invalid",
+      "details": "The referenced course is INACTIVE and cannot accept new classroom groups.",
+      "code": "ACADEMIC_CATALOG_COURSE_OR_CLASSROOM_INVALID",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9534"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9535"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Instancia `ClassroomGroup.create()` com `UUIDv7` e controle de versão otimista inicializado.
 
@@ -839,8 +2974,82 @@
   ```
 * **Respostas:**
   * `204 No Content`: Disciplina e docente alocados à grade da turma.
+  * `400 Bad Request`: Campos obrigatórios ausentes ou `scheduleSlot` mal formatado.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9540",
+      "validation": [
+        {
+          "field": "scheduleSlot",
+          "message": "Invalid schedule slot format"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9541"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can configure subject offerings.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9542"
+    }
+    ```
+  * `404 Not Found`: Turma ou disciplina não encontrada.
+    ```json
+    {
+      "title": "Classroom not found",
+      "details": "No classroom group was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_CLASSROOM_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9543"
+    }
+    ```
   * `409 Conflict`: Choque de horário (`scheduleSlot`) na turma ou professor já alocado no mesmo horário em outra turma do mesmo `academicTerm`.
+    ```json
+    {
+      "title": "Schedule slot conflict",
+      "details": "The schedule slot conflicts with an existing offering in the classroom group or teacher schedule.",
+      "code": "ACADEMIC_CATALOG_SCHEDULE_SLOT_CONFLICT",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9544"
+    }
+    ```
   * `422 Unprocessable Entity`: Disciplina não pertence ao curso da turma ou membro não possui vínculo `TEACHER` ativo.
+    ```json
+    {
+      "title": "Course or classroom invalid",
+      "details": "The subject does not belong to the course or the teacher is not eligible.",
+      "code": "ACADEMIC_CATALOG_COURSE_OR_CLASSROOM_INVALID",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9545"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9546"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `classroomGroup.offerSubject()`, servindo de base para o contexto de *Lessons* validar futuros agendamentos de aula.
 
@@ -853,8 +3062,82 @@
   * `X-Idempotency-Key: <uuid-v4>`
 * **Respostas:**
   * `204 No Content`: Estado da turma atualizado (`IN_PROGRESS`, `CLOSED` ou `CANCELED`).
-  * `409 Conflict`: Transição proibida pela máquina de estados (Seção 6.5).
+  * `400 Bad Request`: Parâmetro `classroomGroupId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9550",
+      "validation": [
+        {
+          "field": "classroomGroupId",
+          "message": "Invalid classroom group identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9551"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão de `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "Only coordinators can transition classroom group state.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9552"
+    }
+    ```
+  * `404 Not Found`: Turma não encontrada.
+    ```json
+    {
+      "title": "Classroom not found",
+      "details": "No classroom group was found with the provided identifier.",
+      "code": "ACADEMIC_CATALOG_CLASSROOM_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9553"
+    }
+    ```
+  * `409 Conflict`: Transição proibida pela máquina de estados (Seção 6.5) ou conflito de versão.
+    ```json
+    {
+      "title": "Invalid classroom transition",
+      "details": "The requested state transition is not allowed from the current classroom group status.",
+      "code": "ACADEMIC_CATALOG_INVALID_CLASSROOM_TRANSITION",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9554"
+    }
+    ```
   * `422 Unprocessable Entity`: Tentativa de iniciar turma sem ofertas, encerrar com aulas/matrículas pendentes ou cancelar turma com matrículas ativas.
+    ```json
+    {
+      "title": "Classroom transition blocked",
+      "details": "The classroom group cannot transition due to pending lessons, enrollments, or missing offerings.",
+      "code": "ACADEMIC_CATALOG_CLASSROOM_TRANSITION_BLOCKED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9555"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9556"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Executa `startClasses()`, `close()` ou `cancel()` no agregado `ClassroomGroup`.
 
@@ -907,7 +3190,62 @@
       "createdAt": "2026-12-05T17:30:00.000Z"
     }
     ```
+  * `400 Bad Request`: Tipo, formato ou parâmetros inválidos no payload.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9600",
+      "validation": [
+        {
+          "field": "format",
+          "message": "Format must be either CSV or PDF"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9601"
+    }
+    ```
   * `403 Forbidden`: Professor solicitando relatório de turma/disciplina sem vínculo docente.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to generate reports for this classroom or subject.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9602"
+    }
+    ```
+  * `422 Unprocessable Entity`: Parâmetros inválidos ou inconsistentes para o tipo de relatório.
+    ```json
+    {
+      "title": "Invalid report parameters",
+      "details": "The provided parameters are incomplete or invalid for the requested report type.",
+      "code": "REPORT_INVALID_REPORT_PARAMETERS",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9603"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade do armazenamento/fila.
+    ```json
+    {
+      "title": "Bad gateway",
+      "details": "Failed to upload or communicate with the report storage service.",
+      "code": "BAD_GATEWAY",
+      "status": 502,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9604"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Cria agregado `Report` (`UUIDv7`) em `PENDING`.
   * Se o volume estimado for `< 1.000` registros, executa `startProcessing()` e `complete()` na mesma requisição, gravando o arquivo no S3 e devolvendo a URL pré-assinada no `200 OK`.
@@ -934,6 +3272,62 @@
       "expiresAt": "2026-12-12T17:30:06.000Z"
     }
     ```
+  * `400 Bad Request`: Parâmetro `reportId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9610",
+      "validation": [
+        {
+          "field": "reportId",
+          "message": "Invalid report identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9611"
+    }
+    ```
+  * `403 Forbidden`: Usuário não é o solicitante nem `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view this report.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9612"
+    }
+    ```
+  * `404 Not Found`: Relatório não encontrado.
+    ```json
+    {
+      "title": "Report not found",
+      "details": "No report was found with the provided identifier.",
+      "code": "REPORT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9613"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9614"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Operação somente leitura.
 
@@ -951,7 +3345,81 @@
       "expiresInSeconds": 300
     }
     ```
+  * `400 Bad Request`: Parâmetro `reportId` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The path parameters have one or more validation errors.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9620",
+      "validation": [
+        {
+          "field": "reportId",
+          "message": "Invalid report identifier"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9621"
+    }
+    ```
+  * `403 Forbidden`: Usuário não é o solicitante nem `COORDINATOR`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to download this report.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9622"
+    }
+    ```
+  * `404 Not Found`: Relatório não encontrado.
+    ```json
+    {
+      "title": "Report not found",
+      "details": "No report was found with the provided identifier.",
+      "code": "REPORT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9623"
+    }
+    ```
   * `409 Conflict`: Relatório ainda está em `PENDING`/`PROCESSING` ou falhou (`FAILED`).
+    ```json
+    {
+      "title": "Report not ready for download",
+      "details": "The report is still processing, pending, or failed to generate.",
+      "code": "REPORT_NOT_READY_FOR_DOWNLOAD",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9624"
+    }
+    ```
   * `410 Gone`: Relatório expirado (`EXPIRED`) e já removido do bucket S3.
+    ```json
+    {
+      "title": "Report expired",
+      "details": "The requested report has expired and is no longer available for download.",
+      "code": "REPORT_EXPIRED",
+      "status": 410,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9625"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade/timeout ao gerar URL no S3.
+    ```json
+    {
+      "title": "Gateway timeout",
+      "details": "Timed out while requesting a presigned download URL from storage.",
+      "code": "GATEWAY_TIMEOUT",
+      "status": 504,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9626"
+    }
+    ```
 * **Efeitos no Domínio:**
   * Valida `report.isReadyForDownload()` e gera URL assinada temporária via SDK do S3.
