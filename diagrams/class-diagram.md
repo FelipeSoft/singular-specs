@@ -2,7 +2,7 @@
 
 > **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
 
-Este documento apresenta os diagramas de classes em **Mermaid** (`classDiagram`) derivados da especificação técnica do **Singular**, organizados por **Bounded Context**.
+Este documento apresenta os diagramas de classes em **Mermaid** (`classDiagram`) reconciliados com a especificação técnica, o schema PostgreSQL, os contratos da API REST e os cenários de teste do **Singular**, organizados por **Bounded Context**.
 
 ## 1. Bounded Context: Enrollments
 
@@ -94,47 +94,56 @@ classDiagram
         -any peopleManagementFacade
         -any academicCatalogFacade
         -EnrollmentsQueryFacade enrollmentsQueryFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class ActivateEnrollmentService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class AddEnrollmentSubjectService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class RemoveEnrollmentSubjectService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class LockEnrollmentService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class ReactivateEnrollmentService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class CancelEnrollmentService {
         -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class ConcludeEnrollmentService {
         -any lessonsFacade
         -any attendanceTrackingFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
     class GetEnrollmentService {
         -any peopleManagementFacade
+        -EnrollmentRepository enrollmentRepository
         +execute(input) any
     }
 
@@ -175,6 +184,15 @@ classDiagram
     EnrollmentRepository <|.. DrizzleORMEnrollmentRepository : implements
     DrizzleORMEnrollmentRepository --> Enrollment : rehydrates
     CreateEnrollmentService --> EnrollmentsQueryFacade : queries
+    CreateEnrollmentService --> EnrollmentRepository : persists
+    ActivateEnrollmentService --> EnrollmentRepository : persists
+    AddEnrollmentSubjectService --> EnrollmentRepository : persists
+    RemoveEnrollmentSubjectService --> EnrollmentRepository : persists
+    LockEnrollmentService --> EnrollmentRepository : persists
+    ReactivateEnrollmentService --> EnrollmentRepository : persists
+    CancelEnrollmentService --> EnrollmentRepository : persists
+    ConcludeEnrollmentService --> EnrollmentRepository : persists
+    GetEnrollmentService --> EnrollmentRepository : reads
     EnrollmentsQueryFacade --> EnrollmentRepository : reads
     EnrollmentsFacade --> EnrollmentRepository : reads
     CreateEnrollmentService ..> EnrollmentsDomainError : throws
@@ -186,7 +204,6 @@ classDiagram
     CancelEnrollmentService ..> EnrollmentsDomainError : throws
     ConcludeEnrollmentService ..> EnrollmentsDomainError : throws
     GetEnrollmentService ..> EnrollmentsDomainError : throws
-
 ```
 
 ## 2. Bounded Context: Lessons
@@ -232,10 +249,11 @@ classDiagram
         -LessonProps props
         +create(input) Lesson
         +with(input) Lesson
-        +teach() void
-        +addFile() void
+        +teach(content, referenceDate) void
+        +addFile(fileId) void
         +removeFile(fileId) void
-        +cancel() void
+        +cancel(reason) void
+        +toSnapshot() LessonProps
     }
 
     class LessonRepository {
@@ -265,44 +283,52 @@ classDiagram
         -any academicCatalogFacade
         -any peopleManagementFacade
         -any lessonsQueryFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class UpdateLessonService {
         -any lessonsQueryFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class AttachLessonMaterialService {
         -any storageFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class RemoveLessonMaterialService {
         -any storageFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class MarkLessonAsTaughtService {
         -any enrollmentsFacade
         -any attendanceTrackingFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class CancelLessonService {
         -any attendanceTrackingFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class GetLessonDetailsService {
         -any enrollmentsFacade
         -any storageFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
     class ListTaughtLessonsHistoryService {
         -any enrollmentsFacade
         -any academicCatalogFacade
+        -LessonRepository lessonRepository
         +execute(input) any
     }
 
@@ -334,6 +360,14 @@ classDiagram
     Lesson ..> CreateLessonInput : creates from
     LessonRepository <|.. DrizzleORMLessonRepository : implements
     DrizzleORMLessonRepository --> Lesson : rehydrates
+    ScheduleLessonService --> LessonRepository : persists
+    UpdateLessonService --> LessonRepository : persists
+    AttachLessonMaterialService --> LessonRepository : persists
+    RemoveLessonMaterialService --> LessonRepository : persists
+    MarkLessonAsTaughtService --> LessonRepository : persists
+    CancelLessonService --> LessonRepository : persists
+    GetLessonDetailsService --> LessonRepository : reads
+    ListTaughtLessonsHistoryService --> LessonRepository : reads
     LessonsFacade --> LessonRepository : reads
     ScheduleLessonService ..> LessonsDomainError : throws
     UpdateLessonService ..> LessonsDomainError : throws
@@ -343,7 +377,6 @@ classDiagram
     CancelLessonService ..> LessonsDomainError : throws
     GetLessonDetailsService ..> LessonsDomainError : throws
     ListTaughtLessonsHistoryService ..> LessonsDomainError : throws
-
 ```
 
 ## 3. Bounded Context: Attendance Tracking
@@ -400,8 +433,9 @@ classDiagram
         -AbsenceJustificationProps props
         +create(input) AbsenceJustification
         +with(input) AbsenceJustification
-        +approve() void
-        +reject() void
+        +approve(response) void
+        +reject(response) void
+        +toSnapshot() AbsenceJustificationProps
     }
 
     class Attendance {
@@ -410,19 +444,44 @@ classDiagram
         +with(input) Attendance
         +markAsPresent() void
         +markAsAbsent() void
+        +markAsPartialAbsence() void
         +justifyAbsent(input) AbsenceJustification
         +markAsExcusedAbsence() void
+        +toSnapshot() AttendanceProps
+    }
+
+    class AttendanceRepository {
+        +findById(attendanceId) Attendance
+        +findByLessonAndMember(lessonId, memberId) Attendance
+        +findJustificationById(absenceJustificationId) AbsenceJustification
+        +findJustificationByIdempotencyKey(idempotencyKey) AbsenceJustification
+        +save(attendance, auditMetadata) void
+        +saveJustification(justification, auditMetadata) void
+        +approveJustificationAtomically(justification, attendance, auditMetadata) void
+    }
+
+    class DrizzleORMAttendanceRepository {
+        -any db
+        +findById(attendanceId) Attendance
+        +findByLessonAndMember(lessonId, memberId) Attendance
+        +findJustificationById(absenceJustificationId) AbsenceJustification
+        +findJustificationByIdempotencyKey(idempotencyKey) AbsenceJustification
+        +save(attendance, auditMetadata) void
+        +saveJustification(justification, auditMetadata) void
+        +approveJustificationAtomically(justification, attendance, auditMetadata) void
     }
 
     class RecordAttendanceService {
         -any lessonsFacade
         -any enrollmentsFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
     class UpdateAttendanceService {
         -any lessonsFacade
         -any attendanceQueryFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
@@ -430,27 +489,32 @@ classDiagram
         -any lessonsFacade
         -any storageFacade
         -any attendanceQueryFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
     class ApproveAbsenceJustificationService {
         -any attendanceQueryFacade
+        -any academicCatalogFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
     class RejectAbsenceJustificationService {
         -any attendanceQueryFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
     class GetStudentAttendanceSummaryService {
         -any academicCatalogFacade
         -any enrollmentsFacade
+        -AttendanceRepository attendanceRepository
         +execute(input) any
     }
 
     class AttendanceTrackingFacade {
-        -any attendanceRepository
+        -AttendanceRepository attendanceRepository
         +evaluateEnrollmentAttendanceClosure(input) any
         +initializeLessonAttendance(input) any
         +cancelLessonAttendancePendencies(input) any
@@ -478,13 +542,22 @@ classDiagram
     AbsenceJustification --> AbsenceJustificationProps : composes
     AbsenceJustification --> AbsenceJustificationStatus : uses
     AbsenceJustification ..> CreateAbsenceJustificationInput : creates from
+    AttendanceRepository <|.. DrizzleORMAttendanceRepository : implements
+    DrizzleORMAttendanceRepository --> Attendance : rehydrates
+    DrizzleORMAttendanceRepository --> AbsenceJustification : rehydrates
+    RecordAttendanceService --> AttendanceRepository : persists
+    UpdateAttendanceService --> AttendanceRepository : persists
+    RequestAbsenceJustificationService --> AttendanceRepository : persists
+    ApproveAbsenceJustificationService --> AttendanceRepository : persists
+    RejectAbsenceJustificationService --> AttendanceRepository : persists
+    GetStudentAttendanceSummaryService --> AttendanceRepository : reads
+    AttendanceTrackingFacade --> AttendanceRepository : reads/writes
     RecordAttendanceService ..> AttendanceTrackingDomainError : throws
     UpdateAttendanceService ..> AttendanceTrackingDomainError : throws
     RequestAbsenceJustificationService ..> AttendanceTrackingDomainError : throws
     ApproveAbsenceJustificationService ..> AttendanceTrackingDomainError : throws
     RejectAbsenceJustificationService ..> AttendanceTrackingDomainError : throws
     GetStudentAttendanceSummaryService ..> AttendanceTrackingDomainError : throws
-
 ```
 
 ## 4. Bounded Context: People Management
@@ -554,6 +627,7 @@ classDiagram
         +linkUser(userId) void
         +reactivate() void
         +inactivate() void
+        +toSnapshot() MemberProps
     }
 
     class MemberRepository {
@@ -582,33 +656,39 @@ classDiagram
     class RegisterMemberService {
         -any iamFacade
         -PeopleQueryFacade peopleQueryFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
     class LinkUserToMemberService {
         -any iamFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
     class UpdateMemberDetailsService {
         -PeopleQueryFacade peopleQueryFacade
         -any iamFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
     class InactivateMemberService {
         -any lessonsFacade
         -any iamFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
     class ReactivateMemberService {
         -any iamFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
     class GetMemberService {
         -PeopleQueryFacade peopleQueryFacade
+        -MemberRepository memberRepository
         +execute(input) any
     }
 
@@ -651,15 +731,20 @@ classDiagram
     PeopleManagementFacade --> MemberRepository : reads
     PeopleQueryFacade --> MemberRepository : reads
     RegisterMemberService --> PeopleQueryFacade : queries
+    RegisterMemberService --> MemberRepository : persists
+    LinkUserToMemberService --> MemberRepository : persists
     UpdateMemberDetailsService --> PeopleQueryFacade : queries
+    UpdateMemberDetailsService --> MemberRepository : persists
+    InactivateMemberService --> MemberRepository : persists
+    ReactivateMemberService --> MemberRepository : persists
     GetMemberService --> PeopleQueryFacade : queries
+    GetMemberService --> MemberRepository : reads
     RegisterMemberService ..> PeopleManagementDomainError : throws
     LinkUserToMemberService ..> PeopleManagementDomainError : throws
     UpdateMemberDetailsService ..> PeopleManagementDomainError : throws
     InactivateMemberService ..> PeopleManagementDomainError : throws
     ReactivateMemberService ..> PeopleManagementDomainError : throws
     GetMemberService ..> PeopleManagementDomainError : throws
-
 ```
 
 ## 5. Bounded Context: Identity & Access Management
@@ -702,6 +787,9 @@ classDiagram
         +with(input) User
         +updateAuthenticationPair(email, newPassword) void
         +verifyPassword(plainPassword) boolean
+        +inactivate() void
+        +activate() void
+        +toSnapshot() UserProps
     }
 
     class UserRepository {
@@ -723,25 +811,30 @@ classDiagram
 
     class CreateUserService {
         -IamQueryFacade iamQueryFacade
+        -UserRepository userRepository
         +execute(input) any
     }
 
     class AuthenticateUserService {
         -any peopleManagementFacade
         -TokenSignerFacade tokenSignerFacade
+        -UserRepository userRepository
         +execute(input) any
     }
 
     class UpdateCredentialsService {
         -IamQueryFacade iamQueryFacade
+        -UserRepository userRepository
         +execute(input) any
     }
 
     class InactivateUserService {
+        -UserRepository userRepository
         +execute(input) any
     }
 
     class ActivateUserService {
+        -UserRepository userRepository
         +execute(input) any
     }
 
@@ -790,13 +883,17 @@ classDiagram
     IamFacade --> InactivateUserService : delegates
     IamFacade --> ActivateUserService : delegates
     CreateUserService --> IamQueryFacade : queries
-    UpdateCredentialsService --> IamQueryFacade : queries
+    CreateUserService --> UserRepository : persists
+    AuthenticateUserService --> UserRepository : reads
     AuthenticateUserService --> TokenSignerFacade : signs token
+    UpdateCredentialsService --> IamQueryFacade : queries
+    UpdateCredentialsService --> UserRepository : persists
+    InactivateUserService --> UserRepository : persists
+    ActivateUserService --> UserRepository : persists
     CreateUserService ..> IamDomainError : throws
     UpdateCredentialsService ..> IamDomainError : throws
     InactivateUserService ..> IamDomainError : throws
     ActivateUserService ..> IamDomainError : throws
-
 ```
 
 ## 6. Bounded Context: Academic Catalog
@@ -808,6 +905,13 @@ classDiagram
     class CourseStatus {
         ACTIVE
         INACTIVE
+    }
+
+    class ClassroomGroupStatus {
+        OPEN
+        IN_PROGRESS
+        CLOSED
+        CANCELED
     }
 
     class SubjectProps {
@@ -866,7 +970,7 @@ classDiagram
         +int maxCapacity
         +int enrolledCount
         +any[] offerings
-        +string status
+        +ClassroomGroupStatus status
         +int version
         +datetime createdAt
         +datetime updatedAt
@@ -931,7 +1035,6 @@ classDiagram
 
     class AcademicCatalogFacade {
         -CourseRepository courseRepository
-        -any subjectRepository
         -ClassroomGroupRepository classroomGroupRepository
         +validateEnrollmentSelection(input) any
         +reserveClassroomSeat(input) any
@@ -968,6 +1071,7 @@ classDiagram
     Course "1" --> "0..*" Subject : contains
     Subject --> SubjectProps : composes
     ClassroomGroup --> ClassroomGroupProps : composes
+    ClassroomGroup --> ClassroomGroupStatus : uses
     ClassroomGroup ..> CreateClassroomGroupInput : creates from
     CourseRepository <|.. DrizzleORMCourseRepository : implements
     ClassroomGroupRepository <|.. DrizzleORMClassroomGroupRepository : implements
@@ -975,7 +1079,6 @@ classDiagram
     DrizzleORMClassroomGroupRepository --> ClassroomGroup : rehydrates
     AcademicCatalogFacade --> CourseRepository : reads
     AcademicCatalogFacade --> ClassroomGroupRepository : reads/writes
-
 ```
 
 ## 7. Bounded Context: Reports
@@ -1009,6 +1112,7 @@ classDiagram
         ReportProcessingStarted
         ReportCompleted
         ReportFailed
+        ReportExpired
     }
 
     class ReportProps {
@@ -1075,6 +1179,7 @@ classDiagram
         -any academicCatalogFacade
         -any reportsQueryFacade
         -any reportRendererFacade
+        -ReportRepository reportRepository
         +execute(input) any
     }
 
@@ -1082,21 +1187,25 @@ classDiagram
         -any reportsDataExtractorFacade
         -any reportRendererFacade
         -any storageFacade
+        -ReportRepository reportRepository
         +execute(input) any
     }
 
     class CompleteOrFailReportService {
         -any storageFacade
+        -ReportRepository reportRepository
         +execute(input) any
     }
 
     class DownloadReportService {
         -any storageFacade
+        -ReportRepository reportRepository
         +execute(input) any
     }
 
     class ExpireReportService {
         -any storageFacade
+        -ReportRepository reportRepository
         +execute(input) any
     }
 
@@ -1120,10 +1229,14 @@ classDiagram
     Report ..> ReportEvent : emits
     ReportRepository <|.. DrizzleORMReportRepository : implements
     DrizzleORMReportRepository --> Report : rehydrates
+    RequestReportService --> ReportRepository : persists
+    ProcessReportJobService --> ReportRepository : persists
+    CompleteOrFailReportService --> ReportRepository : persists
+    DownloadReportService --> ReportRepository : reads
+    ExpireReportService --> ReportRepository : persists
     RequestReportService ..> ReportsDomainError : throws
     ProcessReportJobService ..> ReportsDomainError : throws
     CompleteOrFailReportService ..> ReportsDomainError : throws
     DownloadReportService ..> ReportsDomainError : throws
     ExpireReportService ..> ReportsDomainError : throws
-
 ```

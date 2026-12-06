@@ -2,7 +2,7 @@
 
 > **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
 
-Este documento apresenta uma visão geral dos casos de uso do **Singular** com base nos perfis de acesso (RBAC), fluxos operacionais e processos automatizados descritos na especificação técnica, organizado com maior espaçamento e agrupamento por domínio para facilitar a leitura das conexões.
+Este documento apresenta uma visão geral dos casos de uso do **Singular** reconciliada com os perfis de acesso (RBAC), contratos da API REST, regras de domínio e processos automatizados do sistema.
 
 ```mermaid
 %%{init: {
@@ -18,6 +18,7 @@ flowchart LR
     subgraph Atores ["Atores do Sistema"]
         direction TB
         Guest["Usuário Não Autenticado"]
+        AuthUser["Usuário Autenticado"]
         Student["Aluno"]
         Teacher["Professor"]
         Staff["Funcionário da Secretaria"]
@@ -26,11 +27,13 @@ flowchart LR
     end
 
     %% Coluna Central / Direita: Casos de Uso Agrupados por Domínio
+    subgraph CasosDeUso ["Casos de Uso"]
         direction TB
 
         subgraph Acesso ["Acesso, Usuários e Pessoas"]
             direction LR
-            UC_Auth(["Autenticar Usuário"])
+            UC_Auth(["Autenticar e Encerrar Sessão"])
+            UC_UpdateCreds(["Atualizar Credenciais Próprias"])
             UC_ManageUsers(["Gerenciar Contas e Credenciais"])
             UC_ManageMembers(["Gerenciar Cadastros e Vínculos"])
         end
@@ -75,9 +78,14 @@ flowchart LR
             UC_ProcessReport(["Processar em Lotes (Worker)"])
             UC_ExpireReport(["Expirar Relatórios (Noturno)"])
         end
+    end
 
     %% Conexões — Usuário Não Autenticado
     Guest --> UC_Auth
+
+    %% Conexões — Usuário Autenticado (Sessão e Credenciais Próprias)
+    AuthUser --> UC_Auth
+    AuthUser --> UC_UpdateCreds
 
     %% Conexões — Aluno
     Student --> UC_LockEnroll
@@ -105,6 +113,7 @@ flowchart LR
     Staff --> UC_LockEnroll
     Staff --> UC_ViewEnroll
     Staff --> UC_RecordAtt
+    Staff --> UC_RequestJust
     Staff --> UC_ReviewJust
     Staff --> UC_ViewAtt
     Staff --> UC_RequestReport
@@ -113,11 +122,21 @@ flowchart LR
     %% Conexões — Coordenador Pedagógico
     Coord --> UC_ManageCourses
     Coord --> UC_ManageClassrooms
+    Coord --> UC_CreateEnroll
+    Coord --> UC_EditEnrollSubjects
+    Coord --> UC_LockEnroll
     Coord --> UC_CancelEnroll
     Coord --> UC_ConcludeEnroll
+    Coord --> UC_ViewEnroll
+    Coord --> UC_LessonMaterials
+    Coord --> UC_MarkTaught
     Coord --> UC_ScheduleLesson
     Coord --> UC_CancelLesson
+    Coord --> UC_ViewLesson
+    Coord --> UC_RecordAtt
+    Coord --> UC_RequestJust
     Coord --> UC_ReviewJust
+    Coord --> UC_ViewAtt
     Coord --> UC_RequestReport
     Coord --> UC_DownloadReport
 

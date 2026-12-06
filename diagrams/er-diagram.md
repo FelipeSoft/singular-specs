@@ -2,9 +2,9 @@
 
 > **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
 
-Este documento apresenta o **Diagrama Entidade-Relacionamento (DER)** em **Mermaid** (`erDiagram`) derivado do schema PostgreSQL corrigido (`02-database-schema.md`), organizado por *Bounded Context* para facilitar a leitura das tabelas, chaves, índices e vínculos.
+Este documento apresenta o **Diagrama Entidade-Relacionamento (DER)** em **Mermaid** (`erDiagram`) derivado do schema PostgreSQL reconciliado (`02-database-schema_2.md`), organizado por *Bounded Context* e incluindo a visão das referências lógicas inter-contextos.
 
-> **Nota sobre isolamento entre Bounded Contexts (ADR-002):** As relações intra-contexto possuem `FK` explícita no banco (`||--o{`), enquanto as referências inter-contextos são lógicas (`UUID` sem constraint `FOREIGN KEY` cruzada), representadas de forma pontilhada/descritiva para manter o desacoplamento entre módulos.
+> **Nota sobre isolamento entre Bounded Contexts (ADR-002):** As relações intra-contexto possuem `FK` explícita no banco (`||--o{`), enquanto as referências inter-contextos são lógicas (`UUID` sem constraint `FOREIGN KEY` cruzada), representadas com relação não identificadora (`||..o{` / `||..o|`) para manter o desacoplamento entre módulos.
 
 ## 1. Identity & Access Management (IAM)
 
@@ -101,7 +101,7 @@ erDiagram
     SUBJECTS {
         uuid subject_id PK
         uuid course_id FK
-        varchar name UK
+        varchar name
         int workload_hours
         int sort_key
         uuid_array prerequisite_subject_ids
@@ -127,7 +127,7 @@ erDiagram
         uuid classroom_group_id PK,FK
         uuid subject_id PK,FK
         uuid teacher_id
-        varchar schedule_slot UK
+        varchar schedule_slot
         timestamptz created_at
         timestamptz updated_at
     }
@@ -231,8 +231,8 @@ erDiagram
     ATTENDANCES {
         uuid attendance_id PK
         attendance_status status
-        uuid lesson_id UK
-        uuid member_id UK
+        uuid lesson_id
+        uuid member_id
         uuid idempotency_key UK
         timestamptz created_at
         timestamptz updated_at
