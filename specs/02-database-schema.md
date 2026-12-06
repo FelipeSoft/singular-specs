@@ -1,6 +1,6 @@
 # Schema PostgreSQL — Singular
 
-Este arquivo contém o DDL completo do PostgreSQL alinhado aos 7 *Bounded Contexts* do modelo de domínio e às decisões arquiteturais (ADRs 003, 004, 006, 008 e 009).
+Este arquivo contém o DDL completo do PostgreSQL alinhado aos 7 *Bounded Contexts* do modelo de domínio e às decisões arquiteturais (ADRs 002, 003, 004, 006, 008 e 009).
 
 ```sql
 -- ============================================================================
@@ -121,6 +121,20 @@ CREATE TABLE users (
 
 CREATE INDEX idx_users_role_status ON users (role, status);
 
+CREATE TABLE iam_audit_events (
+    event_id        UUID PRIMARY KEY, -- UUIDv7
+    user_id         UUID NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    event_type      VARCHAR(60) NOT NULL,
+    previous_status user_status,
+    new_status      user_status NOT NULL,
+    actor_id        UUID NOT NULL,
+    correlation_id  UUID NOT NULL,
+    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_iam_audit_events_user_id ON iam_audit_events (user_id, occurred_at);
+
 
 -- ============================================================================
 -- 3. BOUNDED CONTEXT: PEOPLE MANAGEMENT
@@ -129,8 +143,8 @@ CREATE INDEX idx_users_role_status ON users (role, status);
 CREATE TABLE members (
     member_id               UUID PRIMARY KEY, -- UUIDv7
     user_id                 UUID UNIQUE, -- Referência lógica ao BC IAM (sem FK cruzada)
-    cpf                     VARCHAR(11) NOT NULL UNIQUE,
-    cnpj                    VARCHAR(14) UNIQUE,
+    cpf                     VARCHAR(11) NOT NULL UNIQUE, -- Normalizado sem máscara (11 dígitos)
+    cnpj                    VARCHAR(14) UNIQUE, -- Normalizado sem máscara (14 dígitos)
     phone_country_code      VARCHAR(5) NOT NULL,
     phone_area_code         VARCHAR(5) NOT NULL,
     phone_number            VARCHAR(15) NOT NULL,
@@ -140,7 +154,7 @@ CREATE TABLE members (
     address_complement      VARCHAR(120),
     address_neighborhood    VARCHAR(120) NOT NULL,
     address_city            VARCHAR(120) NOT NULL,
-    address_state           VARCHAR(50) NOT NULL,
+    address_state           VARCHAR(50) NOT NULL, -- Ex.: 'SP'
     address_zip_code        VARCHAR(15) NOT NULL,
     address_country         VARCHAR(60) NOT NULL,
     status                  member_status NOT NULL DEFAULT 'ACTIVE',
@@ -152,19 +166,35 @@ CREATE TABLE members (
 
 CREATE INDEX idx_members_affiliation_status ON members (member_affiliation_type, status);
 
+CREATE TABLE member_audit_events (
+    event_id        UUID PRIMARY KEY, -- UUIDv7
+    member_id       UUID NOT NULL REFERENCES members(member_id) ON DELETE RESTRICT,
+    event_type      VARCHAR(60) NOT NULL,
+    previous_status member_status,
+    new_status      member_status NOT NULL,
+    reason          TEXT,
+    actor_id        UUID NOT NULL,
+    correlation_id  UUID NOT NULL,
+    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_member_audit_events_member_id ON member_audit_events (member_id, occurred_at);
+
 
 -- ============================================================================
 -- 4. BOUNDED CONTEXT: ACADEMIC CATALOG
 -- ============================================================================
 
 CREATE TABLE courses (
-    course_id       UUID PRIMARY KEY, -- UUIDv7
-    name            VARCHAR(200) NOT NULL,
-    description     TEXT,
-    status          course_status NOT NULL DEFAULT 'ACTIVE',
-    idempotency_key UUID UNIQUE, -- ADR-009
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    course_id           UUID PRIMARY KEY, -- UUIDv7
+    name                VARCHAR(200) NOT NULL,
+    description         TEXT,
+    total_workload_hours INTEGER NOT NULL DEFAULT 0 CHECK (total_workload_hours >= 0),
+    status              course_status NOT NULL DEFAULT 'ACTIVE',
+    idempotency_key     UUID UNIQUE, -- ADR-009
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE subjects (
@@ -213,6 +243,20 @@ CREATE TABLE classroom_subject_offerings (
 
 CREATE INDEX idx_offerings_teacher_id ON classroom_subject_offerings (teacher_id);
 
+CREATE TABLE catalog_audit_events (
+    event_id        UUID PRIMARY KEY, -- UUIDv7
+    aggregate_type  VARCHAR(40) NOT NULL, -- 'COURSE' ou 'CLASSROOM_GROUP'
+    aggregate_id    UUID NOT NULL,
+    event_type      VARCHAR(60) NOT NULL,
+    details         JSONB NOT NULL DEFAULT '{}'::jsonb,
+    actor_id        UUID NOT NULL,
+    correlation_id  UUID NOT NULL,
+    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_catalog_audit_events_aggregate ON catalog_audit_events (aggregate_type, aggregate_id, occurred_at);
+
 
 -- ============================================================================
 -- 5. BOUNDED CONTEXT: ENROLLMENTS
@@ -224,7 +268,7 @@ CREATE TABLE enrollments (
     student_id          UUID NOT NULL, -- Referência lógica ao Member (STUDENT) do BC People Management
     course_id           UUID NOT NULL, -- Referência lógica ao Course do BC Academic Catalog
     classroom_group_id  UUID NOT NULL, -- Referência lógica ao ClassroomGroup do BC Academic Catalog
-    subject_ids         UUID[] NOT NULL DEFAULT '{}', -- Lista de Subject IDs cursados na matrícula
+    subject_ids         UUID[] NOT NULL DEFAULT '{}' CHECK (cardinality(subject_ids) > 0), -- Disciplinas cursadas na matrícula
     sort_key            INTEGER NOT NULL CHECK (sort_key >= 1),
     status_reason       TEXT,
     idempotency_key     UUID UNIQUE, -- ADR-009
@@ -235,6 +279,11 @@ CREATE TABLE enrollments (
 -- Índices compostos definidos na Seção 7.3 (Atendimento ao RNF de 500 ms)
 CREATE INDEX idx_enrollments_student_sort_key ON enrollments (student_id, sort_key);
 CREATE INDEX idx_enrollments_classroom_status ON enrollments (classroom_group_id, status);
+
+-- Impede matrícula duplicada ativa ou pendente para o mesmo aluno na mesma turma e período (sort_key)
+CREATE UNIQUE INDEX uq_enrollments_active_or_pending_per_term
+    ON enrollments (student_id, classroom_group_id, sort_key)
+    WHERE status IN ('PENDING', 'ACTIVE');
 
 -- Tabela de eventos/auditoria imutável para transições de estado e idempotência de updates (ADR-009)
 CREATE TABLE enrollment_events (
@@ -279,6 +328,21 @@ CREATE TABLE lessons (
 CREATE INDEX idx_lessons_classroom_date ON lessons (classroom_group_id, scheduled_for, status);
 CREATE INDEX idx_lessons_teacher_date ON lessons (member_id, scheduled_for);
 
+CREATE TABLE lesson_events (
+    event_id        UUID PRIMARY KEY, -- UUIDv7
+    lesson_id       UUID NOT NULL REFERENCES lessons(lesson_id) ON DELETE RESTRICT,
+    event_type      VARCHAR(60) NOT NULL,
+    previous_status lesson_status,
+    new_status      lesson_status NOT NULL,
+    reason          TEXT,
+    actor_id        UUID NOT NULL,
+    correlation_id  UUID NOT NULL,
+    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_lesson_events_lesson_id ON lesson_events (lesson_id, occurred_at);
+
 
 -- ============================================================================
 -- 7. BOUNDED CONTEXT: ATTENDANCE TRACKING
@@ -314,6 +378,11 @@ CREATE TABLE absence_justifications (
 CREATE INDEX idx_absence_justifications_attendance ON absence_justifications (attendance_id, status);
 CREATE INDEX idx_absence_justifications_status ON absence_justifications (status, created_at);
 
+-- Evita múltiplas justificativas PENDING ou APPROVED simultâneas para a mesma frequência
+CREATE UNIQUE INDEX uq_absence_justifications_active_per_attendance
+    ON absence_justifications (attendance_id)
+    WHERE status IN ('PENDING', 'APPROVED');
+
 -- Trilha de auditoria imutável para alterações de frequência e decisões de justificativa (Seção 3.2 e 7.4)
 CREATE TABLE attendance_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7
@@ -347,8 +416,10 @@ CREATE TABLE report_jobs (
     error_message           TEXT,
 
     -- Campos de controle de processamento em lotes e retomada (ADR-006)
-    last_processed_cursor   UUID, -- Cursor UUIDv7 do último lote de 250 registros processados
-    progress_percentage     SMALLINT NOT NULL DEFAULT 0 CHECK (progress_percentage >= 0 AND progress_percentage <= 100),
+    last_processed_cursor   INTEGER NOT NULL DEFAULT 0 CHECK (last_processed_cursor >= 0),
+    progress                INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0 AND progress <= 100),
+    claimed_by_worker_id    VARCHAR(120),
+    claimed_at              TIMESTAMPTZ,
 
     idempotency_key         UUID UNIQUE, -- ADR-009
     started_at              TIMESTAMPTZ,
@@ -367,11 +438,18 @@ CREATE INDEX idx_report_jobs_expires_at ON report_jobs (expires_at)
     WHERE status = 'COMPLETED';
 
 CREATE INDEX idx_report_jobs_requested_by ON report_jobs (requested_by_id, created_at DESC);
-```
 
-## Resumo das Regras Aplicadas no Schema
-* **Isolamento entre Bounded Contexts (ADR-002):** Chaves estrangeiras explícitas (`REFERENCES`) apenas entre tabelas do mesmo módulo; referências entre contextos distintos usam colunas `UUID` sem acoplamento relacional cruzado.
-* **Controle de Concorrência Otimista (ADR-003):** Coluna `version` na tabela `classroom_groups` aliada às constraints de capacidade (`enrolled_count <= max_capacity`).
-* **Índices Compostos e SLA de 500 ms (Seção 7.3 e ADR-004):** Índices B-Tree compostos nas consultas críticas (`(student_id, sort_key)`, `(classroom_group_id, status)`, `(lesson_id, member_id)`).
-* **Fila e Checkpoints (ADR-006):** Tabela `report_jobs` com `last_processed_cursor`, `progress_percentage` e índice parcial para consumo via `SELECT ... FOR UPDATE SKIP LOCKED`.
-* **Chaves Primárias UUIDv7 (ADR-008) e Idempotência (ADR-009):** Todas as chaves primárias em `UUID` gerado na aplicação e colunas `idempotency_key UUID UNIQUE` nas tabelas principais e de eventos imutáveis.
+CREATE TABLE report_events (
+    event_id        UUID PRIMARY KEY, -- UUIDv7
+    report_id       UUID NOT NULL REFERENCES report_jobs(report_id) ON DELETE RESTRICT,
+    event_type      VARCHAR(60) NOT NULL,
+    previous_status report_status,
+    new_status      report_status NOT NULL,
+    details         TEXT,
+    actor_id        UUID,
+    correlation_id  UUID NOT NULL,
+    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_report_events_report_id ON report_events (report_id, occurred_at);
