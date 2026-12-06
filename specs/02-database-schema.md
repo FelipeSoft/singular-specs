@@ -289,6 +289,7 @@ CREATE TABLE attendances (
     status          attendance_status NOT NULL DEFAULT 'PENDING',
     lesson_id       UUID NOT NULL, -- Referência lógica ao Lesson do BC Lessons
     member_id       UUID NOT NULL, -- Referência lógica ao Member (STUDENT) do BC People Management
+    idempotency_key UUID UNIQUE, -- ADR-009
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 

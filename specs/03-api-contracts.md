@@ -911,8 +911,20 @@
   }
   ```
 * **Respostas:**
-  * `200 OK`: Volume **< 1.000 registros**; arquivo processado de forma síncrona e retornado imediatamente (ou link direto).
-  * `202 Accepted`: Volume **≥ 1.000 registros**; job enfileirado no PostgreSQL (`report_jobs`) para processamento assíncrono em lotes de 250 linhas (ADR-006).
+  * `200 OK`: Volume **< 1.000 registros**; arquivo processado de forma síncrona, salvo no Amazon S3 e retornado imediatamente no contrato padrão JSON com `status: "COMPLETED"` e `downloadUrl` pronta para abertura/download no navegador.
+    ```json
+    {
+      "reportId": "0195a1b2-c3d4-7000-8000-000000000999",
+      "type": "ATTENDANCE_SHEET",
+      "format": "PDF",
+      "status": "COMPLETED",
+      "progressPercentage": 100,
+      "downloadUrl": "https://amazonaws.com...",
+      "expiresInSeconds": 300,
+      "createdAt": "2026-12-05T17:30:00.000Z"
+    }
+    ```
+  * `202 Accepted`: Volume **≥ 1.000 registros**; job enfileirado no PostgreSQL (`report_jobs`) para processamento assíncrono em lotes de 250 linhas (ADR-006), retornando o mesmo contrato JSON com `status: "PENDING"` e `downloadUrl: null` para o frontend iniciar o *polling* em `GET /api/v1/reports/:reportId`.
     ```json
     {
       "reportId": "0195a1b2-c3d4-7000-8000-000000000999",
@@ -920,12 +932,16 @@
       "format": "PDF",
       "status": "PENDING",
       "progressPercentage": 0,
+      "downloadUrl": null,
+      "expiresInSeconds": null,
       "createdAt": "2026-12-05T17:30:00.000Z"
     }
     ```
   * `403 Forbidden`: Professor solicitando relatório de turma/disciplina sem vínculo docente.
 * **Efeitos no Domínio:**
-  * Cria agregado `Report` (`UUIDv7`) em `PENDING`, emite `ReportRequested` e dispara o worker assíncrono com checkpoints no PostgreSQL.
+  * Cria agregado `Report` (`UUIDv7`) em `PENDING`.
+  * Se o volume estimado for `< 1.000` registros, executa `startProcessing()` e `complete()` na mesma requisição, gravando o arquivo no S3 e devolvendo a URL pré-assinada no `200 OK`.
+  * Se for `≥ 1.000` registros, emite `ReportRequested` e dispara o worker assíncrono com checkpoints no PostgreSQL, respondendo `202 Accepted`.
 
 ---
 
