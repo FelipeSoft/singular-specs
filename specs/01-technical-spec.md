@@ -325,7 +325,7 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Retorna o horário de término da aula.
 * `+ get lessonDurationMinutes(): int`  
   Retorna a duração total da aula em minutos.
-* `+ get fileIds(): int`  
+* `+ get fileIds(): string[]`  
   Retorna os identificadores dos arquivos anexados na aula (materiais).
 * `+ get createdAt(): datetime`  
   Retorna a data e a hora em que o registro da aula foi criado.
@@ -412,7 +412,7 @@ Contexto delimitado responsável pelo registro diário de chamada, cálculo de f
   Marca o aluno com falta justificada.
 * `+ get attendanceId(): string`  
   Retorna o identificador único da frequência.
-* `+ get status(): string`  
+* `+ get status(): AttendanceStatus`  
   Retorna o status da frequência.
 * `+ get lessonId(): string`  
   Retorna o identificador da aula vinculada.
@@ -476,8 +476,6 @@ Contexto delimitado responsável pelo registro diário de chamada, cálculo de f
   Retorna o identificador único da justificativa.
 * `+ get attendanceId(): string`  
   Retorna o identificador da frequência vinculada.
-* `+ get attendanceId(): string`  
-  Retorna o status atual da justificativa.
 * `+ get fileId(): string`  
   Retorna o identificador do arquivo anexado na justificativa.
 * `+ get reason(): string`  
@@ -508,14 +506,14 @@ Contexto delimitado responsável pelo registro diário de chamada, cálculo de f
 * `+ updatedAt: datetime`  
   Data e hora da última atualização da frequência.
 
-### 4.3.6 CreateAbsenceJustificationInput `«DTO»`
+### 4.3.7 CreateAbsenceJustificationInput `«DTO»`
 #### Atributos
 * `+ fileId: string | null`  
   Identificador único do arquivo para comprovar justificativa de falta do aluno.
 * `+ reason: string`  
   Motivo da falta do aluno.
 
-### 4.3.6 AbsenceJustificationStatus `«Enum»`
+### 4.3.8 AbsenceJustificationStatus `«Enum»`
 #### Valores
 * `PENDING`  
   Justificativa pendente aprovação/reprovação.
