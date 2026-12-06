@@ -753,6 +753,38 @@ Filtro opcional por chave numérica de período/semestre.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
 
+### 4.1.19 EnrollmentsDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'Enrollments'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de matrícula (ex.: `'ENROLLMENT_NOT_FOUND'`, `'ENROLLMENT_INVALID_STATE_TRANSITION'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static notFound(enrollmentId: string): EnrollmentsDomainError`
+Cria erro `404` (`ENROLLMENT_NOT_FOUND`) quando uma matrícula (`enrollmentId`) não é encontrada no repositório de *Enrollments*.
+* `+ static duplicateEnrollmentInTerm(studentId: string, classroomGroupId: string, sortKey: string): EnrollmentsDomainError`
+Cria erro `409` (`ENROLLMENT_DUPLICATE_IN_TERM`) quando já existe uma matrícula `PENDING` ou `ACTIVE` para o aluno na turma/período (`sortKey`) informado.
+* `+ static invalidStateTransition(currentStatus: string, targetAction: string): EnrollmentsDomainError`
+Cria erro `409` (`ENROLLMENT_INVALID_STATE_TRANSITION`) quando uma operação ou transição de estado viola a máquina de estados da matrícula ou tenta alterar uma matrícula em estado terminal/incompatível.
+* `+ static optimisticLockConflict(classroomGroupId: string): EnrollmentsDomainError`
+Cria erro `409` (`ENROLLMENT_OPTIMISTIC_LOCK_CONFLICT`) quando ocorre conflito de versão concorrente ao reservar ou liberar vaga durante o fluxo de matrícula.
+* `+ static studentNotEligible(studentId: string): EnrollmentsDomainError`
+Cria erro `422` (`ENROLLMENT_STUDENT_NOT_ELIGIBLE`) quando o aluno não existe, está inativo ou não possui vínculo elegível de estudante (`STUDENT`) em *People Management*.
+* `+ static classroomOrCourseUnavailable(classroomGroupId: string): EnrollmentsDomainError`
+Cria erro `422` (`ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE`) quando o curso está inativo, a turma está indisponível/fechada/cancelada ou não há vagas disponíveis (`availableSeats === 0`).
+* `+ static subjectsValidationFailed(reasons: string[]): EnrollmentsDomainError`
+Cria erro `422` (`ENROLLMENT_SUBJECTS_VALIDATION_FAILED`) quando a seleção de disciplinas falha por oferta inválida, pré-requisito não atendido, conflito de horário (`scheduleSlot`) ou violação da quantidade mínima de disciplinas/créditos.
+* `+ static closurePrerequisitesNotMet(reasons: string[]): EnrollmentsDomainError`
+Cria erro `422` (`ENROLLMENT_CLOSURE_PREREQUISITES_NOT_MET`) quando o encerramento/consolidação da matrícula esbarra em pendências acadêmicas ou de frequência (como aulas `SCHEDULED` ou chamadas `PENDING`).
+
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
 
@@ -1329,6 +1361,34 @@ Indica se o aluno possui vínculo válido/elegível para acessar os detalhes ou 
 * `+ reason: string | null`
 Motivo da negação quando `hasAccess` for `false` (ex.: aula inexistente, fora da turma/disciplina ou sem vínculo ativo do aluno).
 
+### 4.2.16 LessonsDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'Lessons'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de aula ou material didático (ex.: `'LESSON_NOT_FOUND'`, `'LESSON_SCHEDULE_CONFLICT'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static notFound(lessonId: string): LessonsDomainError`
+Cria erro `404` (`LESSON_NOT_FOUND`) quando uma aula (`lessonId`) não é encontrada no repositório de *Lessons*.
+* `+ static materialNotFound(lessonId: string, fileId: string): LessonsDomainError`
+Cria erro `404` (`LESSON_MATERIAL_NOT_FOUND`) quando o anexo (`fileId`) associado à aula (`lessonId`) não é encontrado ou já foi removido.
+* `+ static invalidStateTransition(currentStatus: string, targetAction: string): LessonsDomainError`
+Cria erro `409` (`LESSON_INVALID_STATE_TRANSITION`) quando uma transição de estado ou operação viola a máquina de estados da aula ou tenta alterar uma aula já concluída (`TAUGHT`) ou cancelada (`CANCELED`).
+* `+ static scheduleConflict(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
+Cria erro `409` (`LESSON_SCHEDULE_CONFLICT`) quando há sobreposição de horário no mesmo dia e intervalo para a turma ou para o docente responsável.
+* `+ static outsideOperatingHours(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
+Cria erro `422` (`LESSON_OUTSIDE_OPERATING_HOURS`) quando o agendamento ou ajuste de horário ocorre fora do expediente escolar permitido (segunda a sexta das 07h às 17h, sábado das 07h às 14h, sem aulas aos domingos) ou com duração inválida.
+* `+ static futureLessonCannotBeTaught(lessonId: string, scheduledFor: string): LessonsDomainError`
+Cria erro `422` (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`) quando há tentativa de marcar como realizada (`TAUGHT`) uma aula agendada para data/hora futura.
+
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
 
@@ -1707,55 +1767,6 @@ Lista paginada com os registros de frequência, percentual acumulado e alerta de
 Total de registros encontrados no filtro.
 
 
-### 4.2.13 LessonRepository `«Repository Interface»`
-
-#### Métodos
-
-* `+ findById(lessonId: string): Promise<Lesson null |>`
-Busca uma aula pelo identificador único (`UUIDv7`) e reidrata a entidade via `Lesson.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson null |>`
-Busca uma aula previamente agendada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicidade em retentativas.
-* `+ findConflictingLessons(params: LessonScheduleConflictQuery): Promise<Lesson[]>`
-Busca aulas em estado `SCHEDULED` ou `TAUGHT` na mesma data (`scheduledFor`) com sobreposição de horário (`startTime` / `endTime`) para a mesma turma (`classroomGroupId`) ou mesmo docente (`memberId`).
-* `+ findTaughtHistory(filter: TaughtLessonsHistoryFilter): Promise<{ items: Lesson[]; totalItems: number; totalWorkloadMinutes: number }>`
-Consulta de forma paginada as aulas ministradas (`TAUGHT`) com filtros opcionais e cálculo da carga horária total agregada em minutos.
-* `+ hasScheduledLessonsByClassroomAndSubject(classroomGroupId: string, subjectId?: string): Promise<boolean>`
-Verifica se existem aulas ainda em estado `SCHEDULED` para a turma (e opcionalmente disciplina) informada.
-* `+ hasLessonsBySubject(subjectId: string): Promise<boolean>`
-Verifica se a disciplina possui aulas vinculadas no histórico ou cronograma.
-* `+ create(lesson: Lesson, auditMetadata: LessonAuditMetadata): Promise<Lesson>`
-Persiste o snapshot inicial da aula (`toSnapshot()`) com `idempotencyKey` e o registro de auditoria correspondente.
-* `+ save(lesson: Lesson, auditMetadata?: LessonAuditMetadata): Promise<void>`
-Persiste alterações de estado, agendamento, anexos ou conteúdo da aula (`toSnapshot()`) e registra auditoria quando aplicável.
-
-### 4.2.14 DrizzleORMLessonRepository `«Repository Implementation»`
-
-#### Atributos
-
-* `- db: DrizzleDatabase`
-Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao PostgreSQL.
-
-#### Métodos
-
-* `+ findById(lessonId: string): Promise<Lesson null |>`
-Consulta a tabela `lessons` (e anexos vinculados) pelo `lesson_id` e reidrata via `Lesson.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson null |>`
-Consulta a coluna `idempotency_key` única na tabela `lessons` e reidrata via `Lesson.with(snapshot)` se já existir.
-* `+ findConflictingLessons(params: LessonScheduleConflictQuery): Promise<Lesson[]>`
-Executa consulta SQL via Drizzle filtrando `scheduled_for`, status em `('SCHEDULED', 'TAUGHT')`, sobreposição de intervalo de horário e igualdade de `classroom_group_id` ou `member_id` (excluindo `excludeLessonId` quando informado).
-* `+ findTaughtHistory(filter: TaughtLessonsHistoryFilter): Promise<{ items: Lesson[]; totalItems: number; totalWorkloadMinutes: number }>`
-Executa consulta filtrada por `status = 'TAUGHT'` com `LIMIT` / `OFFSET` e agregação (`SUM(lesson_duration_minutes)`), reidratando os itens via `Lesson.with(snapshot)`.
-* `+ hasScheduledLessonsByClassroomAndSubject(classroomGroupId: string, subjectId?: string): Promise<boolean>`
-Verifica existência de registros com `status = 'SCHEDULED'` para `classroom_group_id` (e `subject_id`, se fornecido).
-* `+ hasLessonsBySubject(subjectId: string): Promise<boolean>`
-Consulta se existe ao menos um registro em `lessons` referenciando `subject_id`.
-* `+ create(lesson: Lesson, auditMetadata: LessonAuditMetadata): Promise<Lesson>`
-Insere o snapshot inicial da aula (`lesson.toSnapshot()`) na tabela `lessons` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e grava o evento de auditoria.
-* `+ save(lesson: Lesson, auditMetadata?: LessonAuditMetadata): Promise<void>`
-Atualiza os campos da tabela `lessons` via `lesson.toSnapshot()` e insere o registro imutável na tabela de auditoria quando `auditMetadata` é informado.
-
-Seguindo a numeração a partir de `### 4.2.14 DrizzleORMLessonRepository «Repository Implementation»` (mantendo a sequência numérica que você informou para a `AttendanceTrackingFacade` e o padrão de formatação da sua especificação), abaixo está a **`AttendanceTrackingFacade`** cobrindo o que `Enrollments` exige (`ConcludeEnrollmentService` verificando chamadas/registros `PENDING` e apurando frequência mínima regimental) e as demais costuras mapeadas (`Lessons` ao marcar aula como ministrada ou cancelar aula):
-
 ### 4.2.15 AttendanceTrackingFacade `«Facade»`
 
 #### Atributos
@@ -1831,6 +1842,38 @@ Identificador de correlação da requisição.
 Identificador da aula processada.
 * `+ canceledOrClearedCount: number`
 Quantidade de pendências de chamada removidas ou encerradas por cancelamento da aula.
+
+### 4.2.16 AttendanceTrackingDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'AttendanceTracking'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de frequência ou justificativa de falta (ex.: `'ATTENDANCE_NOT_FOUND'`, `'ATTENDANCE_INVALID_TRANSITION'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static attendanceNotFound(attendanceId: string): AttendanceTrackingDomainError`
+Cria erro `404` (`ATTENDANCE_NOT_FOUND`) quando o registro de frequência (`attendanceId`) não é encontrado no repositório de *Attendance Tracking*.
+* `+ static justificationNotFound(absenceJustificationId: string): AttendanceTrackingDomainError`
+Cria erro `404` (`ABSENCE_JUSTIFICATION_NOT_FOUND`) quando a justificativa de falta (`absenceJustificationId`) não é encontrada no repositório de *Attendance Tracking*.
+* `+ static lessonNotTaught(lessonId: string): AttendanceTrackingDomainError`
+Cria erro `409` (`ATTENDANCE_LESSON_NOT_TAUGHT`) quando há tentativa de lançar, inicializar ou manipular frequência de uma aula que ainda não foi marcada como realizada (`TAUGHT`) ou cujo estado é incompatível.
+* `+ static invalidAttendanceTransition(currentStatus: string, targetStatus: string): AttendanceTrackingDomainError`
+Cria erro `409` (`ATTENDANCE_INVALID_TRANSITION`) quando a transição de status do registro de frequência viola a máquina de estados ou tenta alterar um registro imutável/incompatível (como modificar `EXCUSED_ABSENCE` ou aplicar abono em `PRESENT`/`PENDING`).
+* `+ static pendingJustificationExists(attendanceId: string): AttendanceTrackingDomainError`
+Cria erro `409` (`ATTENDANCE_PENDING_JUSTIFICATION_EXISTS`) quando já existe justificativa `PENDING` ou `APPROVED` para a falta, ou quando uma retificação de frequência é bloqueada por justificativa pendente.
+* `+ static justificationAlreadyDecided(absenceJustificationId: string, currentStatus: string): AttendanceTrackingDomainError`
+Cria erro `409` (`ABSENCE_JUSTIFICATION_ALREADY_DECIDED`) quando há tentativa de aprovar ou rejeitar uma justificativa que já foi decidida (`APPROVED` ou `REJECTED`).
+* `+ static ineligibleStudentEnrollment(memberId: string, lessonId: string): AttendanceTrackingDomainError`
+Cria erro `422` (`ATTENDANCE_INELIGIBLE_STUDENT_ENROLLMENT`) quando o aluno (`memberId`) não possui matrícula `ACTIVE` válida na turma ou disciplina vinculada à aula (`lessonId`).
+* `+ static deadlineExceeded(operation: string): AttendanceTrackingDomainError`
+Cria erro `422` (`ATTENDANCE_DEADLINE_EXCEEDED`) quando a operação (`operation`, como lançamento, retificação sem autorização especial ou envio de justificativa) ultrapassa o prazo regimental permitido.
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
@@ -2466,6 +2509,34 @@ Identificador de correlação da requisição.
 * `+ member: MemberProps`
 Snapshot do membro com campos e dados sensíveis ajustados/mascarados conforme o perfil do ator e as regras de acesso/LGPD.
 
+### 4.4.16 PeopleManagementDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'PeopleManagement'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de membro ou vínculo organizacional (ex.: `'MEMBER_NOT_FOUND'`, `'MEMBER_DUPLICATE_RECORD'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static notFound(memberId: string): PeopleManagementDomainError`
+Cria erro `404` (`MEMBER_NOT_FOUND`) quando o membro (`memberId`) não é encontrado no repositório de *People Management*.
+* `+ static duplicateMember(fields: string[]): PeopleManagementDomainError`
+Cria erro `409` (`MEMBER_DUPLICATE_RECORD`) quando ocorre conflito de unicidade em campos de identificação do membro (como `cpf`, `cnpj`, `email` ou `userId`).
+* `+ static userAlreadyLinked(memberId: string, userId: string): PeopleManagementDomainError`
+Cria erro `409` (`MEMBER_USER_ALREADY_LINKED`) quando o membro (`memberId`) já possui conta de usuário (`userId`) vinculada ou quando o usuário já está associado a outro membro.
+* `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): PeopleManagementDomainError`
+Cria erro `409` (`MEMBER_INVALID_STATUS_TRANSITION`) quando a transição de status do membro viola as regras de estado ou quando o membro já se encontra no estado desejado (`ACTIVE` / `INACTIVE`).
+* `+ static incompatibleUserRole(role: string, affiliationType: string): PeopleManagementDomainError`
+Cria erro `422` (`MEMBER_INCOMPATIBLE_USER_ROLE`) quando o papel de acesso (`UserRole`) é incompatível com o tipo de vínculo (`memberAffiliationType`) ou quando a conta de usuário associada está inativa.
+* `+ static blockingFutureLessons(memberId: string, lessonIds: string[]): PeopleManagementDomainError`
+Cria erro `422` (`MEMBER_BLOCKING_FUTURE_LESSONS`) quando a inativação do docente (`memberId`) é bloqueada por existirem aulas agendadas (`SCHEDULED`) futuras sem substituto designado.
+
 ## 4.5 Bounded Context: Identity & Access Management
 Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
 
@@ -2913,6 +2984,30 @@ Identificador do usuário processado.
 Indica se o acesso foi reabilitado com sucesso (`status = ACTIVE`).
 * `+ status: UserStatus`
 Estado resultante da conta de usuário (`ACTIVE` ou `INACTIVE`).
+
+### 4.5.16 IamDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'Iam'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de identidade, credenciais ou acesso (ex.: `'IAM_USER_NOT_FOUND'`, `'IAM_EMAIL_ALREADY_IN_USE'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static userNotFound(userId: string): IamDomainError`
+Cria erro `404` (`IAM_USER_NOT_FOUND`) quando a conta de usuário (`userId`) não é encontrada no repositório de *IAM*.
+* `+ static emailAlreadyInUse(email: string): IamDomainError`
+Cria erro `409` (`IAM_EMAIL_ALREADY_IN_USE`) quando o endereço de e-mail informado já pertence a outra conta de usuário no *IAM*.
+* `+ static selfInactivationForbidden(userId: string): IamDomainError`
+Cria erro `409` (`IAM_SELF_INACTIVATION_FORBIDDEN`) quando o operador autenticado tenta inativar sua própria conta ativa.
+* `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): IamDomainError`
+Cria erro `409` (`IAM_INVALID_STATUS_TRANSITION`) quando a alteração de status da conta de usuário viola as regras de estado ou já se encontra no estado alvo (`ACTIVE` / `INACTIVE`).
 
 ## 4.6 Bounded Context: Academic Catalog
 Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
@@ -3827,6 +3922,46 @@ Lista de identificadores de disciplinas (`Subject`) dentro do escopo autorizado 
 * `+ reason: string | null`
 Motivo da restrição ou negação quando `isAuthorized` for `false`.
 
+### 4.6.31 AcademicCatalogDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'AcademicCatalog'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de curso, disciplina, grade curricular ou turma (ex.: `'ACADEMIC_CATALOG_COURSE_NOT_FOUND'`, `'ACADEMIC_CATALOG_OPTIMISTIC_LOCK_CONFLICT'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static courseNotFound(courseId: string): AcademicCatalogDomainError`
+Cria erro `404` (`ACADEMIC_CATALOG_COURSE_NOT_FOUND`) quando o curso (`courseId`) não é encontrado no repositório de *Academic Catalog*.
+* `+ static classroomNotFound(classroomGroupId: string): AcademicCatalogDomainError`
+Cria erro `404` (`ACADEMIC_CATALOG_CLASSROOM_NOT_FOUND`) quando a turma (`classroomGroupId`) não é encontrada no repositório de *Academic Catalog*.
+* `+ static subjectNotFound(courseId: string, subjectId: string): AcademicCatalogDomainError`
+Cria erro `404` (`ACADEMIC_CATALOG_SUBJECT_NOT_FOUND`) quando a disciplina (`subjectId`) não é encontrada na matriz curricular do curso (`courseId`).
+* `+ static duplicateCourseName(name: string): AcademicCatalogDomainError`
+Cria erro `409` (`ACADEMIC_CATALOG_DUPLICATE_COURSE_NAME`) quando já existe um curso ativo (`ACTIVE`) cadastrado com o mesmo nome (`name`).
+* `+ static duplicateSubjectName(courseId: string, name: string): AcademicCatalogDomainError`
+Cria erro `409` (`ACADEMIC_CATALOG_DUPLICATE_SUBJECT_NAME`) quando já existe uma disciplina com o mesmo nome (`name`) na matriz do curso (`courseId`).
+* `+ static scheduleSlotConflict(classroomGroupId: string, scheduleSlot: string): AcademicCatalogDomainError`
+Cria erro `409` (`ACADEMIC_CATALOG_SCHEDULE_SLOT_CONFLICT`) quando ocorre choque de horário (`scheduleSlot`) na turma (`classroomGroupId`) ou alocação conflitante de docente no mesmo período acadêmico.
+* `+ static invalidClassroomTransition(currentStatus: string, targetStatus: string): AcademicCatalogDomainError`
+Cria erro `409` (`ACADEMIC_CATALOG_INVALID_CLASSROOM_TRANSITION`) quando a mudança de status da turma viola a máquina de estados ou tenta executar operação incompatível com o estado atual.
+* `+ static optimisticLockConflict(classroomGroupId: string): AcademicCatalogDomainError`
+Cria erro `409` (`ACADEMIC_CATALOG_OPTIMISTIC_LOCK_CONFLICT`) quando há colisão de versão concorrente ao reservar ou liberar vaga (`reserveSeat` / `releaseSeat`) na turma (`classroomGroupId`).
+* `+ static courseOrClassroomInvalid(reason: string): AcademicCatalogDomainError`
+Cria erro `422` (`ACADEMIC_CATALOG_COURSE_OR_CLASSROOM_INVALID`) quando o curso está inativo para criação/alteração de turma ou matriz, ou quando a turma encontra-se em estado inválido para oferta ou reserva de vaga.
+* `+ static invalidPrerequisites(reasons: string[]): AcademicCatalogDomainError`
+Cria erro `422` (`ACADEMIC_CATALOG_INVALID_PREREQUISITES`) quando a definição de pré-requisitos referencia disciplina inexistente no curso, possui ordem (`sortKey`) posterior à disciplina dependente ou forma ciclo de dependência.
+* `+ static subjectInUse(subjectId: string, reasons: string[]): AcademicCatalogDomainError`
+Cria erro `422` (`ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando a remoção ou alteração da disciplina (`subjectId`) é bloqueada por ser pré-requisito de outra disciplina ou por possuir aulas/matrículas ativas vinculadas.
+* `+ static classroomTransitionBlocked(reason: string): AcademicCatalogDomainError`
+Cria erro `422` (`ACADEMIC_CATALOG_CLASSROOM_TRANSITION_BLOCKED`) quando a transição da turma é impedida por regra de negócio (como iniciar turma sem docente atribuído nas ofertas, encerrar com aulas/matrículas pendentes ou cancelar com matrículas ativas).
+
 ## 4.7 Bounded Context: Reports
 Contexto delimitado responsável pela solicitação, processamento assíncrono, rastreamento de status e disponibilização de todos os relatórios gerenciais e acadêmicos do sistema em formatos CSV ou PDF.
 
@@ -4195,6 +4330,32 @@ Consulta `report_jobs` com `status = 'COMPLETED'` e `expires_at <= referenceDate
 Insere o snapshot do relatório (`report.toSnapshot()`) em `report_jobs` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento de auditoria.
 * `+ save(report: Report, auditMetadata?: ReportAuditMetadata): Promise<void>`
 Atualiza os campos da tabela `report_jobs` via `report.toSnapshot()` (incluindo `file_url = null` quando `EXPIRED`) e grava o registro imutável na trilha de auditoria quando `auditMetadata` é informado.
+
+### 4.7.15 ReportsDomainError `«DomainError»`
+
+#### Atributos
+
+* `+ readonly context: string`
+Identificador do Bounded Context de origem do erro (`'Reports'`).
+* `+ readonly code: string`
+Código padronizado e legível por máquina que identifica a falha de domínio de geração, processamento, download ou expiração de relatório (ex.: `'REPORT_NOT_FOUND'`, `'REPORT_NOT_READY_FOR_DOWNLOAD'`).
+* `+ readonly title: string`
+Título curto e padronizado do erro para composição da resposta HTTP de erro.
+* `+ readonly statusCode: number`
+Código de status HTTP associado ao erro de domínio (`404`, `409`, `410` ou `422`), resolvido a partir da classificação do erro.
+
+#### Métodos
+
+* `+ static notFound(reportId: string): ReportsDomainError`
+Cria erro `404` (`REPORT_NOT_FOUND`) quando a solicitação ou registro de relatório (`reportId`) não é encontrado no repositório de *Reports*.
+* `+ static reportNotReadyForDownload(reportId: string, status: string): ReportsDomainError`
+Cria erro `409` (`REPORT_NOT_READY_FOR_DOWNLOAD`) quando o download do relatório (`reportId`) é solicitado enquanto o arquivo ainda está pendente (`PENDING`), em processamento (`PROCESSING`) ou falhou (`FAILED`).
+* `+ static invalidReportTransition(currentStatus: string, targetStatus: string): ReportsDomainError`
+Cria erro `409` (`REPORT_INVALID_REPORT_TRANSITION`) quando a transição de estado do relatório viola a máquina de estados ou tenta alterar um relatório em estado terminal/incompatível.
+* `+ static reportExpired(reportId: string): ReportsDomainError`
+Cria erro `410` (`REPORT_EXPIRED`) quando o arquivo do relatório (`reportId`) já ultrapassou o prazo de retenção (`expiresAt`) e foi expirado/removido do armazenamento (`EXPIRED`).
+* `+ static invalidReportParameters(reasons: string[]): ReportsDomainError`
+Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou filtros informados são inválidos, inconsistentes ou insuficientes para o tipo e formato de relatório solicitado.
 
 ---
 # 5. Contratos de Operação (Restrições e Garantias)
