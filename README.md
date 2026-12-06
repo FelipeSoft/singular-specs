@@ -48,7 +48,7 @@ Para manter a consistência arquitetural durante a geração de código assistid
 
 1. Mantenha este repositório clonado em uma pasta irmã ao repositório de backend (ex.: `../singular-specs`) ou referencie os arquivos diretamente no prompt do **Claude Code / Cursor**.
 2. Ao iniciar uma tarefa, instrua o agente a ler primeiro o [`ai-guidelines/AGENTS.md`](ai-guidelines/AGENTS.md) e o recorte específico do seu *Bounded Context* nos arquivos da pasta `specs/`.
-3. **Nunca gere um módulo inteiro em um único prompt.** Quebre a entrega em etapas pequenas (Domínio → Repositório → Service/Facade → Controller/Testes).
+3. **Nunca gere um módulo inteiro em um único prompt.** Quebre a entrega em etapas pequenas (Domínio → Repositório → Service/Facade → Controller → Testes).
 4. Revise todo o código gerado pela IA utilizando o checklist de auto-revisão antes de abrir o Pull Request no repositório de código.
 
 ---

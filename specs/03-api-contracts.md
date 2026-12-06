@@ -7,7 +7,7 @@
 - **Body Payload:**
   ```json
   {
-    "studentId": "01a2464b-f16f-77bc-afbb-2fe4c2721b26"
+    "studentId": "01a2464b-f16f-77bc-afbb-2fe4c2721b26",
     "courseId": "01a2464b-ff19-7710-854e-18cb3e3aae59",
     "classroomGroupId": "01a2464b-ff19-7710-854e-1d508137f8f2"
   }

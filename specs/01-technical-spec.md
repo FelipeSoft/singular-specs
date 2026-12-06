@@ -39,6 +39,7 @@
     - [4.6.1 Course «Aggregate Root»](#461-course-aggregate-root)
     - [4.6.2 ClassroomGroup «Aggregate Root»](#462-classroomgroup-aggregate-root)
     - [4.6.3 Subject «Entity»](#463-subject-entity)
+  - [4.7 Bounded Context: Reports](#47-bounded-context-reports)
 - [5. Contratos de Operação (Restrições e Garantias)](#5-contratos-de-operação-restrições-e-garantias)
   - [5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)](#51-contratos-de-matrículas-pré-condiçõesrestrições-e-pós-condiçõesgarantias)
   - [5.2 Contratos de Aulas](#52-contratos-de-aulas)
@@ -154,17 +155,17 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `+ removeSubject(subjectId: string): void`  
   Remove uma disciplina da matrícula do aluno, respeitando os limites mínimos de créditos/disciplinas do período.
 * `+ activate(): void`  
-  Realiza a ativação da matrícula (`PENDING` → `ACTIVE`).
+  Realiza a ativação da matrícula.
 * `+ cancel(reason: string): void`  
   Encerra definitivamente o ciclo de vida da matrícula, exigindo o registro do motivo do cancelamento.
 * `+ lock(reason?: string): void`  
-  Realiza o trancamento temporário da matrícula (`ACTIVE` → `LOCKED`), registrando motivo opcional.
+  Realiza o trancamento temporário da matrícula, registrando motivo opcional.
 * `+ reactivate(): void`  
-  Realiza a reativação da matrícula após um período de trancamento (`LOCKED` → `ACTIVE`).
+  Realiza a reativação da matrícula após um período de trancamento.
 * `+ complete(): void`  
-  Encerra o ciclo de vida da matrícula por conclusão e aprovação (`ACTIVE` → `COMPLETED`).
+  Encerra o ciclo de vida da matrícula por conclusão e aprovação.
 * `+ fail(): void`  
-  Encerra o ciclo de vida da matrícula devido a reprovação por nota ou frequência (`ACTIVE` → `FAILED`).
+  Encerra o ciclo de vida da matrícula devido a reprovação por nota ou frequência.
 * `+ get enrollmentId(): string`  
   Retorna o identificador único da matrícula.
 * `+ get status(): EnrollmentStatus`  
@@ -243,41 +244,407 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 #### Eventos Emitidos
 * `EnrollmentCreated` — Disparado na criação da matrícula (`PENDING`).
 * `EnrollmentActivated` — Disparado na ativação da matrícula (`ACTIVE`).
-* `EnrollmentLocked` — Disparado no trancamento (`LOCKED`), contendo `reason`.
-* `EnrollmentCanceled` — Disparado no cancelamento (`CANCELED`), contendo `reason` para liberação de vaga na `ClassroomGroup`.
+* `EnrollmentLocked` — Disparado no trancamento (`LOCKED`), contendo `statusReason`.
+* `EnrollmentCanceled` — Disparado no cancelamento (`CANCELED`), contendo `statusReason` para liberação de vaga na `ClassroomGroup`.
 * `EnrollmentCompleted` / `EnrollmentFailed` — Disparados no encerramento letivo.
-
----
 
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
 
 ### 4.2.1 Lesson `«Aggregate Root»`
-*(Detalhamento a ser preenchido com atributos de turma, disciplina, professor, data/horário, conteúdo planejado/ministrado, anexos e máquina de estados `SCHEDULED`, `TAUGHT`, `CANCELED`).*
+#### Atributos
+* `- props: LessonProps`  
+  Informações necessárias para compor uma aula.
 
----
+#### Métodos
+* `+ static create(input: CreateLessonInput): Lesson`  
+  Cria uma nova aula para uma disciplina e turma com status inicial `SCHEDULED` e identificador `UUIDv7`.
+* `+ static with(input: LessonProps): Lesson`  
+  Reidrata os dados atuais da aula a partir do banco de dados, caso a entidade já exista.
+* `+ teach(): void`  
+  Marca a aula como ministrada no banco de dados, saindo do status `SCHEDULED` para o `TAUGHT`.
+* `+ addFile(): void`  
+  Anexa um arquivo na aula (pode ser anexado mais de um arquivo na aula) que serve como material de aula.
+* `+ removeFile(fileId: string): void`  
+  Remove um arquivo dos anexos.
+* `+ cancel(): void`  
+  Marca a aula como cancelada no banco de dados, saindo do status `SCHEDULED` para o `CANCELED`.
+* `+ get lessonId(): string`  
+  Retorna o identificador único da aula (`UUIDv7`).
+* `+ get status(): LessonStatus`  
+  Retorna o estado atual da aula (`SCHEDULED`, `TAUGHT` ou `CANCELED`).
+* `+ get classroomGroupId(): string`  
+  Retorna o identificador da turma (`ClassroomGroup`) vinculada à aula.
+* `+ get subjectId(): string`  
+  Retorna o identificador da disciplina (`Subject`) ministrada na aula.
+* `+ get memberId(): string`  
+  Retorna o identificador do professor/membro (`Member`) responsável pela aula.
+* `+ get content(): string`  
+  Retorna o conteúdo planejado ou ministrado na aula.
+* `+ get scheduledFor(): date`  
+  Retorna a data para a qual a aula foi agendada.
+* `+ get startTime(): time`  
+  Retorna o horário de início da aula.
+* `+ get endTime(): time`  
+  Retorna o horário de término da aula.
+* `+ get lessonDurationMinutes(): int`  
+  Retorna a duração total da aula em minutos.
+* `+ get fileIds(): int`  
+  Retorna os identificadores dos arquivos anexados na aula (materiais).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora em que o registro da aula foi criado.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização realizada na aula.
+
+### 4.2.2 LessonProps `«Snapshot»`
+#### Atributos
+* `+ lessonId: string`  
+  Identificador único da aula (`UUIDv7`).
+* `+ status: LessonStatus`  
+  Estado atual da aula (`SCHEDULED`, `TAUGHT`, `CANCELED`).
+* `+ classroomGroupId: string`  
+  Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectId: string`  
+  Referência ao `Subject` do Bounded Context de *Academic Catalog*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ content: string`  
+  Conteúdo planejado/ministrado na aula.
+* `+ scheduledFor: date`  
+  Data que a aula foi agendada.
+* `+ startTime: time`  
+  Horário de início da aula.
+* `+ endTime: time`  
+  Horário de término da aula.
+* `+ lessonDurationMinutes: int`  
+  Duração da aula.
+* `+ fileIds: string[]`  
+  Identificadores dos arquivos anexados na aula.
+* `+ createdAt: datetime`  
+  Data e hora de criação da aula.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da aula.
+
+### 4.2.3 CreateLessonInput `«DTO»`
+#### Atributos
+* `+ classroomGroupId: string`  
+  Referência ao `ClassroomGroup` do Bounded Context de *Academic Catalog*.
+* `+ subjectId: string`  
+  Referência ao `Subject` do Bounded Context de *Academic Catalog*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ content: string`  
+  Conteúdo planejado/ministrado na aula.
+* `+ scheduledFor: date`  
+  Data que a aula foi agendada.
+* `+ startTime: time`  
+  Horário de início da aula.
+* `+ endTime: time`  
+  Horário de término da aula.
+* `+ lessonDurationMinutes: int`  
+  Duração da aula.
+
+### 4.2.4 LessonStatus `«Enum»`
+#### Valores
+* `SCHEDULED`  
+  Aula agendada.
+* `TAUGHT`  
+  Aula já foi ministrada.
+* `CANCELED`  
+  Aula cancelada.
 
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
 
 ### 4.3.1 Attendance `«Aggregate Root»`
-*(Detalhamento a ser preenchido com referência à `Lesson`, `Member` [aluno] e `AttendanceStatus`: `PRESENT = 1`, `ABSENT = 2`, `PARTIAL_ABSENCE = 3`, `EXCUSED_ABSENCE = 4`).*
+#### Atributos
+* `- props: AttendanceProps`  
+  Informações necessárias para compor uma frequência.
 
-### 4.3.2 AbsenceJustification `«Entity»`
-*(Detalhamento a ser preenchido com vínculo à `Attendance`, documento comprobatório no S3, motivo do aluno, parecer da secretaria/coordenação e status `PENDING`, `APPROVED`, `REJECTED`).*
+#### Métodos
+* `+ static create(input: CreateAttendanceInput): Attendance`  
+  Cria uma nova frequência para uma aula e aluno com status inicial `PENDING` e identificador `UUIDv7`.
+* `+ static with(input: AttendanceProps): Attendance`  
+  Reidrata os dados atuais da frequência a partir do banco de dados, caso a entidade já exista.
+* `+ markAsPresent(): void`  
+  Marca o aluno com presença.
+* `+ markAsAbsent(): void`  
+  Marca o aluno com falta.
+* `+ justifyAbsent(input: CreateAbsenceJustificationInput): AbsenceJustification`  
+  Abre uma solicitação para justificar a falta.
+* `+ markAsExcusedAbsence(): void`  
+  Marca o aluno com falta justificada.
+* `+ get attendanceId(): string`  
+  Retorna o identificador único da frequência.
+* `+ get status(): string`  
+  Retorna o status da frequência.
+* `+ get lessonId(): string`  
+  Retorna o identificador da aula vinculada.
+* `+ get memberId(): string`  
+  Retorna o identificador do membro (aluno) vinculado.
+* `+ get createdAt(): datetime`  
+  Retorna a data e hora de criação da frequência.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e hora da última atualização da frequência.
 
----
+### 4.3.2 AttendanceProps `«Snapshot»`
+#### Atributos
+* `+ attendanceId: string`  
+  Identificador único da frequência do aluno (`UUIDv7`).
+* `+ status: AttendanceStatus`  
+  Estado atual da frequência (`PENDING`, `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`).
+* `+ lessonId: string`  
+  Referência ao `Lesson` do Bounded Context de *Lessons*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+* `+ createdAt: datetime`  
+  Data e hora de criação da frequência.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da frequência.
+
+### 4.3.3 CreateAttendanceInput `«DTO»`
+#### Atributos
+* `+ lessonId: string`  
+  Referência ao `Lesson` do Bounded Context de *Lessons*.
+* `+ memberId: string`  
+  Referência ao `Member` do Bounded Context de *People Management*.
+
+### 4.3.4 AttendanceStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Frequência pendente atualização (estado inicial).
+* `PRESENT`  
+  Aluno com presença.
+* `ABSENT`  
+  Aluno com falta.
+* `PARTIAL_ABSENCE`  
+  Aluno com falta parcial.
+* `EXCUSED_ABSENCE`  
+  Aluno com falta efetivamente justificada.
+
+### 4.3.5 AbsenceJustification `«Entity»`
+
+#### Atributos
+* `- props: AbsenceJustificationProps`  
+  Informações necessárias para compor uma justificativa de falta.
+#### Métodos
+* `+ static create(input: CreateAbsenceJustificationInput): AbsenceJustification`  
+  Cria uma nova justificativa de falta com status inicial `PENDING` e identificador `UUIDv7`.
+* `+ static with(input: AbsenceJustificationProps): AbsenceJustification`  
+  Reidrata os dados atuais da justificativa de falta a partir do banco de dados, caso a entidade já exista.
+* `+ approve(): void`  
+  Aprova a justificativa de falta do aluno.
+* `+ reject(): void`  
+  Reprova a justificativa de falta do aluno.
+* `+ get absenceJustificationId(): string`  
+  Retorna o identificador único da justificativa.
+* `+ get attendanceId(): string`  
+  Retorna o identificador da frequência vinculada.
+* `+ get attendanceId(): string`  
+  Retorna o status atual da justificativa.
+* `+ get fileId(): string`  
+  Retorna o identificador do arquivo anexado na justificativa.
+* `+ get reason(): string`  
+  Retorna o motivo do aluno na justificativa.
+* `+ get response(): string | null`  
+  Retorna o parecer da secretaria/coordenação sobre a justificativa do aluno.
+* `+ get createdAt(): datetime`  
+  Retorna a data e hora de criação da justificativa.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e hora da última atualização da justificativa.
+
+### 4.3.6 AbsenceJustificationProps `«Snapshot»`
+#### Atributos
+* `+ absenceJustificationId: string`  
+  Identificador único da justificativa de falta (`UUIDv7`).
+* `+ attendanceId: string`  
+  Referência da frequência que ficou com status `ABSENT` ou `PARTIAL_ABSENCE`.
+* `+ status: AbsenceJustificationStatus`  
+  Estado atual da justificativa de falta (`PENDING`, `APPROVED`, `REJECTED`).
+* `+ fileId: string | null`  
+  Identificador único do arquivo para comprovar justificativa de falta do aluno.
+* `+ reason: string`  
+  Motivo da falta do aluno.
+* `+ response: string | null`  
+  Resposta da secretaria/coordenação em relação a justificativa de falta do aluno.
+* `+ createdAt: datetime`  
+  Data e hora de criação da frequência.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da frequência.
+
+### 4.3.6 CreateAbsenceJustificationInput `«DTO»`
+#### Atributos
+* `+ fileId: string | null`  
+  Identificador único do arquivo para comprovar justificativa de falta do aluno.
+* `+ reason: string`  
+  Motivo da falta do aluno.
+
+### 4.3.6 AbsenceJustificationStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Justificativa pendente aprovação/reprovação.
+* `APPROVED`  
+  Justificativa aprovada.
+* `REJECTED`  
+  Justificativa reprovada.
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
 
 ### 4.4.1 Member `«Aggregate Root»`
-*(Detalhamento a ser preenchido com `memberId` [UUIDv7], referência ao `userId` do IAM, dados pessoais, tipo de vínculo `STUDENT | TEACHER | STAFF` e situação cadastral).*
+#### Atributos
+* `- props: MemberProps`  
+  Informações necessárias para compor um membro.
+#### Métodos
+* `+ static create(input: CreateMemberInput): Member`  
+  Cria um novo membro com status inicial `ACTIVE` e identificador `UUIDv7`.
+* `+ static with(input: MemberProps): Member`  
+  Reidrata os dados atuais do membro a partir do banco de dados, caso a entidade já exista.
+* `+ linkUser(userId: string): void`  
+  Associa um usuário ao membro se não tiver vinculado um ainda.
+* `+ reactivate(): void`  
+  Reativa o membro.
+* `+ inactivate(): void`  
+  Inativa o membro.
+* `+ get memberId(): string`  
+  Retorna o identificador único do membro (`UUIDv7`).
+* `+ get userId(): string`  
+  Retorna o identificador do usuário (`User`) associado ao membro no contexto de *IAM*.
+* `+ get cpf(): string`  
+  Retorna o CPF do membro.
+* `+ get cnpj(): string | null`  
+  Retorna o CNPJ do membro, caso exista.
+* `+ get phoneCountryCode(): string`  
+  Retorna o código DDI do país do telefone do membro.
+* `+ get phoneAreaCode(): string`  
+  Retorna o código de área (DDD) do telefone do membro.
+* `+ get phoneNumber(): string`  
+  Retorna o número de telefone do membro (sem DDI e DDD).
+* `+ get email(): string`  
+  Retorna o endereço de e-mail do membro.
+* `+ get addressStreet(): string`  
+  Retorna o logradouro do endereço do membro.
+* `+ get addressNumber(): string`  
+  Retorna o número do endereço do membro.
+* `+ get addressComplement(): string | null`  
+  Retorna o complemento do endereço do membro, caso exista.
+* `+ get addressNeighborhood(): string`  
+  Retorna o bairro do endereço do membro.
+* `+ get addressCity(): string`  
+  Retorna a cidade do endereço do membro.
+* `+ get addressState(): string`  
+  Retorna a unidade federativa (estado) do endereço do membro.
+* `+ get addressZipCode(): string`  
+  Retorna o CEP do endereço do membro.
+* `+ get addressCountry(): string`  
+  Retorna o país do endereço do membro.
+* `+ get status(): MemberStatus`  
+  Retorna o estado atual do membro (`ACTIVE` ou `INACTIVE`).
+* `+ get memberAffiliationType(): MemberAffiliationType`  
+  Retorna o tipo de vínculo institucional do membro (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora em que o registro do membro foi criado.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização realizada no membro.
 
----
+### 4.4.2 MemberProps `«Snapshot»`
+#### Atributos
+* `+ memberId: string`  
+  Identificador único do membro (`UUIDv7`).
+* `+ userId: string`  
+  Referência ao `User` do Bounded Context de *IAM (Identity & Access Management)*.
+* `+ cpf: string`  
+  CPF do membro (ex.: `12345678900`).
+* `+ cnpj: string | null`  
+  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+* `+ phoneCountryCode: string`  
+  Código DDI do país do telefone (ex.: `55`).
+* `+ phoneAreaCode: string`  
+  Código de área / DDD do telefone (ex.: `19`).
+* `+ phoneNumber: string`  
+  Número de telefone sem DDI e DDD (ex.: `999887744`).
+* `+ email: string`  
+  Email do membro (ex.: `john.doe@example.com`).
+* `+ addressStreet: string`  
+  Logradouro do endereço do membro (ex.: `Rua Teste`).
+* `+ addressNumber: string`  
+  Número do endereço (ex.: `17` ou `S/N`).
+* `+ addressComplement: string | null`  
+  Complemento do endereço, se houver (ex.: `Apto 42, Bloco B`).
+* `+ addressNeighborhood: string`  
+  Bairro do endereço (ex.: `Centro`).
+* `+ addressCity: string`  
+  Cidade do endereço (ex.: `Mogi Mirim`).
+* `+ addressState: string`  
+  Unidade federativa / Estado do endereço (ex.: `SP`).
+* `+ addressZipCode: string`  
+  CEP do endereço (ex.: `13800000`).
+* `+ addressCountry: string`  
+  País do endereço (ex.: `Brasil` ou `BR`).
+* `+ status: MemberStatus`  
+  Estado atual do membro (`ACTIVE`, `INACTIVE`).
+* `+ memberAffiliationType: MemberAffiliationType`  
+  Tipo de vínculo do membro (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ createdAt: datetime`  
+  Data e hora de criação do membro.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização do membro.
+
+### 4.4.3 CreateMemberInput `«DTO»`
+#### Atributos
+* `+ userId: string | null`  
+  Referência ao `User` do Bounded Context de *IAM (Identity & Access Management)*, se vier vazio não precisa criar um usuário para o membro.
+* `+ cpf: string`  
+  CPF do membro (ex.: `12345678900`).
+* `+ cnpj: string | null`  
+  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+* `+ phoneCountryCode: string`  
+  Código DDI do país do telefone (ex.: `55`).
+* `+ phoneAreaCode: string`  
+  Código de área / DDD do telefone (ex.: `19`).
+* `+ phoneNumber: string`  
+  Número de telefone sem DDI e DDD (ex.: `999887744`).
+* `+ email: string`  
+  Email do membro (ex.: `john.doe@example.com`).
+* `+ addressStreet: string`  
+  Logradouro do endereço do membro (ex.: `Rua Teste`).
+* `+ addressNumber: string`  
+  Número do endereço (ex.: `17` ou `S/N`).
+* `+ addressComplement: string | null`  
+  Complemento do endereço, se houver (ex.: `Apto 42, Bloco B`).
+* `+ addressNeighborhood: string`  
+  Bairro do endereço (ex.: `Centro`).
+* `+ addressCity: string`  
+  Cidade do endereço (ex.: `Mogi Mirim`).
+* `+ addressState: string`  
+  Unidade federativa / Estado do endereço (ex.: `SP`).
+* `+ addressZipCode: string`  
+  CEP do endereço (ex.: `13800000`).
+* `+ addressCountry: string`  
+  País do endereço (ex.: `Brasil` ou `BR`).
+* `+ memberAffiliationType: MemberAffiliationType`  
+  Tipo de vínculo do membro (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+
+### 4.4.4 MemberStatus `«Enum»`
+#### Valores
+* `ACTIVE`  
+  Membro ativo.
+* `INACTIVE`  
+  Membro inativo.
+
+### 4.4.5 MemberAffiliationType  `«Enum»`
+#### Valores
+* `STUDENT`  
+  Aluno.
+* `TEACHER`  
+  Professor.
+* `COORDINATOR`  
+  Coordenador.
+* `ADMINISTRATIVE_STAFF`  
+  Funcionário da secretaria/administrativo.
 
 ## 4.5 Bounded Context: Identity & Access Management
-Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC).
+Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
 
 ### 4.5.1 User `«Aggregate Root»`
 #### Atributos
@@ -287,13 +654,13 @@ Contexto delimitado responsável pela autenticação, credenciais e controle de 
 ### 4.5.2 UserProps `«Snapshot»`
 #### Atributos
 * `+ userId: string`  
-  Identificador único de acesso do usuário (`UUIDv7`).
+  Identificador único do usuário no IAM (`UUIDv7`).
 * `+ email: string`  
   Endereço de e-mail único utilizado para autenticação.
 * `+ passwordHash: string`  
   Hash criptográfico da senha do usuário.
 * `+ role: UserRole`  
-  Nível de permissão no sistema (`STUDENT`, `TEACHER`, `SECRETARY`, `COORDINATOR`).
+  Nível de permissão no sistema (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 * `+ status: UserStatus`  
   Estado de disponibilidade do acesso (`ACTIVE`, `INACTIVE`).
 * `+ createdAt: datetime`  
@@ -301,32 +668,403 @@ Contexto delimitado responsável pela autenticação, credenciais e controle de 
 * `+ updatedAt: datetime`  
   Data e hora da última modificação na conta de acesso.
 
-### 4.5.3 UserRole `«Enum»`
+#### Métodos
+* `+ static create(input: CreateUserInput): User`  
+  Cria um novo usuário com status inicial `ACTIVE` e identificador `UUIDv7`.
+* `+ static with(input: UserProps): User`  
+  Reidrata os dados atuais do usuário a partir do banco de dados, caso a entidade já exista.
+* `+ updateAuthenticationPair(email: string | null, newPassword: string | null): void`  
+  Modifica o e-mail e/ou gera um novo hash para a senha do usuário.
+* `+ verifyPassword(plainPassword: string): Promise<boolean>`  
+  Compara a senha em texto plano informada com o `passwordHash` armazenado utilizando o algoritmo de hash (bcrypt/argon2).
+* `+ get userId(): string`  
+  Retorna o identificador único do usuário (`UUIDv7`).
+* `+ get email(): string`  
+  Retorna o endereço de e-mail utilizado para autenticação.
+* `+ get role(): UserRole`  
+  Retorna o nível de permissão do usuário no sistema (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ get status(): UserStatus`  
+  Retorna o estado atual de disponibilidade do acesso (`ACTIVE` ou `INACTIVE`).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora de criação da conta de acesso.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última modificação na conta de acesso.
+
+### 4.5.3 CreateUserInput `«DTO»`
+#### Atributos
+* `+ email: string`  
+  Endereço de e-mail único utilizado para autenticação.
+* `+ plainPassword: string`  
+  Senha em texto puro do usuário (antes do hash).
+* `+ role: UserRole`  
+  Nível de permissão no sistema (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+
+### 4.5.4 UserRole `«Enum»`
 #### Valores
-* `STUDENT` — Perfil Aluno.
-* `TEACHER` — Perfil Professor.
-* `SECRETARY` — Perfil Funcionário da Secretaria.
-* `COORDINATOR` — Perfil Coordenador Pedagógico.
+* `STUDENT`  
+  Permissões de Aluno.
+* `TEACHER`  
+  Permissões de Professor.
+* `COORDINATOR`  
+  Permissões de Coordenador.
+* `ADMINISTRATIVE_STAFF`  
+  Permissões de Funcionário Secretaria/Administrativo.
 
-### 4.5.4 UserStatus `«Enum»`
+### 4.5.5 UserStatus `«Enum»`
 #### Valores
-* `ACTIVE` — Acesso habilitado para autenticação e operação conforme `role`.
-* `INACTIVE` — Acesso bloqueado/revogado.
-
----
-
+* `ACTIVE` 
+  Acesso habilitado para autenticação e operação conforme `role`.
+* `INACTIVE` 
+  Acesso bloqueado/revogado.
 ## 4.6 Bounded Context: Academic Catalog
-Contexto delimitado responsável pela estrutura pedagógica do colégio: cursos, matriz de disciplinas, pré-requisitos, turmas ofertadas e controle de vagas.
+Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
 
 ### 4.6.1 Course `«Aggregate Root»`
-*(Detalhamento a ser preenchido com dados do curso, matriz curricular e regras de pré-requisitos entre disciplinas).*
+#### Atributos
+* `- props: CourseProps`  
+  Informações necessárias para compor um curso.
 
-### 4.6.2 ClassroomGroup `«Aggregate Root»`
-*(Detalhamento a ser preenchido com vínculo ao `Course`, período letivo, grade horária de disciplinas/professores, capacidade máxima e controle de concorrência otimista via `version`).*
+#### Métodos
+* `+ static create(input: CreateCourseInput): Course`  
+  Cria um novo curso com status inicial `ACTIVE` e identificador `UUIDv7`.
+* `+ static with(input: CourseProps): Course`  
+  Reidrata os dados atuais do curso a partir do banco de dados, caso a entidade já exista.
+* `+ addSubject(input: AddSubjectInput): Subject`  
+  Adiciona uma nova disciplina à matriz curricular do curso, validando unicidade de código e integridade dos pré-requisitos dentro do próprio curso.
+* `+ removeSubject(subjectId: string): void`  
+  Remove uma disciplina da matriz curricular, desde que ela não seja pré-requisito de outra disciplina ativa no curso.
+* `+ updateSubjectPrerequisites(subjectId: string, prerequisiteSubjectIds: string[]): void`  
+  Atualiza a lista de pré-requisitos de uma disciplina, garantindo que não haja dependências circulares na matriz.
+* `+ updateDetails(name: string, description: string | null): void`  
+  Atualiza o nome e a descrição institucional do curso.
+* `+ activate(): void`  
+  Ativa o curso, permitindo a abertura de novas turmas e matrículas.
+* `+ inactivate(): void`  
+  Inativa o curso, impedindo a criação de novas turmas sem afetar turmas já em andamento.
+* `+ get courseId(): string`  
+  Retorna o identificador único do curso (`UUIDv7`).
+* `+ get name(): string`  
+  Retorna o nome oficial do curso.
+* `+ get description(): string | null`  
+  Retorna a ementa geral ou descrição do curso, caso exista.
+* `+ get totalWorkloadHours(): int`  
+  Retorna a carga horária total calculada a partir das disciplinas da matriz curricular.
+* `+ get subjects(): Subject[]`  
+  Retorna a lista de disciplinas que compõem a matriz curricular do curso.
+* `+ get status(): CourseStatus`  
+  Retorna o estado atual do curso (`ACTIVE` ou `INACTIVE`).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora de criação do curso.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização do curso.
+* `+ toSnapshot(): CourseProps`  
+  Retorna uma cópia imutável dos dados atuais do curso e de sua matriz para persistência.
 
-### 4.6.3 Subject `«Entity»`
-*(Detalhamento a ser preenchido com nome, código, carga horária e pré-requisitos da disciplina).*
+### 4.6.2 CourseProps `«Snapshot»`
+#### Atributos
+* `+ courseId: string`  
+  Identificador único do curso (`UUIDv7`).
+* `+ name: string`  
+  Nome oficial do curso.
+* `+ description: string | null`  
+  Descrição ou objetivos pedagógicos do curso.
+* `+ subjects: SubjectProps[]`  
+  Coleção de snapshots das disciplinas pertencentes à matriz curricular deste curso.
+* `+ status: CourseStatus`  
+  Estado atual do curso (`ACTIVE`, `INACTIVE`).
+* `+ createdAt: datetime`  
+  Data e hora de criação do curso.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização do curso.
 
+### 4.6.3 CreateCourseInput `«DTO»`
+#### Atributos
+* `+ name: string`  
+  Nome oficial do curso.
+* `+ description: string | null`  
+  Descrição opcional do curso.
+
+### 4.6.4 CourseStatus `«Enum»`
+#### Valores
+* `ACTIVE`  
+  Curso ativo e disponível para oferta de novas turmas e matrículas.
+* `INACTIVE`  
+  Curso descontinuado ou suspenso para novas ofertas.
+
+### 4.6.5 Subject `«Entity»`
+*(Entidade filha pertencente ao agregado `Course`, representando uma disciplina da matriz curricular).*
+
+#### Atributos
+* `- props: SubjectProps`  
+  Informações necessárias para compor uma disciplina.
+
+#### Métodos
+* `+ static create(input: CreateSubjectInput): Subject`  
+  Cria uma nova disciplina vinculada ao curso com identificador `UUIDv7`.
+* `+ static with(input: SubjectProps): Subject`  
+  Reidrata os dados atuais da disciplina a partir do banco de dados.
+* `+ updateDetails(name: string, workloadHours: int, sortKey: number): void`  
+  Atualiza o nome, a carga horária e o semestre/período recomendado da disciplina.
+* `+ setPrerequisites(prerequisiteSubjectIds: string[]): void`  
+  Define os identificadores das disciplinas exigidas como pré-requisito.
+* `+ get subjectId(): string`  
+  Retorna o identificador único da disciplina (`UUIDv7`).
+* `+ get courseId(): string`  
+  Retorna o identificador do curso ao qual a disciplina pertence.
+* `+ get name(): string`  
+  Retorna o nome da disciplina.
+* `+ get workloadHours(): int`  
+  Retorna a carga horária total da disciplina em horas.
+* `+ get sortKey(): number`  
+  Retorna o período/semestre sugerido na grade curricular (ex.: `1` para 1º semestre).
+* `+ get prerequisiteSubjectIds(): string[]`  
+  Retorna a lista de identificadores (`subjectId`) das disciplinas pré-requisito.
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora de criação da disciplina.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização da disciplina.
+* `+ toSnapshot(): SubjectProps`  
+  Retorna uma cópia imutável dos dados atuais da disciplina.
+
+### 4.6.6 SubjectProps `«Snapshot»`
+#### Atributos
+* `+ subjectId: string`  
+  Identificador único da disciplina (`UUIDv7`).
+* `+ courseId: string`  
+  Referência ao `Course` pai.
+* `+ name: string`  
+  Nome da disciplina.
+* `+ workloadHours: int`  
+  Carga horária da disciplina em horas (ex.: `60`).
+* `+ sortKey: number`  
+  Período/semestre ideal da disciplina na matriz curricular (ex.: `1`).
+* `+ prerequisiteSubjectIds: string[]`  
+  Lista de identificadores (`UUIDv7`) de outras `Subject` do mesmo curso exigidas previamente.
+* `+ createdAt: datetime`  
+  Data e hora de criação da disciplina.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da disciplina.
+
+### 4.6.7 ClassroomGroup `«Aggregate Root»`
+#### Atributos
+* `- props: ClassroomGroupProps`  
+  Informações necessárias para compor uma turma ofertada.
+
+#### Métodos
+* `+ static create(input: CreateClassroomGroupInput): ClassroomGroup`  
+  Cria uma nova turma vinculada a um curso e período letivo com status inicial `OPEN`, `enrolledCount = 0` e `version = 1`.
+* `+ static with(input: ClassroomGroupProps): ClassroomGroup`  
+  Reidrata os dados atuais da turma a partir do banco de dados, incluindo o controle de `version`.
+* `+ offerSubject(subjectId: string, teacherId: string, scheduleSlot: string): void`  
+  Adiciona uma disciplina da matriz do curso à oferta da turma, vinculando o professor responsável (`Member`) e o horário semanal.
+* `+ assignTeacher(subjectId: string, teacherId: string): void`  
+  Altera ou atribui o professor (`Member`) responsável por ministrar uma disciplina já ofertada na turma.
+* `+ reserveSeat(): void`  
+  Ocupa uma vaga na turma (`enrolledCount + 1`) ao confirmar uma matrícula, validando se `enrolledCount < maxCapacity` e incrementando `version`.
+* `+ releaseSeat(): void`  
+  Libera uma vaga na turma (`enrolledCount - 1`) em decorrência de cancelamento ou trancamento de matrícula, incrementando `version`.
+* `+ startClasses(): void`  
+  Altera o status da turma de `OPEN` para `IN_PROGRESS` no início do período letivo.
+* `+ close(): void`  
+  Encerra a turma ao final do período letivo (`CLOSED`), bloqueando novas movimentações de vagas e aulas.
+* `+ cancel(): void`  
+  Cancela a oferta da turma (`CANCELED`) antes do início das aulas (ex.: por quórum insuficiente).
+* `+ get classroomGroupId(): string`  
+  Retorna o identificador único da turma (`UUIDv7`).
+* `+ get courseId(): string`  
+  Retorna o identificador do curso ao qual a turma pertence.
+* `+ get academicTerm(): string`  
+  Retorna o período letivo da turma (ex.: `2026.1`).
+* `+ get sortKey(): number`  
+  Retorna a chave numérica do semestre/período da turma (ex.: `3` para 3º semestre).
+* `+ get maxCapacity(): int`  
+  Retorna a capacidade máxima de alunos permitida na turma.
+* `+ get enrolledCount(): int`  
+  Retorna a quantidade atual de vagas ocupadas na turma.
+* `+ get availableSeats(): int`  
+  Retorna o saldo calculado de vagas disponíveis (`maxCapacity - enrolledCount`).
+* `+ get offerings(): ClassroomSubjectOffering[]`  
+  Retorna a grade de disciplinas ofertadas na turma com seus respectivos professores e horários.
+* `+ get status(): ClassroomGroupStatus`  
+  Retorna o estado atual da turma (`OPEN`, `IN_PROGRESS`, `CLOSED` ou `CANCELED`).
+* `+ get version(): int`  
+  Retorna o número de versão atual da entidade para controle de concorrência otimista (*Optimistic Locking*).
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora de criação da turma.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização da turma.
+* `+ toSnapshot(): ClassroomGroupProps`  
+  Retorna uma cópia imutável dos dados atuais da turma para persistência.
+
+### 4.6.8 ClassroomGroupProps `«Snapshot»`
+#### Atributos
+* `+ classroomGroupId: string`  
+  Identificador único da turma (`UUIDv7`).
+* `+ courseId: string`  
+  Referência ao `Course` ao qual a turma está vinculada.
+* `+ academicTerm: string`  
+  Identificador textual do período letivo (ex.: `2026.1`).
+* `+ sortKey: number`  
+  Chave numérica do período/semestre da turma (alinhada ao `sortKey` de `Enrollment`).
+* `+ maxCapacity: int`  
+  Limite máximo de vagas da turma.
+* `+ enrolledCount: int`  
+  Quantidade atual de matrículas ocupando vaga na turma.
+* `+ offerings: ClassroomSubjectOfferingProps[]`  
+  Lista de alocações contendo `subjectId`, `teacherId` (`Member`) e `scheduleSlot` (grade horária).
+* `+ status: ClassroomGroupStatus`  
+  Estado atual da turma (`OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`).
+* `+ version: int`  
+  Controle de versão para concorrência otimista no banco de dados (evita *overbooking* de vagas em matrículas simultâneas).
+* `+ createdAt: datetime`  
+  Data e hora de criação da turma.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização da turma.
+
+### 4.6.9 CreateClassroomGroupInput `«DTO»`
+#### Atributos
+* `+ courseId: string`  
+  Referência ao `Course`.
+* `+ academicTerm: string`  
+  Período letivo (ex.: `2026.1`).
+* `+ sortKey: number`  
+  Chave numérica do semestre/período.
+* `+ maxCapacity: int`  
+  Capacidade máxima de alunos.
+
+## 4.7 Bounded Context: Reports
+Contexto delimitado responsável pela solicitação, processamento assíncrono, rastreamento de status e disponibilização de todos os relatórios gerenciais e acadêmicos do sistema em formatos CSV ou PDF.
+
+### 4.7.1 Report `«Aggregate Root»`
+#### Atributos
+* `- props: ReportProps`  
+  Informações necessárias para compor uma solicitação e o ciclo de processamento de um relatório.
+
+#### Métodos
+* `+ static create(input: CreateReportInput): Report`  
+  Cria uma nova solicitação de relatório com status inicial `PENDING`, identificador `UUIDv7` e parâmetros de filtragem definidos.
+* `+ static with(input: ReportProps): Report`  
+  Reidrata os dados atuais do relatório a partir do banco de dados, caso a entidade já exista.
+* `+ startProcessing(): void`  
+  Altera o status do relatório de `PENDING` para `PROCESSING`, registrando o início da execução pelo *worker* em segundo plano (`startedAt`).
+* `+ complete(fileUrl: string, fileSizeBytes: int): void`  
+  Finaliza o processamento com sucesso (`COMPLETED`), armazenando a URL/caminho do arquivo gerado no *storage*, seu tamanho e o timestamp de conclusão (`completedAt`).
+* `+ fail(errorMessage: string): void`  
+  Encerra o processamento com erro (`FAILED`), registrando a mensagem de falha para diagnóstico ou nova tentativa (`errorMessage`).
+* `+ expire(): void`  
+  Marca o arquivo do relatório como expirado (`EXPIRED`) após o término do prazo de retenção no *storage*, removendo a disponibilidade de download.
+* `+ isReadyForDownload(): boolean`  
+  Verifica se o relatório possui status `COMPLETED` e se o arquivo ainda está dentro do prazo de validade (`expiresAt`).
+* `+ get reportId(): string`  
+  Retorna o identificador único do relatório (`UUIDv7`).
+* `+ get requestedById(): string`  
+  Retorna o identificador do membro (`Member`) que solicitou a geração do relatório.
+* `+ get type(): ReportType`  
+  Retorna o tipo/modelo do relatório solicitado (ex.: diário de classe, boletim, lista de matrículas).
+* `+ get format(): ReportFormat`  
+  Retorna o formato de saída do arquivo (`CSV` ou `PDF`).
+* `+ get parameters(): Record<string, any>`  
+  Retorna o mapa de filtros aplicados na geração do relatório (ex.: `classroomGroupId`, `academicTerm`, `startDate`, `endDate`).
+* `+ get status(): ReportStatus`  
+  Retorna o estado atual do processamento do relatório (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED` ou `EXPIRED`).
+* `+ get fileUrl(): string | null`  
+  Retorna a URL assinada ou caminho de armazenamento do arquivo gerado quando `COMPLETED`.
+* `+ get fileSizeBytes(): int | null`  
+  Retorna o tamanho em bytes do arquivo gerado, quando aplicável.
+* `+ get errorMessage(): string | null`  
+  Retorna a descrição técnica ou de negócio do erro caso o processamento tenha falhado (`FAILED`).
+* `+ get startedAt(): datetime | null`  
+  Retorna a data e a hora em que o processamento foi iniciado.
+* `+ get completedAt(): datetime | null`  
+  Retorna a data e a hora em que o relatório foi concluído ou falhou.
+* `+ get expiresAt(): datetime | null`  
+  Retorna a data e a hora limite em que o arquivo permanecerá disponível para download.
+* `+ get createdAt(): datetime`  
+  Retorna a data e a hora em que a solicitação do relatório foi criada.
+* `+ get updatedAt(): datetime`  
+  Retorna a data e a hora da última atualização no registro do relatório.
+* `+ toSnapshot(): ReportProps`  
+  Retorna uma cópia imutável dos dados atuais do relatório para persistência.
+
+### 4.7.2 ReportProps `«Snapshot»`
+#### Atributos
+* `+ reportId: string`  
+  Identificador único do relatório (`UUIDv7`).
+* `+ requestedById: string`  
+  Referência ao `Member` do Bounded Context de *People Management* que requisitou o relatório.
+* `+ type: ReportType`  
+  Categoria do relatório solicitado (`ATTENDANCE_SHEET`, `ENROLLMENT_LIST`, `LESSON_LOG`, `CLASSROOM_OCCUPANCY`).
+* `+ format: ReportFormat`  
+  Formato de exportação escolhido (`CSV`, `PDF`).
+* `+ parameters: Record<string, any>`  
+  Estrutura JSON/chave-valor contendo os filtros da consulta (ex.: `{ "classroomGroupId": "...", "academicTerm": "2026.1" }`).
+* `+ status: ReportStatus`  
+  Estado atual do ciclo de vida do relatório (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`).
+* `+ fileUrl: string | null`  
+  Endereço/chave do arquivo no serviço de armazenamento (S3, GCS, armazenamento local) após conclusão.
+* `+ fileSizeBytes: int | null`  
+  Tamanho do arquivo gerado em bytes.
+* `+ errorMessage: string | null`  
+  Motivo da falha caso o status seja `FAILED`.
+* `+ startedAt: datetime | null`  
+  Data e hora de início do processamento pelo *worker*.
+* `+ completedAt: datetime | null`  
+  Data e hora de finalização do processamento.
+* `+ expiresAt: datetime | null`  
+  Data e hora de expiração do arquivo para limpeza automática (*TTL*).
+* `+ createdAt: datetime`  
+  Data e hora de criação da solicitação.
+* `+ updatedAt: datetime`  
+  Data e hora da última atualização do relatório.
+
+### 4.7.3 CreateReportInput `«DTO»`
+#### Atributos
+* `+ requestedById: string`  
+  Identificador do `Member` solicitante.
+* `+ type: ReportType`  
+  Tipo do relatório desejado.
+* `+ format: ReportFormat`  
+  Formato de saída (`CSV` ou `PDF`).
+* `+ parameters: Record<string, any>`  
+  Filtros específicos necessários para montar os dados do relatório.
+
+### 4.7.4 ReportStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Solicitação registrada e enfileirada, aguardando disponibilidade de um *worker* para iniciar a geração.
+* `PROCESSING`  
+  Relatório em fase de coleta de dados, formatação e renderização do arquivo CSV ou PDF.
+* `COMPLETED`  
+  Arquivo gerado com sucesso, salvo no *storage* e pronto para download pelo solicitante.
+* `FAILED`  
+  Falha durante a extração de dados ou geração do arquivo; detalhes registrados em `errorMessage`.
+* `EXPIRED`  
+  Arquivo removido do *storage* após o vencimento do período de retenção (`expiresAt`).
+
+### 4.7.5 ReportFormat `«Enum»`
+#### Valores
+* `CSV`  
+  Arquivo tabular separado por vírgulas/ponto-e-vírgula, voltado para exportação de dados e planilhas.
+* `PDF`  
+  Documento formatado e paginado, voltado para impressão, assinaturas e emissão formal.
+
+### 4.7.6 ReportType `«Enum»`
+#### Valores
+* `ATTENDANCE_SHEET`  
+  Diário de frequência por turma, disciplina e período.
+* `ENROLLMENT_LIST`  
+  Relação de alunos matriculados por curso, turma ou status de matrícula.
+* `LESSON_LOG`  
+  Relatório de aulas ministradas, conteúdos programáticos e carga horária cumprida.
+* `CLASSROOM_OCCUPANCY`  
+  Relatório gerencial de capacidade, vagas ocupadas e ociosidade das turmas.
+
+### 4.7.7 ReportEvent `«Domain Event»`
+#### Eventos Emitidos
+* `ReportRequested` — Disparado na criação do relatório (`PENDING`), acionando a fila de processamento assíncrono.
+* `ReportProcessingStarted` — Disparado quando o *worker* inicia a geração (`PROCESSING`).
+* `ReportCompleted` — Disparado na conclusão com sucesso (`COMPLETED`), contendo `reportId`, `requestedById` e `fileUrl` (pode ser consumido pelo contexto de notificações para avisar o usuário).
+* `ReportFailed` — Disparado em caso de erro (`FAILED`), contendo `errorMessage` para alerta ou retentativa.
 
 # 5. Contratos de Operação (Restrições e Garantias)
 ## 5.1 Contratos de Matrículas (Pré-condições/Restrições e Pós-condições/Garantias)
