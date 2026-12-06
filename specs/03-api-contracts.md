@@ -3612,7 +3612,7 @@
       "status": "COMPLETED",
       "progressPercentage": 100,
       "downloadUrl": "https://singular-sanquim-reports.s3.sa-east-1.amazonaws.com/...",
-      "expiresInSeconds": 300,
+      "expiresInSeconds": 900,
       "createdAt": "2026-12-05T17:30:00.000Z"
     }
     ```
@@ -3781,7 +3781,7 @@
     {
       "reportId": "0195a1b2-c3d4-7000-8000-000000000999",
       "downloadUrl": "https://singular-sanquim-reports.s3.sa-east-1.amazonaws.com/...",
-      "expiresInSeconds": 300
+      "expiresInSeconds": 900
     }
     ```
   * `400 Bad Request`: Parâmetro `reportId` inválido.

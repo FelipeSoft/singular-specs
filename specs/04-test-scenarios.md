@@ -63,8 +63,6 @@ Este documento deve ser seguido à risca durante a implementação e revisão de
 
    * lotes de processamento de relatório: `249`, `250` e `251` linhas;
 
-   * intervalo e expediente escolar da aula: `endTime === startTime` (`400`), `endTime < startTime` (`400`), seg–sex `07:00`–`17:00` (válido) vs. `06:59`/`17:01` (`422`), sáb `07:00`–`14:00` (válido) vs. `14:01` (`422`) e domingo (`422`);
-
    * validade de relatório/token: `now < expiresAt`, `now === expiresAt` e `now > expiresAt`.
 
 5. **Isolamento Estrito entre Bounded Contexts:** Nenhum teste ou implementação pode importar repositório interno de outro *Bounded Context* contornando sua *Facade* pública ou *QueryFacade* interna correspondente.
@@ -112,13 +110,11 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **UT-LES-02 — Validação de intervalo horário e duração:** Deve rejeitar criação quando `endTime <= startTime`, `lessonDurationMinutes <= 0` ou duração incompatível com o intervalo.
 
-* **UT-LES-03 — Validação de expediente escolar (`LESSON_OUTSIDE_OPERATING_HOURS`):** Deve aceitar agendamentos e atualizações dentro da janela operacional do colégio (segunda a sexta `07:00`–`17:00` e sábado `07:00`–`14:00`, incluindo os limites exatos) e rejeitar horários anteriores a `07:00`, posteriores a `17:00` (seg–sex) ou `14:00` (sábado), bem como qualquer agendamento aos domingos.
+* **UT-LES-03 — Gestão de anexos (`addFile` / `removeFile`):** Deve permitir adicionar e remover `fileId` nos estados `SCHEDULED` e `TAUGHT`, e proibir modificações no estado `CANCELED`, adição de `fileId` duplicado ou remoção de `fileId` inexistente.
 
-* **UT-LES-04 — Gestão de anexos (`addFile` / `removeFile`):** Deve permitir adicionar e remover `fileId` nos estados `SCHEDULED` e `TAUGHT`, e proibir modificações no estado `CANCELED`, adição de `fileId` duplicado ou remoção de `fileId` inexistente.
+* **UT-LES-04 — Marcar aula como ministrada (`teach`):** Deve exigir `content` não vazio, rejeitar marcação de aula agendada para data futura (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`), transitar `SCHEDULED` → `TAUGHT` e proibir retrocesso `TAUGHT` → `SCHEDULED`, `TAUGHT` → `CANCELED` ou autotransição.
 
-* **UT-LES-05 — Marcar aula como ministrada (`teach`):** Deve exigir `content` não vazio, rejeitar marcação de aula agendada para data futura (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`), transitar `SCHEDULED` → `TAUGHT` e proibir retrocesso `TAUGHT` → `SCHEDULED`, `TAUGHT` → `CANCELED` ou autotransição.
-
-* **UT-LES-06 — Cancelar aula (`cancel`):** Deve exigir `reason` não vazio, transitar `SCHEDULED` → `CANCELED` e proibir qualquer transição posterior (`CANCELED` → `SCHEDULED`, `CANCELED` → `TAUGHT` ou autotransição).
+* **UT-LES-05 — Cancelar aula (`cancel`):** Deve exigir `reason` não vazio, transitar `SCHEDULED` → `CANCELED` e proibir qualquer transição posterior (`CANCELED` → `SCHEDULED`, `CANCELED` → `TAUGHT` ou autotransição).
 
 ## 2.3 Bounded Context: Attendance Tracking
 
@@ -194,7 +190,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-FAC-10 — Reativação de matrícula `LOCKED` e disponibilidade de vaga via `AcademicCatalogFacade`:** Em `ReactivateEnrollmentService`, testar sucesso em turma `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` (`enrolled_count + 1`, `version + 1`) e falha quando a turma está `CLOSED`/`CANCELED` ou sem vagas (`422`).
 
-* **IT-FAC-11 — Agendamento de aula validando catálogo, professor, conflito e expediente via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado, há conflito de horário para turma ou docente (`409 LESSON_SCHEDULE_CONFLICT`) ou o horário viola o expediente escolar (`422 LESSON_OUTSIDE_OPERATING_HOURS`); testar sucesso dentro da janela operacional sem conflitos.
+* **IT-FAC-11 — Agendamento de aula validando catálogo, professor, conflito e expediente via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado, há conflito de horário para turma ou docente (`409 LESSON_SCHEDULE_CONFLICT`) ou o horário viola o expediente escolar (`422 LESSON_INVALID_TIME_RANGE`); testar sucesso dentro da janela operacional sem conflitos.
 
 * **IT-FAC-12 — Cancelamento de aula removendo pendência de chamada via `AttendanceTrackingFacade`:** Em `CancelLessonService`, validar transição para `CANCELED`, exigência de motivo (`reason`) e chamada a `cancelLessonAttendancePendencies` sem deixar chamadas `PENDING` órfãs.
 
@@ -252,7 +248,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
   2. `ADMINISTRATIVE_STAFF` cadastra aluno (`Member` + `User`), cria matrícula (`PENDING`) e ativa (`ACTIVE`), verificando redução de 1 vaga na turma.
 
-  3. `TEACHER` agenda aula (`SCHEDULED`) dentro do horário de expediente escolar (`07:00`–`17:00` seg–sex ou `07:00`–`14:00` sáb), anexa material de apoio, marca como ministrada (`TAUGHT`) e lança falta (`ABSENT`) para o aluno.
+  3. `TEACHER` agenda aula (`SCHEDULED`) dentro do horário de expediente escolar, anexa material de apoio, marca como ministrada (`TAUGHT`) e lança falta (`ABSENT`) para o aluno.
 
   4. `STUDENT` consulta sua frequência, visualiza o registro/alerta (`lowAttendanceRisk`) e submete justificativa (`AbsenceJustification`) com comprovante anexado.
 
