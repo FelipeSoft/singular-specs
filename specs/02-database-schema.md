@@ -117,6 +117,9 @@ CREATE TABLE users (
     idempotency_key UUID UNIQUE, -- ADR-009
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+
+    CONSTRAINT uq_users_email UNIQUE (email)
+    CONSTRAINT uq_users_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_users_role_status ON users (role, status);
@@ -124,13 +127,16 @@ CREATE INDEX idx_users_role_status ON users (role, status);
 CREATE TABLE iam_audit_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7
     user_id         UUID NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
-    event_type      VARCHAR(60) NOT NULL,
+    event_type      VARCHAR(60) NOT NULL, -- UserCreated | UserCredentialsUpdated | UserInactivated | UserActivated
     previous_status user_status,
     new_status      user_status NOT NULL,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
     idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    details         JSONB NOT NULL DEFAULT '{}'::jsonb -- ex.: {"role":"TEACHER"} na criação; nunca valores sensíveis
+
+    CONSTRAINT uq_iam_audit_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_iam_audit_events_user_id ON iam_audit_events (user_id, occurred_at);
