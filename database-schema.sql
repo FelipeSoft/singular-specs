@@ -111,9 +111,9 @@ CREATE TABLE users (
     status          user_status NOT NULL DEFAULT 'ACTIVE',
     idempotency_key UUID UNIQUE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_users_email UNIQUE (email)
+    CONSTRAINT uq_users_email UNIQUE (email),
     CONSTRAINT uq_users_idempotency_key UNIQUE (idempotency_key)
 );
 
@@ -129,7 +129,7 @@ CREATE TABLE iam_audit_events (
     correlation_id  UUID NOT NULL,
     idempotency_key UUID NOT NULL UNIQUE,
     occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    details         JSONB NOT NULL DEFAULT '{}'::jsonb -- ex.: {"role":"TEACHER"} na criação; nunca valores sensíveis
+    details         JSONB NOT NULL DEFAULT '{}'::jsonb, -- ex.: {"role":"TEACHER"} na criação; nunca valores sensíveis
 
     CONSTRAINT uq_iam_audit_events_idempotency_key UNIQUE (idempotency_key)
 );
