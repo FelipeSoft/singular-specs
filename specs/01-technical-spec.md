@@ -198,6 +198,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 1.2 Linguagem Ubíqua (Glossário de Domínio)
 * **Disciplina (`Subject`):** Unidade curricular que compõe a matriz de um curso.
 * **Turma (`ClassroomGroup`):** Grupo de alunos vinculados a uma disciplina em um determinado período letivo (semestre/trimestre).
+* **Matrícula (`Enrollment`):** Matrícula dos alunos com todo o ciclo de vida no curso.
 * **Aula: (`Lesson`)** Aula planejada, efetivamente realizada (com conteúdo e anexos) ou suspensa mediante registro/justificativa.
 * **Plano de Aula (`LessonPlan`):** Registro antecipado de uma aula (data, horário, local, conteúdo previsto e recursos).
 * **Frequência (`Attendance`):** Registro de presença por aula ministrada, classificado estritamente em:
