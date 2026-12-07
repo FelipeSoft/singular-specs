@@ -198,13 +198,13 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 1.2 Linguagem Ubíqua (Glossário de Domínio)
 * **Disciplina (`Subject`):** Unidade curricular que compõe a matriz de um curso.
 * **Turma (`ClassroomGroup`):** Grupo de alunos vinculados a uma disciplina em um determinado período letivo (semestre/trimestre).
+* **Matrícula (`Enrollment`):** Matrícula dos alunos com todo o ciclo de vida no curso.
 * **Aula: (`Lesson`)** Aula planejada, efetivamente realizada (com conteúdo e anexos) ou suspensa mediante registro/justificativa.
-* **Plano de Aula (`LessonPlan`):** Registro antecipado de uma aula (data, horário, local, conteúdo previsto e recursos).
 * **Frequência (`Attendance`):** Registro de presença por aula ministrada, classificado estritamente em:
   * **Presente**: Compareceu normalmente.
   * **Falta**: Ausente sem justificativa.
   * **Ausência Parcial**: Chegou atrasado ou saiu antes do término.
-  * **Falta Justificada**: Ausência com documento comprobatório enviado pelo aluno e validado pela instituição.
+  * **Falta Justificada**: Ausência com documento comprobatório enviado pelo aluno e validado pela instituição (`AbsenceJustification`).
 
 ## 1.3 Atores e Permissões (RBAC)
 * **Funcionário da Secretaria:** Cadastra/edita usuários, realiza e atualiza matrículas, apoia chamadas, gerencia trancamentos, valida justificativas de ausência e gera relatórios administrativos.
