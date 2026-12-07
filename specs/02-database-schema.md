@@ -1,6 +1,10 @@
 # Schema PostgreSQL — Singular
 
-Este arquivo contém o DDL completo do PostgreSQL alinhado aos 7 *Bounded Contexts* do modelo de domínio, aos contratos da API REST e às decisões arquiteturais (ADRs 002, 003, 004, 006, 008 e 009).
+Este arquivo contém o DDL completo do PostgreSQL alinhado aos 7 *Bounded Contexts* do modelo de domínio, aos contratos da API REST e às decisões arquiteturais (ADRs 002, 003, 004, 006, 008, 009, 013 e 015).
+
+> **Fonte única:** este bloco SQL é a referência. O arquivo `database-schema.sql` na raiz do repositório é uma cópia gerada dele (`node tools/specs-check.mjs --fix`); nunca edite o `.sql` à mão.
+>
+> **Regras para novas tabelas (ADR-015):** constraints `UNIQUE` sempre nomeadas (`uq_<tabela>_<coluna>`), sem repetir `UNIQUE` inline na mesma coluna; referências a tabelas de **outro** Bounded Context são apenas lógicas (sem `REFERENCES`), conforme o ADR-002.
 
 ```sql
 -- ============================================================================
@@ -103,6 +107,17 @@ CREATE TYPE report_type AS ENUM (
     'CLASSROOM_OCCUPANCY'
 );
 
+CREATE TYPE file_upload_purpose AS ENUM (
+    'LESSON_MATERIAL',
+    'ABSENCE_JUSTIFICATION'
+);
+
+CREATE TYPE file_upload_status AS ENUM (
+    'PENDING',
+    'ATTACHED',
+    'RELEASED'
+);
+
 
 -- ============================================================================
 -- 2. BOUNDED CONTEXT: IDENTITY & ACCESS MANAGEMENT (IAM)
@@ -110,11 +125,11 @@ CREATE TYPE report_type AS ENUM (
 
 CREATE TABLE users (
     user_id         UUID PRIMARY KEY, -- UUIDv7 gerado na aplicação
-    email           VARCHAR(255) NOT NULL UNIQUE,
+    email           VARCHAR(255) NOT NULL,
     password_hash   TEXT NOT NULL, -- Hash Argon2id
     role            user_role NOT NULL,
     status          user_status NOT NULL DEFAULT 'ACTIVE',
-    idempotency_key UUID UNIQUE, -- ADR-009
+    idempotency_key UUID, -- ADR-009
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -132,7 +147,7 @@ CREATE TABLE iam_audit_events (
     new_status      user_status NOT NULL,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
+    idempotency_key UUID NOT NULL, -- ADR-009
     occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     details         JSONB NOT NULL DEFAULT '{}'::jsonb, -- ex.: {"role":"TEACHER"} na criação; nunca valores sensíveis
 
@@ -148,13 +163,13 @@ CREATE INDEX idx_iam_audit_events_user_id ON iam_audit_events (user_id, occurred
 
 CREATE TABLE members (
     member_id               UUID PRIMARY KEY, -- UUIDv7
-    user_id                 UUID UNIQUE, -- Referência lógica ao BC IAM (sem FK cruzada)
-    cpf                     VARCHAR(11) NOT NULL UNIQUE, -- Normalizado sem máscara (11 dígitos)
-    cnpj                    VARCHAR(14) UNIQUE, -- Normalizado sem máscara (14 dígitos)
+    user_id                 UUID, -- Referência lógica ao BC IAM (sem FK cruzada)
+    cpf                     VARCHAR(11) NOT NULL, -- Normalizado sem máscara (11 dígitos)
+    cnpj                    VARCHAR(14), -- Normalizado sem máscara (14 dígitos)
     phone_country_code      VARCHAR(5) NOT NULL,
     phone_area_code         VARCHAR(5) NOT NULL,
     phone_number            VARCHAR(15) NOT NULL,
-    email                   VARCHAR(255) NOT NULL UNIQUE,
+    email                   VARCHAR(255) NOT NULL,
     address_street          VARCHAR(255) NOT NULL,
     address_number          VARCHAR(20) NOT NULL,
     address_complement      VARCHAR(120),
@@ -165,9 +180,15 @@ CREATE TABLE members (
     address_country         VARCHAR(60) NOT NULL,
     status                  member_status NOT NULL DEFAULT 'ACTIVE',
     member_affiliation_type member_affiliation_type NOT NULL,
-    idempotency_key         UUID UNIQUE, -- ADR-009
+    idempotency_key         UUID, -- ADR-009
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_members_user_id UNIQUE (user_id),
+    CONSTRAINT uq_members_cpf UNIQUE (cpf),
+    CONSTRAINT uq_members_cnpj UNIQUE (cnpj),
+    CONSTRAINT uq_members_email UNIQUE (email),
+    CONSTRAINT uq_members_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_members_affiliation_status ON members (member_affiliation_type, status);
@@ -181,8 +202,10 @@ CREATE TABLE member_audit_events (
     reason          TEXT,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_member_audit_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_member_audit_events_member_id ON member_audit_events (member_id, occurred_at);
@@ -198,9 +221,11 @@ CREATE TABLE courses (
     description          TEXT,
     total_workload_hours INTEGER NOT NULL DEFAULT 0 CHECK (total_workload_hours >= 0),
     status               course_status NOT NULL DEFAULT 'ACTIVE',
-    idempotency_key      UUID UNIQUE, -- ADR-009
+    idempotency_key      UUID, -- ADR-009
     created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_courses_idempotency_key UNIQUE (idempotency_key)
 );
 
 -- Garante unicidade de nome entre cursos ATIVOS (alinhado ao conflito de criação de curso)
@@ -232,9 +257,11 @@ CREATE TABLE classroom_groups (
     enrolled_count      INTEGER NOT NULL DEFAULT 0 CHECK (enrolled_count >= 0 AND enrolled_count <= max_capacity),
     status              classroom_group_status NOT NULL DEFAULT 'OPEN',
     version             INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1), -- Controle de Concorrência Otimista (ADR-003)
-    idempotency_key     UUID UNIQUE, -- ADR-009
+    idempotency_key     UUID, -- ADR-009
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_classroom_groups_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_classroom_groups_course_term ON classroom_groups (course_id, academic_term, status);
@@ -262,8 +289,10 @@ CREATE TABLE catalog_audit_events (
     details         JSONB NOT NULL DEFAULT '{}'::jsonb,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_catalog_audit_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_catalog_audit_events_aggregate ON catalog_audit_events (aggregate_type, aggregate_id, occurred_at);
@@ -282,9 +311,11 @@ CREATE TABLE enrollments (
     subject_ids         UUID[] NOT NULL DEFAULT '{}' CHECK (cardinality(subject_ids) > 0), -- Disciplinas cursadas na matrícula
     sort_key            INTEGER NOT NULL CHECK (sort_key >= 1),
     status_reason       TEXT,
-    idempotency_key     UUID UNIQUE, -- ADR-009
+    idempotency_key     UUID, -- ADR-009
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_enrollments_idempotency_key UNIQUE (idempotency_key)
 );
 
 -- Índices compostos para consultas paginadas e filtros frequentes
@@ -306,8 +337,10 @@ CREATE TABLE enrollment_events (
     status_reason   TEXT,
     actor_id        UUID NOT NULL, -- Member/User que executou a operação
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- Garante idempotência nas transições de estado (ADR-009)
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- Garante idempotência nas transições de estado (ADR-009)
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_enrollment_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_enrollment_events_enrollment_id ON enrollment_events (enrollment_id, occurred_at);
@@ -329,11 +362,13 @@ CREATE TABLE lessons (
     end_time                TIME NOT NULL,
     lesson_duration_minutes INTEGER NOT NULL CHECK (lesson_duration_minutes > 0),
     file_ids                UUID[] NOT NULL DEFAULT '{}', -- Identificadores dos anexos no Object Storage (S3)
-    idempotency_key         UUID UNIQUE, -- ADR-009
+    idempotency_key         UUID, -- ADR-009
+    deleted_at              TIMESTAMPTZ NULL, -- Remoção lógica (RemoveLessonService); listagens filtram deleted_at IS NULL
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT chk_lessons_time_order CHECK (end_time > start_time)
+    CONSTRAINT chk_lessons_time_order CHECK (end_time > start_time),
+    CONSTRAINT uq_lessons_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_lessons_classroom_date ON lessons (classroom_group_id, scheduled_for, status);
@@ -348,8 +383,10 @@ CREATE TABLE lesson_events (
     reason          TEXT,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_lesson_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_lesson_events_lesson_id ON lesson_events (lesson_id, occurred_at);
@@ -364,12 +401,13 @@ CREATE TABLE attendances (
     status          attendance_status NOT NULL DEFAULT 'PENDING',
     lesson_id       UUID NOT NULL, -- Referência lógica ao Lesson do BC Lessons
     member_id       UUID NOT NULL, -- Referência lógica ao Member (STUDENT) do BC People Management
-    idempotency_key UUID UNIQUE, -- ADR-009
+    idempotency_key UUID, -- ADR-009
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     -- Índice composto e unicidade por aula/aluno
-    CONSTRAINT uq_attendances_lesson_member UNIQUE (lesson_id, member_id)
+    CONSTRAINT uq_attendances_lesson_member UNIQUE (lesson_id, member_id),
+    CONSTRAINT uq_attendances_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_attendances_member_status ON attendances (member_id, status);
@@ -381,9 +419,11 @@ CREATE TABLE absence_justifications (
     file_id                     UUID, -- Identificador do atestado/documento no Object Storage (S3)
     reason                      TEXT NOT NULL,
     response                    TEXT, -- Parecer da secretaria/coordenação
-    idempotency_key             UUID UNIQUE, -- ADR-009
+    idempotency_key             UUID, -- ADR-009
     created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_absence_justifications_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_absence_justifications_attendance ON absence_justifications (attendance_id, status);
@@ -404,8 +444,10 @@ CREATE TABLE attendance_events (
     reason          TEXT,
     actor_id        UUID NOT NULL,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_attendance_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_attendance_events_attendance_id ON attendance_events (attendance_id, occurred_at);
@@ -432,12 +474,14 @@ CREATE TABLE report_jobs (
     claimed_by_worker_id    VARCHAR(120),
     claimed_at              TIMESTAMPTZ,
 
-    idempotency_key         UUID UNIQUE, -- ADR-009
+    idempotency_key         UUID, -- ADR-009
     started_at              TIMESTAMPTZ,
     completed_at            TIMESTAMPTZ,
     expires_at              TIMESTAMPTZ,
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_report_jobs_idempotency_key UNIQUE (idempotency_key)
 );
 
 -- Índice parcial otimizado para o worker capturar jobs pendentes via SELECT ... FOR UPDATE SKIP LOCKED (ADR-006)
@@ -459,9 +503,40 @@ CREATE TABLE report_events (
     details         TEXT,
     actor_id        UUID,
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL UNIQUE, -- ADR-009
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    idempotency_key UUID NOT NULL, -- ADR-009
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_report_events_idempotency_key UNIQUE (idempotency_key)
 );
 
 CREATE INDEX idx_report_events_report_id ON report_events (report_id, occurred_at);
+
+
+-- ============================================================================
+-- 9. INFRAESTRUTURA COMPARTILHADA: RESERVAS DE UPLOAD (ADR-025)
+-- ============================================================================
+
+CREATE TABLE file_uploads (
+    file_id             UUID PRIMARY KEY, -- UUIDv7; chave no S3: files/<file_id>
+    purpose             file_upload_purpose NOT NULL,
+    status              file_upload_status NOT NULL DEFAULT 'PENDING',
+    owner_user_id       UUID NOT NULL, -- Referência lógica ao User do IAM
+    original_file_name  VARCHAR(255) NOT NULL,
+    content_type        VARCHAR(150) NOT NULL,
+    declared_size_bytes BIGINT NOT NULL CHECK (declared_size_bytes > 0),
+    size_bytes          BIGINT CHECK (size_bytes > 0),
+    idempotency_key     UUID NOT NULL, -- ADR-009
+    expires_at          TIMESTAMPTZ, -- NULL depois de ATTACHED
+    attached_at         TIMESTAMPTZ,
+    released_at         TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uq_file_uploads_idempotency_key UNIQUE (idempotency_key),
+    CONSTRAINT chk_file_uploads_expiry CHECK ((status = 'PENDING') = (expires_at IS NOT NULL))
+);
+
+-- Job de limpeza (reservas vencidas, envios não consumidos em 24 h e arquivos liberados)
+CREATE INDEX idx_file_uploads_purge ON file_uploads (status, expires_at, created_at)
+    WHERE status IN ('PENDING', 'RELEASED');
 ```

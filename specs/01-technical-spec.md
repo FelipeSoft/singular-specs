@@ -55,6 +55,7 @@
     - [4.2.15 LessonsFacade «Facade»](#4215-lessonsfacade-facade)
     - [4.2.16 LessonsDomainError «DomainError»](#4216-lessonsdomainerror-domainerror)
     - [4.2.17 RemoveLessonService «Application Service»](#4217-removelessonservice-application-service)
+    - [4.2.18 LessonsQueryFacade «Facade»](#4218-lessonsqueryfacade-facade)
   - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
     - [4.3.1 Attendance «Aggregate Root»](#431-attendance-aggregate-root)
     - [4.3.2 AttendanceProps «Snapshot»](#432-attendanceprops-snapshot)
@@ -72,6 +73,7 @@
     - [4.3.14 GetStudentAttendanceSummaryService «Application Service»](#4314-getstudentattendancesummaryservice-application-service)
     - [4.3.15 AttendanceTrackingFacade «Facade»](#4315-attendancetrackingfacade-facade)
     - [4.3.16 AttendanceTrackingDomainError «DomainError»](#4316-attendancetrackingdomainerror-domainerror)
+    - [4.3.17 AttendanceQueryFacade «Facade»](#4317-attendancequeryfacade-facade)
   - [4.4 Bounded Context: People Management](#44-bounded-context-people-management)
     - [4.4.1 Member «Aggregate Root»](#441-member-aggregate-root)
     - [4.4.2 MemberProps «Snapshot»](#442-memberprops-snapshot)
@@ -106,6 +108,9 @@
     - [4.5.14 TokenSignerFacade «Facade»](#4514-tokensignerfacade-facade)
     - [4.5.15 IamFacade «Facade»](#4515-iamfacade-facade)
     - [4.5.16 IamDomainError «DomainError»](#4516-iamdomainerror-domainerror)
+    - [4.5.17 ListUsersService «Application Service»](#4517-listusersservice-application-service)
+    - [4.5.18 AccessTokenVerifier «Infrastructure Adapter»](#4518-accesstokenverifier-infrastructure-adapter)
+    - [4.5.19 UserAccessPolicy «Domain Policy»](#4519-useraccesspolicy-domain-policy)
   - [4.6 Bounded Context: Academic Catalog](#46-bounded-context-academic-catalog)
     - [4.6.1 Course «Aggregate Root»](#461-course-aggregate-root)
     - [4.6.2 CourseProps «Snapshot»](#462-courseprops-snapshot)
@@ -138,6 +143,7 @@
     - [4.6.29 DrizzleORMClassroomGroupRepository «Repository Implementation»](#4629-drizzleormclassroomgrouprepository-repository-implementation)
     - [4.6.30 AcademicCatalogFacade «Facade»](#4630-academiccatalogfacade-facade)
     - [4.6.31 AcademicCatalogDomainError «DomainError»](#4631-academiccatalogdomainerror-domainerror)
+    - [4.6.32 AcademicCatalogQueryFacade «Facade»](#4632-academiccatalogqueryfacade-facade)
   - [4.7 Bounded Context: Reports](#47-bounded-context-reports)
     - [4.7.1 Report «Aggregate Root»](#471-report-aggregate-root)
     - [4.7.2 ReportProps «Snapshot»](#472-reportprops-snapshot)
@@ -154,6 +160,17 @@
     - [4.7.13 ReportRepository «Repository Interface»](#4713-reportrepository-repository-interface)
     - [4.7.14 DrizzleORMReportRepository «Repository Implementation»](#4714-drizzleormreportrepository-repository-implementation)
     - [4.7.15 ReportsDomainError «DomainError»](#4715-reportsdomainerror-domainerror)
+    - [4.7.16 ReportsQueryFacade «Facade»](#4716-reportsqueryfacade-facade)
+    - [4.7.17 ReportsDataExtractorFacade «Facade»](#4717-reportsdataextractorfacade-facade)
+    - [4.7.18 ReportRendererFacade «Facade»](#4718-reportrendererfacade-facade)
+  - [4.8 Infraestrutura Compartilhada](#48-infraestrutura-compartilhada)
+    - [4.8.1 ObjectStorageFacade «Facade»](#481-objectstoragefacade-facade)
+    - [4.8.2 FileUploadPurpose «Enum»](#482-fileuploadpurpose-enum)
+    - [4.8.3 FileUploadStatus «Enum»](#483-fileuploadstatus-enum)
+    - [4.8.4 FileUploadProps «Snapshot»](#484-fileuploadprops-snapshot)
+    - [4.8.5 FileUploadFacade «Facade»](#485-fileuploadfacade-facade)
+    - [4.8.6 FileUploadRepository «Repository Interface»](#486-fileuploadrepository-repository-interface)
+    - [4.8.7 FileUploadError «DomainError»](#487-fileuploaderror-domainerror)
 - [5. Contratos de Operação (Restrições e Garantias)](#5-contratos-de-operação-restrições-e-garantias)
   - [5.1 Contratos de Matrículas (Enrollments)](#51-contratos-de-matrículas-enrollments)
   - [5.2 Contratos de Aulas (Lessons)](#52-contratos-de-aulas-lessons)
@@ -172,6 +189,9 @@
 - [7. Desenho Arquitetural](#7-desenho-arquitetural)
   - [7.1 Visão Macro (System Design e Topologia)](#71-visão-macro-system-design-e-topologia)
   - [7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)](#72-visão-micro-arquitetura-interna-e-bounded-contexts)
+    - [7.2.1 Matriz de Costuras entre Contextos](#721-matriz-de-costuras-entre-contextos)
+    - [7.2.2 Facades Internas (não são costuras)](#722-facades-internas-não-são-costuras)
+    - [7.2.3 Do Stub à Facade Real (ADR-023)](#723-do-stub-à-facade-real-adr-023)
   - [7.3 Estratégia de Persistência e Banco de Dados](#73-estratégia-de-persistência-e-banco-de-dados)
   - [7.4 Segurança, Autenticação e Observabilidade](#74-segurança-autenticação-e-observabilidade)
   - [7.5 Registros de Decisão Arquitetural (ADRs)](#75-registros-de-decisão-arquitetural-adrs)
@@ -185,6 +205,22 @@
     - [ADR-008: Adoção de UUIDv7 para Chaves Primárias](#adr-008-adoção-de-uuidv7-para-chaves-primárias)
     - [ADR-009: Idempotência via Header HTTP e Restrição Única nas Tabelas de Domínio/Auditoria](#adr-009-idempotência-via-header-http-e-restrição-única-nas-tabelas-de-domínioauditoria)
     - [ADR-010: Observabilidade com Pino, S3 Log Archive e Script CLI Local (Sem APM ou AWS Athena)](#adr-010-observabilidade-com-pino-s3-log-archive-e-script-cli-local-sem-apm-ou-aws-athena)
+    - [ADR-011: Hash de Senha `Argon2id` Assíncrono (antiga A1)](#adr-011-hash-de-senha-argon2id-assíncrono-antiga-a1)
+    - [ADR-012: Sessão Stateless com JWT em Cookie `HttpOnly` (antiga A5)](#adr-012-sessão-stateless-com-jwt-em-cookie-httponly-antiga-a5)
+    - [ADR-013: Chave de Idempotência e Trilha de Auditoria em Todos os Comandos (antigas A3 e A4)](#adr-013-chave-de-idempotência-e-trilha-de-auditoria-em-todos-os-comandos-antigas-a3-e-a4)
+    - [ADR-014: Hierarquia de Perfis na Gestão de Contas (antiga A6)](#adr-014-hierarquia-de-perfis-na-gestão-de-contas-antiga-a6)
+    - [ADR-015: Constraints `UNIQUE` Nomeadas e Semântica de Replay (antiga A7)](#adr-015-constraints-unique-nomeadas-e-semântica-de-replay-antiga-a7)
+    - [ADR-016: Transação Compartilhada entre Bounded Contexts e Facades de Comando Idempotentes (antiga B6)](#adr-016-transação-compartilhada-entre-bounded-contexts-e-facades-de-comando-idempotentes-antiga-b6)
+    - [ADR-017: Datas nas Respostas e nos DTOs de Saída (antiga A8)](#adr-017-datas-nas-respostas-e-nos-dtos-de-saída-antiga-a8)
+    - [ADR-018: `MemberSummary` com Perfil Único (antiga B7)](#adr-018-membersummary-com-perfil-único-antiga-b7)
+    - [ADR-019: Credenciais de Conta Inativa São Imutáveis (antiga B3)](#adr-019-credenciais-de-conta-inativa-são-imutáveis-antiga-b3)
+    - [ADR-020: Padrão Único de Paginação e Consulta de Listagens](#adr-020-padrão-único-de-paginação-e-consulta-de-listagens)
+    - [ADR-021: Estrutura de Código Oficial e Proibição de Templates Novos](#adr-021-estrutura-de-código-oficial-e-proibição-de-templates-novos)
+    - [ADR-022: Códigos de Erro Genéricos Seguem o Nome Real do Status HTTP](#adr-022-códigos-de-erro-genéricos-seguem-o-nome-real-do-status-http)
+    - [ADR-023: Costuras entre Contextos com Contrato, Stub e Troca na Composição](#adr-023-costuras-entre-contextos-com-contrato-stub-e-troca-na-composição)
+    - [ADR-024: `ObjectStorageFacade` como Porta Compartilhada em `src/shared/storage/`](#adr-024-objectstoragefacade-como-porta-compartilhada-em-srcsharedstorage)
+    - [ADR-025: Upload Direto ao S3 com Reserva de `fileId`](#adr-025-upload-direto-ao-s3-com-reserva-de-fileid)
+    - [ADR-026: MinIO em Desenvolvimento e CORS do Bucket só para *POST*](#adr-026-minio-em-desenvolvimento-e-cors-do-bucket-só-para-post)
 
 # 1. Contexto
 
@@ -207,13 +243,15 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
   * **Falta Justificada**: Ausência com documento comprobatório enviado pelo aluno e validado pela instituição (`AbsenceJustification`).
 
 ## 1.3 Atores e Permissões (RBAC)
-* **Funcionário da Secretaria:** Cadastra/edita usuários, realiza e atualiza matrículas, apoia chamadas, gerencia trancamentos, valida justificativas de ausência e gera relatórios administrativos.
-* **Coordenador Pedagógico:** Supervisiona cursos e turmas, cancela matrículas (parcial ou total), planeja/cancela aulas, autoriza alterações especiais e acompanha indicadores de frequência.
-* **Professor:** Visualiza suas turmas, registra planos de aula, marca aulas como ministradas ou canceladas, adiciona conteúdos/anexos e lança a frequência diária.
-* **Aluno:** Consulta suas matrículas e disciplinas ativas, acessa planos de aula e materiais, acompanha sua frequência e envia justificativas de ausência com documentos comprobatórios.
+* **Funcionário da Secretaria (`ADMINISTRATIVE_STAFF`):** Cadastra/edita usuários, realiza e atualiza matrículas, apoia chamadas, gerencia trancamentos, valida justificativas de ausência e gera relatórios administrativos.
+* **Coordenador Pedagógico (`COORDINATOR`):** Supervisiona cursos e turmas, cancela matrículas (parcial ou total), planeja/cancela aulas, autoriza alterações especiais e acompanha indicadores de frequência.
+* **Professor (`TEACHER`):** Visualiza suas turmas, registra planos de aula, marca aulas como ministradas ou canceladas, adiciona conteúdos/anexos e lança a frequência diária.
+* **Aluno (`STUDENT`):** Consulta suas matrículas e disciplinas ativas, acessa planos de aula e materiais, acompanha sua frequência e envia justificativas de ausência com documentos comprobatórios.
 
+> Os perfis do sistema são **somente** `STUDENT`, `TEACHER`, `COORDINATOR` e `ADMINISTRATIVE_STAFF` (enum `user_role`). Não existe perfil `SECRETARY` nem `ADMIN`.
 
 ---
+
 # 2. Requisitos Funcionais
 ## 2.1 Gestão de Matrículas
 - **Matricular Aluno:** O sistema deve permitir ao funcionário da secretaria realizar a matrícula de um aluno em disciplinas disponíveis, validando pré-requisitos, choques de horário e disponibilidade de vagas.
@@ -472,6 +510,8 @@ Adiciona uma disciplina à matrícula (em estado `PENDING` ou `ACTIVE`) após va
 
 #### AddEnrollmentSubjectInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula alvo.
 * `+ subjectId: string`
@@ -502,6 +542,8 @@ Remove uma disciplina da matrícula (em estado `PENDING` ou `ACTIVE`), garantind
 
 #### RemoveEnrollmentSubjectInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula alvo.
 * `+ subjectId: string`
@@ -532,6 +574,8 @@ Tranca uma matrícula `ACTIVE` (respeitando titularidade quando acionado por `ST
 
 #### LockEnrollmentInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula a ser trancada.
 * `+ actorUserId: string`
@@ -568,6 +612,8 @@ Reativa uma matrícula `LOCKED` para `ACTIVE`, limpa `statusReason` e reserva va
 
 #### ReactivateEnrollmentInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula a ser reativada.
 * `+ actorId: string`
@@ -598,6 +644,8 @@ Cancela definitivamente uma matrícula não terminal (`PENDING`, `ACTIVE` ou `LO
 
 #### CancelEnrollmentInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula a ser cancelada.
 * `+ reason: string`
@@ -632,6 +680,8 @@ Encerra uma matrícula `ACTIVE` como `COMPLETED` ou `FAILED` após validar ausê
 
 #### ConcludeEnrollmentInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula em fechamento letivo.
 * `+ outcome: 'COMPLETED' | 'FAILED'`
@@ -677,11 +727,11 @@ Snapshot dos dados da matrícula filtrados/exibidos de acordo com o perfil de ac
 
 #### Métodos
 
-* `+ findById(enrollmentId: string): Promise<Enrollment null |>`
+* `+ findById(enrollmentId: string): Promise<Enrollment | null>`
 Busca uma matrícula pelo identificador único (`UUIDv7`) e reidrata o agregado via `Enrollment.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment | null>`
 Busca uma matrícula previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
-* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment null |>`
+* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment | null>`
 Verifica se já existe matrícula `PENDING` ou `ACTIVE` do aluno na mesma turma/período (`sortKey`).
 * `+ findCompletedSubjectIdsByStudent(studentId: string): Promise<string[]>`
 Retorna os identificadores das disciplinas (`subjectIds`) de matrículas concluídas com aprovação (`COMPLETED`) pelo aluno para validação de pré-requisitos.
@@ -703,11 +753,11 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(enrollmentId: string): Promise<Enrollment null |>`
+* `+ findById(enrollmentId: string): Promise<Enrollment | null>`
 Executa consulta SQL via Drizzle na tabela `enrollments` e suas disciplinas vinculadas, reidratando a entidade via `Enrollment.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment | null>`
 Consulta a coluna `idempotency_key` indexada na tabela `enrollments` e reidrata a entidade existente via `Enrollment.with(snapshot)`.
-* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment null |>`
+* `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment | null>`
 Executa busca filtrando por `(student_id, classroom_group_id, sort_key)` e status em `('PENDING', 'ACTIVE')` utilizando os índices B-Tree compostos.
 * `+ findCompletedSubjectIdsByStudent(studentId: string): Promise<string[]>`
 Consulta os identificadores de disciplinas vinculadas a registros da tabela `enrollments` do aluno com status `COMPLETED`.
@@ -731,7 +781,7 @@ Repositório interno do Bounded Context de *Enrollments* utilizado para consulta
 
 * `+ checkDuplicateEnrollmentInTerm(input: CheckDuplicateEnrollmentInTermInput): Promise<CheckDuplicateEnrollmentInTermOutput>`
 Verifica se já existe uma matrícula em estado `PENDING` ou `ACTIVE` para o aluno na turma/período (`sortKey`) informado antes da criação de uma nova matrícula.
-* `+ findEnrollmentByIdempotencyKey(idempotencyKey: string, correlationId: string): Promise<EnrollmentProps null |>`
+* `+ findEnrollmentByIdempotencyKey(idempotencyKey: string, correlationId: string): Promise<EnrollmentProps | null>`
 Consulta se já existe uma matrícula registrada para a `idempotencyKey` (`X-Idempotency-Key`) informada, retornando seu snapshot quando encontrada.
 * `+ getCompletedSubjectIdsForStudent(studentId: string, correlationId: string): Promise<string[]>`
 Retorna os identificadores das disciplinas (`subjectIds`) concluídas com aprovação (`COMPLETED`) pelo aluno para composição de pré-requisitos na criação ou adição de disciplinas.
@@ -770,9 +820,11 @@ Retorna a lista de identificadores de alunos (`studentId`) com matrícula `ACTIV
 * `+ validateActiveStudentEnrollment(input: ValidateActiveStudentEnrollmentInput): Promise<ValidateActiveStudentEnrollmentOutput>`
 Verifica se o aluno (`studentId`) possui matrícula `ACTIVE` vinculada à turma (`classroomGroupId`) e, opcionalmente, à disciplina (`subjectId`) em consultas de aula ou frequência.
 * `+ hasActiveEnrollmentsForClassroom(input: HasActiveEnrollmentsForClassroomInput): Promise<HasActiveEnrollmentsForClassroomOutput>`
-Verifica se existem matrículas ativas vinculadas a uma turma (`classroomGroupId`) ou disciplina (`subjectId`) para checagens de encerramento ou alteração em *Academic Catalog* / *Lessons*.
-* `+ getEnrollmentSnapshotsForReport(input: GetEnrollmentSnapshotsForReportInput): Promise<EnrollmentProps[]>`
-Retorna os snapshots de matrículas filtrados por curso, turma, disciplina, período (`sortKey`) ou aluno para composição de relatórios em *Reports*.
+Verifica se existem matrículas ativas vinculadas a uma turma (`classroomGroupId`), opcionalmente restritas a uma disciplina (`subjectId`), para o encerramento ou cancelamento da turma em *Academic Catalog*.
+* `+ hasActiveEnrollmentsForSubject(input: HasActiveEnrollmentsForSubjectInput): Promise<HasActiveEnrollmentsForSubjectOutput>`
+Verifica se existem matrículas `PENDING` ou `ACTIVE` que incluem a disciplina (`subjectId`) em qualquer turma do curso (`courseId`), para bloquear a remoção da disciplina da matriz em *Academic Catalog* (`RemoveCourseSubjectService`).
+* `+ getEnrollmentSnapshotsForReport(input: GetEnrollmentSnapshotsForReportInput): Promise<GetEnrollmentSnapshotsForReportOutput>`
+Retorna, em lotes ordenados por `createdAt` e `enrollmentId`, os snapshots de matrículas filtrados por curso, turma, disciplina, período (`sortKey`) ou aluno para composição de relatórios em *Reports*.
 
 #### ListActiveStudentsForClassroomSubjectInput `«DTO»`
 
@@ -824,6 +876,22 @@ Indica se há ao menos uma matrícula `ACTIVE` vinculada à turma/disciplina.
 * `+ activeEnrollmentCount: number`
 Quantidade de matrículas `ACTIVE` encontradas.
 
+#### HasActiveEnrollmentsForSubjectInput `«DTO»`
+
+* `+ courseId: string`
+Identificador do curso (`Course`) cuja matriz curricular está sendo alterada.
+* `+ subjectId: string`
+Identificador da disciplina (`Subject`) a ser removida.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### HasActiveEnrollmentsForSubjectOutput `«DTO»`
+
+* `+ hasActiveEnrollments: boolean`
+Indica se existe ao menos uma matrícula `PENDING` ou `ACTIVE` com a disciplina.
+* `+ activeEnrollmentCount: number`
+Quantidade de matrículas `PENDING` ou `ACTIVE` com a disciplina.
+
 #### GetEnrollmentSnapshotsForReportInput `«DTO»`
 
 * `+ courseId?: string | null`
@@ -836,8 +904,19 @@ Filtro opcional por identificador de disciplina (`Subject`).
 Filtro opcional por identificador de aluno (`studentId`).
 * `+ sortKey?: number | null`
 Filtro opcional por chave numérica de período/semestre.
+* `+ offset: number`
+Posição inicial do lote (`0` no primeiro lote; o *worker* usa o `lastProcessedCursor` do `Report`).
+* `+ limit: number`
+Tamanho do lote, entre `1` e `250` (ADR-006).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+
+#### GetEnrollmentSnapshotsForReportOutput `«DTO»`
+
+* `+ enrollments: EnrollmentProps[]`
+Snapshots do lote solicitado.
+* `+ totalCount: number`
+Total de matrículas que atendem aos filtros (independente do lote), usado no corte síncrono/assíncrono de 1.000 linhas.
 
 ### 4.1.19 EnrollmentsDomainError `«DomainError»`
 
@@ -862,8 +941,10 @@ Cria erro `409` (`ENROLLMENT_DUPLICATE_IN_TERM`) quando já existe uma matrícul
 Cria erro `409` (`ENROLLMENT_INVALID_STATE_TRANSITION`) quando uma operação ou transição de estado viola a máquina de estados da matrícula ou tenta alterar uma matrícula em estado terminal/incompatível.
 * `+ static optimisticLockConflict(classroomGroupId: string): EnrollmentsDomainError`
 Cria erro `409` (`ENROLLMENT_OPTIMISTIC_LOCK_CONFLICT`) quando ocorre conflito de versão concorrente ao reservar ou liberar vaga durante o fluxo de matrícula.
+* `+ static resourceNotFound(resource: 'STUDENT' | 'COURSE' | 'CLASSROOM_GROUP', resourceId: string): EnrollmentsDomainError`
+Cria erro `404` (`ENROLLMENT_RESOURCE_NOT_FOUND`) quando o aluno, o curso ou a turma informados na criação da matrícula não existem (usado em `POST /api/v1/enrollments`).
 * `+ static studentNotEligible(studentId: string): EnrollmentsDomainError`
-Cria erro `422` (`ENROLLMENT_STUDENT_NOT_ELIGIBLE`) quando o aluno não existe, está inativo ou não possui vínculo elegível de estudante (`STUDENT`) em *People Management*.
+Cria erro `422` (`ENROLLMENT_STUDENT_NOT_ELIGIBLE`) quando o aluno existe, mas está inativo ou não possui vínculo elegível de estudante (`STUDENT`) em *People Management*.
 * `+ static classroomOrCourseUnavailable(classroomGroupId: string): EnrollmentsDomainError`
 Cria erro `422` (`ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE`) quando o curso está inativo, a turma está indisponível/fechada/cancelada ou não há vagas disponíveis (`availableSeats === 0`).
 * `+ static subjectsValidationFailed(reasons: string[]): EnrollmentsDomainError`
@@ -1034,6 +1115,8 @@ Contrato interno/de leitura para verificar sobreposição de horário da turma o
 Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando intervalo de horário (`endTime > startTime`) e conflitos de horário se necessário.
 
 #### UpdateLessonInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ lessonId: string`
 Identificador da aula planejada.
 * `+ actorUserId: string`
@@ -1065,18 +1148,20 @@ Data e hora da atualização.
 
 ### 4.2.7 AttachLessonMaterialService `«Application Service»`
 #### Atributos
-* `- storageFacade: ObjectStorageFacade`
-Contrato para verificar se o arquivo (`fileId`) existe no *Object Storage* (S3) com metadados válidos e dentro dos limites de tamanho/extensão.
+* `- fileUploadFacade: FileUploadFacade`
+Contrato para consumir a reserva de upload (`fileId`, finalidade `LESSON_MATERIAL`): confere dono, validade e o objeto no S3 e marca o arquivo como `ATTACHED` na mesma transação (ADR-025).
 
 #### Métodos
 * `+ execute(input: AttachLessonMaterialInput): Promise<LessonMaterialsOutput>`
-Anexa um arquivo (`fileId`) a uma aula em estado `SCHEDULED` ou `TAUGHT` após validar a existência e os metadados do objeto no storage.
+Anexa a uma aula em estado `SCHEDULED` ou `TAUGHT` o arquivo que o próprio usuário acabou de enviar na tela da aula: valida titularidade, chama `FileUploadFacade.consumeUpload` e executa `lesson.addFile(fileId)` na mesma transação. Não existe listagem de arquivos para escolher: o `fileId` vem sempre de uma reserva recém-feita pelo mesmo usuário.
 
 #### AttachLessonMaterialInput `«DTO»`
 * `+ lessonId: string`
 Identificador da aula alvo.
 * `+ fileId: string`
-Identificador do arquivo previamente enviado ao *Object Storage*.
+Identificador da reserva de upload (`POST /api/v1/files/upload-requests`) cujo arquivo o frontend já enviou direto ao S3.
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação (ADR-013).
 * `+ actorUserId: string`
 Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
@@ -1094,14 +1179,16 @@ Coleção atualizada de identificadores de materiais anexados na aula.
 
 ### 4.2.8 RemoveLessonMaterialService `«Application Service»`
 #### Atributos
-* `- storageFacade: ObjectStorageFacade`
-Contrato para tratar/remover referência do objeto no *Object Storage* quando aplicável.
+* `- fileUploadFacade: FileUploadFacade`
+Contrato para liberar o arquivo removido (`releaseFile`): o registro vira `RELEASED` na mesma transação e o job de limpeza apaga o objeto no S3 (ADR-025).
 
 #### Métodos
 * `+ execute(input: RemoveLessonMaterialInput): Promise<LessonMaterialsOutput>`
 Remove um arquivo (`fileId`) da coleção `fileIds` de uma aula em estado `SCHEDULED` ou `TAUGHT`.
 
 #### RemoveLessonMaterialInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ lessonId: string`
 Identificador da aula alvo.
 * `+ fileId: string`
@@ -1133,6 +1220,8 @@ Contrato para gerar/habilitar os registros de chamada (`Attendance` com status i
 Valida se a aula está `SCHEDULED`, se `scheduledFor` não é data futura e se `content` não está vazio, transita para `TAUGHT` e aciona o *Attendance Tracking* para habilitar a chamada.
 
 #### MarkLessonAsTaughtInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ lessonId: string`
 Identificador da aula a ser marcada como ministrada.
 * `+ content: string`
@@ -1166,6 +1255,8 @@ Contrato para garantir que a aula cancelada não gere pendência de chamada no *
 Cancela uma aula em estado `SCHEDULED` (exigindo justificativa quando no mesmo dia ou conforme regra institucional), libera o horário na grade e remove pendência de chamada.
 
 #### CancelLessonInput `«DTO»`
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ lessonId: string`
 Identificador da aula a ser cancelada.
 * `+ reason?: string | null`
@@ -1266,9 +1357,9 @@ Carga horária total agregada em minutos das aulas ministradas no filtro.
 
 #### Métodos
 
-* `+ findById(lessonId: string): Promise<Lesson null |>`
+* `+ findById(lessonId: string): Promise<Lesson | null>`
 Busca uma aula pelo identificador único (`UUIDv7`) e reidrata a entidade via `Lesson.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson | null>`
 Busca uma aula previamente agendada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicidade em retentativas.
 * `+ findConflictingLessons(params: LessonScheduleConflictQuery): Promise<Lesson[]>`
 Busca aulas em estado `SCHEDULED` ou `TAUGHT` na mesma data (`scheduledFor`) com sobreposição de horário (`startTime` / `endTime`) para a mesma turma (`classroomGroupId`) ou mesmo docente (`memberId`).
@@ -1292,9 +1383,9 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(lessonId: string): Promise<Lesson null |>`
+* `+ findById(lessonId: string): Promise<Lesson | null>`
 Consulta a tabela `lessons` (e anexos vinculados) pelo `lesson_id` e reidrata via `Lesson.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Lesson | null>`
 Consulta a coluna `idempotency_key` única na tabela `lessons` e reidrata via `Lesson.with(snapshot)` se já existir.
 * `+ findConflictingLessons(params: LessonScheduleConflictQuery): Promise<Lesson[]>`
 Executa consulta SQL via Drizzle filtrando `scheduled_for`, status em `('SCHEDULED', 'TAUGHT')`, sobreposição de intervalo de horário e igualdade de `classroom_group_id` ou `member_id` (excluindo `excludeLessonId` quando informado).
@@ -1329,7 +1420,11 @@ Verifica se todas as aulas `SCHEDULED` de uma turma (`classroomGroupId`) foram c
 * `+ validateLessonForAttendance(input: ValidateLessonForAttendanceInput): Promise<ValidateLessonForAttendanceOutput>`
 Valida se a aula (`lessonId`) está com status `TAUGHT`, retorna a data/horário da aula para cálculo de prazos regimentais (lançamento, retificação e justificativa) e confirma a titularidade do docente em *Attendance Tracking*.
 * `+ validateStudentLessonAccess(input: ValidateStudentLessonAccessInput): Promise<ValidateStudentLessonAccessOutput>`
-Valida escopo e acesso do aluno (`studentId`) à aula/turma/disciplina em consultas de aulas e histórico.
+Valida escopo e acesso do aluno (`studentId`) à aula/turma/disciplina em consultas de aulas e histórico. Sem consumidor em outro contexto até o momento (ver Seção 7.2.1).
+* `+ listTaughtLessonIdsForClassroomSubject(input: ListTaughtLessonIdsForClassroomSubjectInput): Promise<ListTaughtLessonIdsForClassroomSubjectOutput>`
+Retorna os identificadores das aulas `TAUGHT` (não removidas) de uma turma e disciplina, base do cálculo de percentual de frequência em *Attendance Tracking* (o contexto de frequência não conhece turma nem disciplina).
+* `+ getLessonsForReport(input: GetLessonsForReportInput): Promise<GetLessonsForReportOutput>`
+Retorna, em lotes ordenados por `scheduledFor`, `startTime` e `lessonId`, os snapshots de aulas não removidas filtrados por turma, disciplina, docente, intervalo de datas e status, para os relatórios `LESSON_LOG` e `ATTENDANCE_SHEET` em *Reports*.
 
 #### HasScheduledLessonsForEnrollmentInput `«DTO»`
 
@@ -1388,6 +1483,10 @@ Indica se a aula está com status `TAUGHT` (requisito para lançamento de frequ�
 Data e hora da aula para verificação de prazos regimentais de lançamento, retificação e justificativa.
 * `+ assignedTeacherId: string | null`
 Identificador do docente responsável/alocado na aula.
+* `+ classroomGroupId: string | null`
+Turma da aula (`null` quando a aula não existe), usada por *Attendance Tracking* para buscar as aulas irmãs no cálculo de percentual.
+* `+ subjectId: string | null`
+Disciplina da aula (`null` quando a aula não existe).
 
 #### HasLessonsForSubjectInCourseInput `«DTO»`
 
@@ -1445,6 +1544,48 @@ Indica se o aluno possui vínculo válido/elegível para acessar os detalhes ou 
 * `+ reason: string | null`
 Motivo da negação quando `hasAccess` for `false` (ex.: aula inexistente, fora da turma/disciplina ou sem vínculo ativo do aluno).
 
+#### ListTaughtLessonIdsForClassroomSubjectInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma.
+* `+ subjectId: string`
+Identificador da disciplina.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ListTaughtLessonIdsForClassroomSubjectOutput `«DTO»`
+
+* `+ lessonIds: string[]`
+Identificadores (`UUIDv7`) das aulas `TAUGHT` da turma e disciplina, em ordem cronológica.
+
+#### GetLessonsForReportInput `«DTO»`
+
+* `+ classroomGroupId?: string | null`
+Filtro opcional por turma.
+* `+ subjectId?: string | null`
+Filtro opcional por disciplina.
+* `+ memberId?: string | null`
+Filtro opcional por docente.
+* `+ from?: date | null`
+Data inicial (inclusiva) de `scheduledFor`.
+* `+ to?: date | null`
+Data final (inclusiva) de `scheduledFor`.
+* `+ statuses?: LessonStatus[]`
+Filtro opcional por status; quando ausente, considera todos.
+* `+ offset: number`
+Posição inicial do lote (`0` no primeiro lote; o *worker* usa o `lastProcessedCursor` do `Report`).
+* `+ limit: number`
+Tamanho do lote, entre `1` e `250` (ADR-006).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetLessonsForReportOutput `«DTO»`
+
+* `+ lessons: LessonProps[]`
+Snapshots do lote solicitado.
+* `+ totalCount: number`
+Total de aulas que atendem aos filtros (independente do lote).
+
 ### 4.2.16 LessonsDomainError `«DomainError»`
 
 #### Atributos
@@ -1468,8 +1609,10 @@ Cria erro `404` (`LESSON_MATERIAL_NOT_FOUND`) quando o anexo (`fileId`) associad
 Cria erro `409` (`LESSON_INVALID_STATE_TRANSITION`) quando uma transição de estado ou operação viola a máquina de estados da aula ou tenta alterar uma aula já concluída (`TAUGHT`) ou cancelada (`CANCELED`).
 * `+ static scheduleConflict(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
 Cria erro `409` (`LESSON_SCHEDULE_CONFLICT`) quando há sobreposição de horário no mesmo dia e intervalo para a turma ou para o docente responsável.
-* `+ static outsideOperatingHours(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
+* `+ static invalidTimeRange(startTime: string, endTime: string): LessonsDomainError`
 Cria erro `422` (`LESSON_INVALID_TIME_RANGE`) quando o intervalo de horário da aula é inválido (`endTime <= startTime`) ou possui duração incompatível.
+* `+ static outsideOperatingHours(scheduledFor: string, startTime: string, endTime: string): LessonsDomainError`
+Cria erro `422` (`LESSON_OUTSIDE_OPERATING_HOURS`) quando a data/horário da aula está fora do expediente escolar (seg–sex 07h00–17h00, sáb 07h00–14h00, domingos proibidos).
 * `+ static futureLessonCannotBeTaught(lessonId: string, scheduledFor: string): LessonsDomainError`
 Cria erro `422` (`LESSON_FUTURE_LESSON_CANNOT_BE_TAUGHT`) quando há tentativa de marcar como realizada (`TAUGHT`) uma aula agendada para data/hora futura.
 
@@ -1482,8 +1625,72 @@ Repositório interno de leitura/consulta e verificação de aulas (`Lesson`) do 
 
 #### Métodos
 
-* `+ execute(input: lessonId): Promise<void>`
-Marca a aula com o timestamp ocorrido na coluna `deleted_at` no banco de dados, na consulta da listagem de aulas esse registro vai parar de ser exibido.
+* `+ execute(input: RemoveLessonInput): Promise<void>`
+Marca a aula com o timestamp ocorrido na coluna `deleted_at` no banco de dados, na consulta da listagem de aulas esse registro vai parar de ser exibido. Replay com a mesma `idempotencyKey` devolve `204` sem nova alteração.
+
+#### RemoveLessonInput `«DTO»`
+
+* `+ lessonId: string`
+Identificador da aula a ser removida.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`TEACHER` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+Identificador do `Member` associado ao ator (para validar titularidade quando `actorRole === TEACHER`).
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.2.18 LessonsQueryFacade `«Facade»`
+
+Facade **interna** de leitura do contexto *Lessons*: só os services do próprio contexto a usam (não é costura entre contextos e não tem *stub*).
+
+#### Atributos
+
+* `- lessonRepository: LessonRepository`
+Repositório interno de aulas (`Lesson`).
+
+#### Métodos
+
+* `+ findLessonByIdempotencyKey(input: FindLessonByIdempotencyKeyInput): Promise<LessonProps | null>`
+Retorna a aula já criada com a `idempotencyKey` informada (replay no `ScheduleLessonService`), ou `null`.
+* `+ findScheduleConflicts(input: FindLessonScheduleConflictsInput): Promise<FindLessonScheduleConflictsOutput>`
+Procura aulas `SCHEDULED` ou `TAUGHT`, não removidas (`deletedAt` nulo), da mesma turma **ou** do mesmo docente, na mesma data e com intervalo de horário sobreposto (`startTime < outro.endTime` e `endTime > outro.startTime`). Usado no `ScheduleLessonService` e no `UpdateLessonService`.
+
+#### FindLessonByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindLessonScheduleConflictsInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Turma da aula.
+* `+ memberId: string`
+Docente da aula.
+* `+ scheduledFor: date`
+Data da aula.
+* `+ startTime: time`
+Horário de início.
+* `+ endTime: time`
+Horário de término.
+* `+ excludeLessonId?: string | null`
+Aula a ignorar (a própria aula, na edição).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindLessonScheduleConflictsOutput `«DTO»`
+
+* `+ hasConflict: boolean`
+`true` quando há ao menos uma aula conflitante.
+* `+ classroomConflictLessonIds: string[]`
+Aulas da mesma turma com horário sobreposto.
+* `+ teacherConflictLessonIds: string[]`
+Aulas do mesmo docente com horário sobreposto.
 
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
@@ -1634,6 +1841,8 @@ Valida aula `TAUGHT`, matrícula `ACTIVE`, prazo regimental e permissão do ator
 
 #### RecordAttendanceInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ attendanceId: string`
 Identificador do registro de frequência (`UUIDv7`).
 * `+ status: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
@@ -1676,6 +1885,8 @@ Retifica um registro de frequência (`PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`), 
 
 #### UpdateAttendanceInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ attendanceId: string`
 Identificador do registro de frequência a ser retificado.
 * `+ newStatus: Exclude<AttendanceStatus, 'PENDING' | 'EXCUSED_ABSENCE'>`
@@ -1710,8 +1921,8 @@ Percentual acumulado de frequência recalculado.
 
 * `- lessonsFacade: LessonsFacade`
 Contrato para consultar a data da aula (`scheduledFor`) e validar o prazo limite de submissão quando acionado por `STUDENT`.
-* `- storageFacade: ObjectStorageFacade`
-Contrato para validar a existência prévia do documento comprobatório (`fileId`) no *Object Storage* (S3), quando informado.
+* `- fileUploadFacade: FileUploadFacade`
+Contrato para consumir a reserva de upload do documento comprobatório (`fileId`, finalidade `ABSENCE_JUSTIFICATION`), quando informado, na mesma transação da justificativa (ADR-025).
 * `- attendanceQueryFacade: AttendanceQueryFacade`
 Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e impedir duplicidade de justificativa `PENDING` ou `APPROVED` para o mesmo `attendanceId`.
 
@@ -1756,6 +1967,8 @@ Estado inicial da justificativa (`PENDING`).
 
 * `- attendanceQueryFacade: AttendanceQueryFacade`
 Contrato interno/de leitura para recalcular o índice acumulado de frequência do aluno na disciplina após o abono.
+* `- lessonsFacade: LessonsFacade`
+Contrato para obter a turma e a disciplina da aula da falta e as aulas `TAUGHT` delas, base do recálculo do percentual.
 
 #### Métodos
 
@@ -1764,6 +1977,8 @@ Aprova uma justificativa `PENDING` (`APPROVED`), transita atomicamente a frequê
 
 #### ApproveAbsenceJustificationInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ absenceJustificationId: string`
 Identificador da justificativa pendente a ser aprovada.
 * `+ response?: string | null`
@@ -1792,6 +2007,8 @@ Percentual acumulado de frequência recalculado após o abono.
 
 * `- attendanceQueryFacade: AttendanceQueryFacade`
 Contrato interno/de leitura para consultar o índice atual de frequência do aluno sem aplicação de abono.
+* `- lessonsFacade: LessonsFacade`
+Contrato para obter a turma e a disciplina da aula da falta e as aulas `TAUGHT` delas, base do cálculo do percentual.
 
 #### Métodos
 
@@ -1800,6 +2017,8 @@ Indefere uma justificativa `PENDING` (`REJECTED`) exigindo parecer explicativo (
 
 #### RejectAbsenceJustificationInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ absenceJustificationId: string`
 Identificador da justificativa pendente a ser indeferida.
 * `+ response: string`
@@ -1828,6 +2047,10 @@ Status mantido da frequência (`ABSENT` ou `PARTIAL_ABSENCE`).
 Contrato para validar vínculo docente/turma quando consultado por `TEACHER` e obter parâmetros mínimos de frequência da disciplina/curso.
 * `- enrollmentsFacade: EnrollmentsFacade`
 Contrato para validar matrículas ativas/históricas e escopo de acesso.
+* `- lessonsFacade: LessonsFacade`
+Contrato para obter as aulas `TAUGHT` de cada turma/disciplina consultada, base do cálculo do percentual.
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno/de leitura para calcular o percentual de frequência a partir das aulas obtidas.
 
 #### Métodos
 
@@ -1878,6 +2101,8 @@ Verifica se existem registros de frequência (`Attendance`) em status `PENDING` 
 Gera ou habilita os registros de chamada (`PENDING`) para os alunos com matrícula `ACTIVE` na turma/disciplina quando uma aula é marcada como ministrada (`MarkLessonAsTaughtService`).
 * `+ cancelLessonAttendancePendencies(input: CancelLessonAttendancePendenciesInput): Promise<CancelLessonAttendancePendenciesOutput>`
 Garante que uma aula cancelada não gere ou mantenha pendência de chamada em aberto.
+* `+ getAttendanceRecordsForReport(input: GetAttendanceRecordsForReportInput): Promise<GetAttendanceRecordsForReportOutput>`
+Retorna, em lotes ordenados por `lessonId` e `memberId`, os registros de frequência das aulas informadas (obtidas antes via `LessonsFacade.getLessonsForReport`), para o relatório `ATTENDANCE_SHEET` em *Reports*.
 
 #### EvaluateEnrollmentAttendanceClosureInput `«DTO»`
 
@@ -1907,6 +2132,8 @@ Percentual de frequência apurado por `subjectId` cursado na matrícula.
 
 #### InitializeLessonAttendanceInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação de origem, repassada pelo contexto consumidor (ADR-013).
 * `+ lessonId: string`
 Identificador da aula (`Lesson`) marcada como ministrada.
 * `+ classroomGroupId: string`
@@ -1927,6 +2154,8 @@ Quantidade de registros de frequência (`PENDING`) criados ou habilitados.
 
 #### CancelLessonAttendancePendenciesInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação de origem, repassada pelo contexto consumidor (ADR-013).
 * `+ lessonId: string`
 Identificador da aula (`Lesson`) cancelada.
 * `+ correlationId: string`
@@ -1938,6 +2167,26 @@ Identificador de correlação da requisição.
 Identificador da aula processada.
 * `+ canceledOrClearedCount: number`
 Quantidade de pendências de chamada removidas ou encerradas por cancelamento da aula.
+
+#### GetAttendanceRecordsForReportInput `«DTO»`
+
+* `+ lessonIds: string[]`
+Aulas cujos registros serão retornados (no máximo `250` por chamada).
+* `+ memberId?: string | null`
+Filtro opcional por aluno.
+* `+ offset: number`
+Posição inicial do lote (`0` no primeiro lote; o *worker* usa o `lastProcessedCursor` do `Report`).
+* `+ limit: number`
+Tamanho do lote, entre `1` e `250` (ADR-006).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetAttendanceRecordsForReportOutput `«DTO»`
+
+* `+ attendances: AttendanceProps[]`
+Registros do lote solicitado.
+* `+ totalCount: number`
+Total de registros das aulas informadas (independente do lote).
 
 ### 4.3.16 AttendanceTrackingDomainError `«DomainError»`
 
@@ -1970,6 +2219,68 @@ Cria erro `409` (`ABSENCE_JUSTIFICATION_ALREADY_DECIDED`) quando há tentativa d
 Cria erro `422` (`ATTENDANCE_INELIGIBLE_STUDENT_ENROLLMENT`) quando o aluno (`memberId`) não possui matrícula `ACTIVE` válida na turma ou disciplina vinculada à aula (`lessonId`).
 * `+ static deadlineExceeded(operation: string): AttendanceTrackingDomainError`
 Cria erro `422` (`ATTENDANCE_DEADLINE_EXCEEDED`) quando a operação (`operation`, como lançamento, retificação sem autorização especial ou envio de justificativa) ultrapassa o prazo regimental permitido.
+
+### 4.3.17 AttendanceQueryFacade `«Facade»`
+
+Facade **interna** de leitura do contexto *Attendance Tracking*: só os services do próprio contexto a usam (não é costura entre contextos e não tem *stub*).
+
+#### Atributos
+
+* `- attendanceRepository: AttendanceRepository`
+Repositório interno de registros de frequência (`Attendance`).
+* `- absenceJustificationRepository: AbsenceJustificationRepository`
+Repositório interno de justificativas de falta (`AbsenceJustification`).
+
+#### Métodos
+
+* `+ findJustificationByIdempotencyKey(input: FindJustificationByIdempotencyKeyInput): Promise<AbsenceJustificationProps | null>`
+Retorna a justificativa já criada com a `idempotencyKey` informada (replay no `RequestAbsenceJustificationService`), ou `null`.
+* `+ findJustificationForAttendance(input: FindJustificationForAttendanceInput): Promise<AbsenceJustificationProps | null>`
+Retorna a justificativa do registro de frequência (`attendanceId`) cujo status esteja na lista informada, ou `null`. Usado com `['PENDING']` no `UpdateAttendanceService` e com `['PENDING', 'APPROVED']` no `RequestAbsenceJustificationService`.
+* `+ calculateAttendancePercentage(input: CalculateAttendancePercentageInput): Promise<CalculateAttendancePercentageOutput>`
+Calcula o percentual de frequência do aluno sobre as aulas informadas: `(PRESENT + EXCUSED_ABSENCE + 0,5 × PARTIAL_ABSENCE) / (total − PENDING) × 100`, com duas casas decimais (`100` quando não há registros apurados). Usado no `ApproveAbsenceJustificationService`, no `RejectAbsenceJustificationService` e no `GetStudentAttendanceSummaryService`.
+
+#### FindJustificationByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindJustificationForAttendanceInput `«DTO»`
+
+* `+ attendanceId: string`
+Registro de frequência.
+* `+ statuses: AbsenceJustificationStatus[]`
+Status procurados (ao menos um).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CalculateAttendancePercentageInput `«DTO»`
+
+* `+ memberId: string`
+Aluno.
+* `+ lessonIds: string[]`
+Aulas `TAUGHT` da turma e disciplina (obtidas via `LessonsFacade.listTaughtLessonIdsForClassroomSubject`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CalculateAttendancePercentageOutput `«DTO»`
+
+* `+ totalRecords: number`
+Registros encontrados para o aluno nas aulas informadas.
+* `+ presentCount: number`
+Registros `PRESENT`.
+* `+ absentCount: number`
+Registros `ABSENT`.
+* `+ partialAbsenceCount: number`
+Registros `PARTIAL_ABSENCE`.
+* `+ excusedAbsenceCount: number`
+Registros `EXCUSED_ABSENCE`.
+* `+ pendingCount: number`
+Registros `PENDING` (fora do cálculo).
+* `+ attendancePercentage: number`
+Percentual calculado (`0` a `100`).
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
@@ -2202,6 +2513,8 @@ Associa permanentemente um `User` (`ACTIVE` e compatível) a um `Member` (`ACTIV
 
 #### LinkUserToMemberInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ memberId: string`
 Identificador do membro alvo.
 * `+ userId: string`
@@ -2236,6 +2549,8 @@ Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` r
 
 #### UpdateMemberDetailsInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ memberId: string`
 Identificador do membro a ser atualizado.
 * `+ actorUserId: string`
@@ -2298,6 +2613,8 @@ Valida status `ACTIVE` e ausência de vínculos operacionais impeditivos, transi
 
 #### InactivateMemberInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ memberId: string`
 Identificador do membro a ser inativado.
 * `+ actorUserId: string`
@@ -2328,6 +2645,8 @@ Valida status `INACTIVE` e transita o membro para `ACTIVE`, atualizando `updated
 
 #### ReactivateMemberInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ memberId: string`
 Identificador do membro a ser reativado.
 * `+ actorUserId: string`
@@ -2376,17 +2695,17 @@ Snapshot do membro retornado conforme permissões e políticas de dados sensíve
 
 #### Métodos
 
-* `+ findById(memberId: string): Promise<Member null |>`
+* `+ findById(memberId: string): Promise<Member | null>`
 Busca um membro pelo identificador único (`UUIDv7`) e reidrata o agregado via `Member.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member | null>`
 Busca um membro previamente cadastrado a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
-* `+ findByCpf(cpf: string): Promise<Member null |>`
+* `+ findByCpf(cpf: string): Promise<Member | null>`
 Busca um membro pelo CPF para validar unicidade no cadastro ou atualização.
-* `+ findByCnpj(cnpj: string): Promise<Member null |>`
+* `+ findByCnpj(cnpj: string): Promise<Member | null>`
 Busca um membro pelo CNPJ (quando informado) para validar unicidade.
-* `+ findByEmail(email: string): Promise<Member null |>`
+* `+ findByEmail(email: string): Promise<Member | null>`
 Busca um membro pelo e-mail para validar unicidade.
-* `+ findByUserId(userId: string): Promise<Member null |>`
+* `+ findByUserId(userId: string): Promise<Member | null>`
 Busca o membro associado a um `userId` do IAM para verificar ausência de vínculo duplicado ou resolver o titular.
 * `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
 Persiste o snapshot inicial do membro (`toSnapshot()`) com `idempotencyKey` única e o registro de auditoria correspondente.
@@ -2402,17 +2721,17 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(memberId: string): Promise<Member null |>`
+* `+ findById(memberId: string): Promise<Member | null>`
 Consulta a tabela `members` pelo `member_id` e reidrata via `Member.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Member | null>`
 Consulta a coluna `idempotency_key` única na tabela `members` e reidrata via `Member.with(snapshot)` se já existir.
-* `+ findByCpf(cpf: string): Promise<Member null |>`
+* `+ findByCpf(cpf: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `cpf` para checagem de unicidade.
-* `+ findByCnpj(cnpj: string): Promise<Member null |>`
+* `+ findByCnpj(cnpj: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `cnpj` quando preenchido.
-* `+ findByEmail(email: string): Promise<Member null |>`
+* `+ findByEmail(email: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `email` para checagem de unicidade.
-* `+ findByUserId(userId: string): Promise<Member null |>`
+* `+ findByUserId(userId: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `user_id` e reidrata via `Member.with(snapshot)` quando encontrado.
 * `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
 Insere o snapshot do membro (`member.toSnapshot()`) na tabela `members` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento imutável na trilha de auditoria.
@@ -2433,12 +2752,25 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
   Valida se o `actorUserId` e `actorMemberId` correspondem a um membro ativo vinculado ao `studentId` consultado quando o perfil solicitante for `STUDENT`.
 - `+ validateTeacherForAssignment(input: ValidateTeacherForAssignmentInput): Promise<ValidateTeacherForAssignmentOutput>`  
   Valida se o docente (`teacherId`) existe, está com status `ACTIVE` e possui perfil `TEACHER` para alocação em disciplinas, turmas ou aulas.
-- `+ findMemberByUserId(userId: string, correlationId: string): Promise<MemberSummary null |>`  
-  Localiza o resumo do membro (`memberId`, `userId`, `status`, `role`/`roles`) vinculado a um `userId` autenticado para composição do payload JWT no `AuthenticateUserService`.
+- `+ findMemberByUserId(userId: string, correlationId: string): Promise<MemberSummary | null>`  
+  Localiza o resumo do membro (`MemberSummary`: `memberId`, `userId`, `status`, `role`) vinculado a um `userId` autenticado para composição do payload JWT no `AuthenticateUserService`.
 - `+ validateRequesterScope(input: ValidateRequesterScopeInput): Promise<ValidateRequesterScopeOutput>`  
   Valida se `requestedById` corresponde a um membro `ACTIVE` com perfil autorizado para a operação ou relatório solicitado.
 - `+ getMembersForReport(input: GetMembersForReportInput): Promise<GetMembersForReportOutput>`
   Retorna os dados/snapshots de múltiplos membros por lista de IDs ou filtros de vínculo/status, já aplicando regras de acesso e mascaramento/LGPD para geração de relatórios.
+
+#### MemberSummary `«DTO»`
+
+Resumo público do membro devolvido pelas Facades de *People Management* (ADR-018: um único `role`).
+
+* `+ memberId: string`
+Identificador único (`UUIDv7`) do `Member`.
+* `+ userId: string | null`
+Conta de acesso vinculada no *IAM*, ou `null` quando não houver vínculo.
+* `+ status: MemberStatus`
+Estado do membro (`ACTIVE`, `INACTIVE`).
+* `+ role: MemberAffiliationType`
+Vínculo institucional único (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 
 #### ValidateMemberForEnrollmentInput `«DTO»`
 
@@ -2526,12 +2858,8 @@ Lista opcional de identificadores (`UUIDv7`) de membros (`Member`) a consultar e
 Filtro opcional por tipo de vínculo (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 * `+ status?: MemberStatus | null`
 Filtro opcional por estado do membro (`ACTIVE`, `INACTIVE`).
-* `+ actorUserId: string`
-Identificador do usuário autenticado que solicitou o relatório.
-* `+ actorRole: UserRole`
-Perfil do ator (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
-* `+ actorMemberId: string | null`
-Identificador do `Member` associado ao ator autenticado.
+* `+ requestedByMemberId: string`
+`Member` que solicitou o relatório (`Report.requestedById`). *People Management* resolve o vínculo dele para aplicar o mascaramento LGPD; o *worker* assíncrono não tem sessão, por isso não há `actorUserId`/`actorRole` aqui.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
 
@@ -2551,7 +2879,7 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 
 #### Métodos
 
-* `+ findMemberByIdempotencyKey(input: FindMemberByIdempotencyKeyInput): Promise<MemberProps null |>`
+* `+ findMemberByIdempotencyKey(input: FindMemberByIdempotencyKeyInput): Promise<MemberProps | null>`
 Consulta se já existe um membro cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `RegisterMemberService`, retornando seu snapshot (`MemberProps`) quando encontrado para evitar duplicação em retentativas.
 * `+ checkMemberUniqueness(input: CheckMemberUniquenessInput): Promise<CheckMemberUniquenessOutput>`
 Verifica a unicidade de `cpf`, `cnpj` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`.
@@ -2659,14 +2987,14 @@ Contexto delimitado responsável pela autenticação, credenciais e controle de 
   Data e hora da última modificação na conta de acesso.
 
 #### Métodos
-* `+ static create(input: CreateUserInput): User`  
-  Cria um novo usuário com status inicial `ACTIVE` e identificador `UUIDv7`.
+* `+ static create(input: CreateUserInput): Promise<User>`  
+  Cria um novo usuário com status inicial `ACTIVE` e identificador `UUIDv7`. É assíncrono porque o hash `Argon2id` é assíncrono (ADR-011).
 * `+ static with(input: UserProps): User`  
   Reidrata os dados atuais do usuário a partir do banco de dados, caso a entidade já exista.
-* `+ updateAuthenticationPair(email: string | null, newPassword: string | null): void`  
+* `+ updateAuthenticationPair(email: string | null, newPassword: string | null): Promise<void>`  
   Modifica o e-mail e/ou gera um novo hash para a senha do usuário.
 * `+ verifyPassword(plainPassword: string): Promise<boolean>`  
-  Compara a senha em texto plano informada com o `passwordHash` armazenado utilizando o algoritmo de hash (bcrypt/argon2).
+  Compara a senha em texto plano informada com o `passwordHash` armazenado utilizando `Argon2id` (ver ADR-011).
 * `+ get userId(): string`  
   Retorna o identificador único do usuário (`UUIDv7`).
 * `+ get email(): string`  
@@ -2731,8 +3059,12 @@ Senha em texto puro antes do hash com `Argon2id` (nunca persistida ou logada).
 Perfil de acesso (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 * `+ actorUserId: string`
 Identificador do usuário autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado, usado pela hierarquia de perfis (ADR-014).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### CreateUserOutput `«DTO»`
 
@@ -2744,6 +3076,10 @@ E-mail da conta de usuário.
 Perfil atribuído ao usuário.
 * `+ status: UserStatus`
 Estado inicial do usuário (`ACTIVE`).
+* `+ createdAt: datetime`
+Data e hora de criação (ADR-017).
+* `+ updatedAt: datetime`
+Data e hora da última modificação (ADR-017).
 
 ### 4.5.7 AuthenticateUserService `«Application Service»`
 
@@ -2771,9 +3107,13 @@ Identificador de correlação da requisição.
 #### AuthenticateUserOutput `«DTO»`
 
 * `+ accessToken: string`
-Token JWT assinado contendo `userId`, `memberId` (ou `null`) e `role`.
+Token JWT assinado contendo `userId`, `memberId` (ou `null`) e `role`. Vai somente no Cookie `HttpOnly`, nunca no corpo da resposta.
+* `+ expiresInSeconds: number`
+Tempo de vida do token (TTL), usado no `Max-Age` do cookie e no campo `expiresIn` da resposta.
 * `+ userId: string`
 Identificador do usuário autenticado.
+* `+ email: string`
+E-mail normalizado do usuário autenticado.
 * `+ memberId: string | null`
 Identificador do `Member` vinculado, quando existente.
 * `+ role: UserRole`
@@ -2789,7 +3129,7 @@ Contrato interno/de leitura para validar unicidade do novo `email` quando altera
 #### Métodos
 
 * `+ execute(input: UpdateCredentialsInput): Promise<UpdateCredentialsOutput>`
-Valida usuário `ACTIVE`, presença de `email` ou `newPassword`, unicidade do e-mail, confirmação de senha atual (quando alterado pelo próprio titular) e complexidade de `newPassword`, atualizando o hash via `Argon2id` e `updatedAt`.
+Valida usuário `ACTIVE` (conta `INACTIVE` → `409 IAM_USER_INACTIVE`, ADR-019), hierarquia de perfis (ADR-014), presença de `email` ou `newPassword`, unicidade do e-mail, confirmação de senha atual (quando alterado pelo próprio titular) e complexidade de `newPassword`, atualizando o hash via `Argon2id` e `updatedAt`.
 
 #### UpdateCredentialsInput `«DTO»`
 
@@ -2805,8 +3145,12 @@ Nova senha em texto puro a ser convertida em hash `Argon2id`.
 Identificador do usuário autenticado (titular, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
 * `+ actorRole: UserRole`
 Perfil do ator autenticado.
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### UpdateCredentialsOutput `«DTO»`
 
@@ -2834,8 +3178,14 @@ Valida existência do usuário alvo e impede auto-inativação da própria conta
 Identificador do usuário a ser inativado.
 * `+ actorUserId: string`
 Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado, usado pela hierarquia de perfis (ADR-014).
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### InactivateUserOutput `«DTO»`
 
@@ -2863,8 +3213,14 @@ Valida existência do usuário alvo e reabilita o acesso transitando o status pa
 Identificador do usuário a ser reabilitado.
 * `+ actorUserId: string`
 Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado, usado pela hierarquia de perfis (ADR-014).
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### ActivateUserOutput `«DTO»`
 
@@ -2879,16 +3235,45 @@ Data e hora da atualização.
 
 #### Métodos
 
-* `+ findById(userId: string): Promise<User null |>`
+* `+ findById(userId: string): Promise<User | null>`
 Busca um usuário pelo identificador único (`UUIDv7`) e reidrata o agregado via `User.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User | null>`
 Busca uma conta previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
-* `+ findByEmail(email: string): Promise<User null |>`
+* `+ findByEmail(email: string): Promise<User | null>`
 Busca um usuário pelo endereço de e-mail único para autenticação e validação de unicidade.
 * `+ create(user: User, idempotencyKey: string, auditMetadata: UserAuditMetadata): Promise<User>`
 Persiste o snapshot inicial do usuário (`toSnapshot()`, com `passwordHash` Argon2id) junto com `idempotencyKey` única e registro de auditoria.
 * `+ save(user: User, auditMetadata?: UserAuditMetadata): Promise<void>`
-Persiste alterações de credenciais (`email` / `passwordHash`) ou status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
+Persiste alterações de credenciais (`email` / `passwordHash`) ou status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado. Replay da mesma operação (mesma chave, mesmo usuário e mesmo tipo de evento) resolve sem efeito (ADR-015).
+* `+ isIdempotencyKeyProcessed(idempotencyKey: string): Promise<boolean>`
+Informa se a chave já foi consumida por algum evento de auditoria, para o service devolver o resultado original antes de avaliar a transição de estado (replay → `204`, não `409`).
+* `+ findProcessedOperation(idempotencyKey: string): Promise<ProcessedOperation | null>`
+Devolve qual operação (`userId` + `eventType`) já consumiu a chave, distinguindo replay legítimo de reuso indevido (`422 IAM_IDEMPOTENCY_KEY_CONFLICT`, ADR-015).
+* `+ findPage(criteria: UserPageCriteria): Promise<UserPage>`
+Página de contas filtrada por `role`, `status` e trecho do `email` (sem diferenciar maiúsculas), ordenada por `createdAt` decrescente com `userId` decrescente como desempate, com o `total` filtrado. Nunca devolve `passwordHash` (ADR-020).
+* `+ withTransaction(transaction: TransactionContext): UserRepository`
+Repositório equivalente que opera dentro da transação recebida (ADR-016).
+
+#### UserAuditMetadata `«DTO»`
+
+Metadados gravados em `iam_audit_events` (ADR-013).
+
+* `+ eventType: 'UserCreated' | 'UserCredentialsUpdated' | 'UserInactivated' | 'UserActivated'`
+* `+ previousStatus: UserStatus | null` (`null` na criação)
+* `+ newStatus: UserStatus`
+* `+ actorId: string`
+* `+ correlationId: string`
+* `+ idempotencyKey: string`
+* `+ details?: Record<string, unknown>` (ex.: `{ "role": "TEACHER" }` na criação; nunca valores sensíveis)
+
+#### UserPageCriteria `«DTO»`
+
+* `+ page: number` (a partir de 1), `+ limit: number` (1 a 100), `+ role?: UserRole`, `+ status?: UserStatus`, `+ search?: string`
+
+#### UserPage `«DTO»`
+
+* `+ items: UserSummary[]`: `userId`, `email`, `role`, `status`, `createdAt`, `updatedAt` (sem `passwordHash`).
+* `+ total: number`: total de contas que atendem aos filtros, independente da página.
 
 ### 4.5.12 DrizzleORMUserRepository `«Repository Implementation»`
 
@@ -2899,11 +3284,11 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(userId: string): Promise<User null |>`
+* `+ findById(userId: string): Promise<User | null>`
 Consulta a tabela `users` pelo `user_id` e reidrata via `User.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<User | null>`
 Consulta a coluna `idempotency_key` única na tabela `users` e reidrata via `User.with(snapshot)` se já existir.
-* `+ findByEmail(email: string): Promise<User null |>`
+* `+ findByEmail(email: string): Promise<User | null>`
 Consulta a tabela `users` filtrando por `email` (com índice único) e reidrata via `User.with(snapshot)`.
 * `+ create(user: User, idempotencyKey: string, auditMetadata: UserAuditMetadata): Promise<User>`
 Insere o snapshot do usuário (`user.toSnapshot()`) na tabela `users` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e insere o evento na trilha de auditoria sem expor credenciais.
@@ -2919,7 +3304,7 @@ Repositório interno de leitura/consulta de contas de usuário (`User`) do Bound
 
 #### Métodos
 
-* `+ findUserByIdempotencyKey(input: FindUserByIdempotencyKeyInput): Promise<UserProps null |>`
+* `+ findUserByIdempotencyKey(input: FindUserByIdempotencyKeyInput): Promise<UserProps | null>`
 Consulta se já existe um usuário cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `CreateUserService`, retornando seu snapshot (`UserProps`) quando encontrado para evitar duplicação em retentativas.
 * `+ checkEmailAvailability(input: CheckEmailAvailabilityInput): Promise<CheckEmailAvailabilityOutput>`
 Verifica se um endereço de `email` já está em uso por outra conta de usuário (`User`), opcionalmente excluindo um `excludeUserId` (útil na atualização de credenciais no `UpdateCredentialsService`).
@@ -2997,9 +3382,9 @@ Valida se o usuário (`userId`) existe no *IAM*, está com status `ACTIVE` e pos
 * `+ syncMemberEmail(input: SyncMemberEmailInput): Promise<SyncMemberEmailOutput>`
 Sincroniza a alteração do e-mail de acesso do usuário (`userId`) no *IAM* quando solicitada via `syncEmailWithIam` no `UpdateMemberDetailsService`.
 * `+ revokeUserAccessForMember(input: RevokeUserAccessForMemberInput): Promise<RevokeUserAccessForMemberOutput>`
-Inativa a conta de usuário (`User`) vinculada ao membro no *IAM* (`INACTIVE`) durante o `InactivateMemberService`, preservando a regra de não auto-inativação do operador.
+Inativa a conta de usuário (`User`) vinculada ao membro no *IAM* (`INACTIVE`) durante o `InactivateMemberService`, preservando a regra de não auto-inativação do operador. Idempotente: conta já `INACTIVE` responde sucesso sem novo evento de auditoria (ADR-016).
 * `+ restoreUserAccessForMember(input: RestoreUserAccessForMemberInput): Promise<RestoreUserAccessForMemberOutput>`
-Reabilita a conta de usuário (`User`) vinculada ao membro no *IAM* (`ACTIVE`) quando exigido pela política de reativação no `ReactivateMemberService`.
+Reabilita a conta de usuário (`User`) vinculada ao membro no *IAM* (`ACTIVE`) quando exigido pela política de reativação no `ReactivateMemberService`. Idempotente: conta já `ACTIVE` responde sucesso sem novo evento de auditoria (ADR-016).
 
 #### ValidateUserForMemberLinkInput `«DTO»`
 
@@ -3033,8 +3418,12 @@ Novo endereço de e-mail sincronizado a partir do cadastro do membro.
 Identificador do usuário autenticado que executou a alteração.
 * `+ actorRole: UserRole`
 Perfil do ator autenticado.
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### SyncMemberEmailOutput `«DTO»`
 
@@ -3051,8 +3440,14 @@ Data e hora da atualização no *IAM*.
 Identificador do `User` vinculado ao membro a ser inativado.
 * `+ actorUserId: string`
 Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado, usado pela hierarquia de perfis (ADR-014).
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### RevokeUserAccessForMemberOutput `«DTO»`
 
@@ -3069,8 +3464,14 @@ Estado resultante da conta de usuário (`ACTIVE` ou `INACTIVE`).
 Identificador do `User` vinculado ao membro a ser reabilitado.
 * `+ actorUserId: string`
 Identificador do operador autenticado (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorRole: UserRole`
+Perfil do ator autenticado, usado pela hierarquia de perfis (ADR-014).
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação, registrada na trilha `iam_audit_events` (ADR-013).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação externa opcional, repassada por outro Bounded Context para participar da mesma unidade de trabalho (ADR-016).
 
 #### RestoreUserAccessForMemberOutput `«DTO»`
 
@@ -3092,10 +3493,24 @@ Código padronizado e legível por máquina que identifica a falha de domínio d
 * `+ readonly title: string`
 Título curto e padronizado do erro para composição da resposta HTTP de erro.
 * `+ readonly statusCode: number`
-Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+Código de status HTTP associado ao erro de domínio (`400`, `401`, `403`, `404`, `409` ou `422`), resolvido a partir da classificação do erro.
+* `+ readonly details: string`
+Mensagem do corpo RFC 7807 (sem dados sensíveis).
+* `+ readonly validation: ValidationViolation[]`
+Lista `{ field, message }` preenchida apenas em erros `400`.
 
 #### Métodos
 
+* `+ static invalidCredentials(details: string): IamDomainError`
+Cria erro `401` (`INVALID_CREDENTIALS`) para login inválido (e-mail inexistente, senha incorreta ou conta inativa, sem distinguir o motivo) ou `currentPassword` incorreta.
+* `+ static forbidden(details: string): IamDomainError`
+Cria erro `403` (`FORBIDDEN`) quando a hierarquia de perfis (ADR-014) não permite a operação.
+* `+ static validation(violations: ValidationViolation[]): IamDomainError`
+Cria erro `400` (`VALIDATION_ERROR`) para violações detectadas no domínio (e-mail inválido, senha fora da política).
+* `+ static userInactive(userId: string): IamDomainError`
+Cria erro `409` (`IAM_USER_INACTIVE`) quando há tentativa de alterar credenciais de uma conta `INACTIVE` (ADR-019).
+* `+ static idempotencyKeyConflict(idempotencyKey: string): IamDomainError`
+Cria erro `422` (`IAM_IDEMPOTENCY_KEY_CONFLICT`) quando a `X-Idempotency-Key` já foi consumida por outra operação (outro usuário ou outro tipo de evento) (ADR-015).
 * `+ static userNotFound(userId: string): IamDomainError`
 Cria erro `404` (`IAM_USER_NOT_FOUND`) quando a conta de usuário (`userId`) não é encontrada no repositório de *IAM*.
 * `+ static emailAlreadyInUse(email: string): IamDomainError`
@@ -3104,6 +3519,45 @@ Cria erro `409` (`IAM_EMAIL_ALREADY_IN_USE`) quando o endereço de e-mail inform
 Cria erro `409` (`IAM_SELF_INACTIVATION_FORBIDDEN`) quando o operador autenticado tenta inativar sua própria conta ativa.
 * `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): IamDomainError`
 Cria erro `409` (`IAM_INVALID_STATUS_TRANSITION`) quando a alteração de status da conta de usuário viola as regras de estado ou já se encontra no estado alvo (`ACTIVE` / `INACTIVE`).
+
+### 4.5.17 ListUsersService `«Application Service»`
+
+#### Atributos
+
+* `- userRepository: UserRepository`
+Repositório interno de contas de usuário.
+
+#### Métodos
+
+* `+ execute(input: ListUsersInput): Promise<ListUsersOutput>`
+Valida a permissão de consulta (`ADMINISTRATIVE_STAFF` e `COORDINATOR`, ambos enxergam todas as contas, ADR-020), normaliza o termo de busca (`trim` e minúsculas) e devolve a página de `UserRepository.findPage`.
+
+#### ListUsersInput `«DTO»`
+
+* `+ page: number`, `+ limit: number`, `+ role?: UserRole`, `+ status?: UserStatus`, `+ search?: string`
+* `+ actorUserId: string`, `+ actorRole: UserRole`, `+ correlationId: string`
+
+#### ListUsersOutput `«DTO»`
+
+* `+ items: UserSummary[]`, `+ page: number`, `+ limit: number`, `+ total: number`
+
+### 4.5.18 AccessTokenVerifier `«Infrastructure Adapter»`
+
+#### Métodos
+
+* `+ verify(token: string): Promise<VerifiedAccessToken>`
+Verifica, em memória e sem consultar o banco, a assinatura (HS256), `exp`, `iss`, `aud` e o formato dos claims (`userId`, `memberId`, `role`, `correlationId`) do JWT lido do Cookie `HttpOnly`. É usado pelo hook de autenticação de todas as rotas protegidas (ADR-012).
+
+### 4.5.19 UserAccessPolicy `«Domain Policy»`
+
+#### Métodos
+
+* `+ assertCanCreate(actorRole: UserRole, targetRole: UserRole): void`
+* `+ assertCanChangeStatus(actorRole: UserRole, targetRole: UserRole): void`
+* `+ assertCanUpdateCredentials(input: UpdateCredentialsAccessInput): void`
+* `+ assertCanList(actorRole: UserRole): void`
+
+Aplica a hierarquia de perfis (ADR-014): `COORDINATOR` gerencia todas as contas; `ADMINISTRATIVE_STAFF` gerencia todas, exceto contas `COORDINATOR`; `STUDENT` e `TEACHER` só alteram as próprias credenciais. Violações lançam `IamDomainError.forbidden` (`403`).
 
 ## 4.6 Bounded Context: Academic Catalog
 Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
@@ -3298,7 +3752,7 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
 * `+ enrolledCount: int`  
   Quantidade atual de matrículas ocupando vaga na turma.
 * `+ offerings: ClassroomSubjectOfferingProps[]`  
-  Lista de alocações contendo `subjectId`, `teacherId` (`Member`) e `scheduleSlot` (grade horária).
+  Lista de alocações contendo `subjectId`, `teacherId` (`Member`) e `scheduleSlot` (grade horária). Ver `ClassroomSubjectOfferingProps` abaixo.
 * `+ status: ClassroomGroupStatus`  
   Estado atual da turma (`OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`).
 * `+ version: int`  
@@ -3307,6 +3761,21 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
   Data e hora de criação da turma.
 * `+ updatedAt: datetime`  
   Data e hora da última atualização da turma.
+
+#### ClassroomSubjectOfferingProps `«Snapshot»`
+
+Oferta de uma disciplina na turma (tabela `classroom_subject_offerings`, chave `classroomGroupId` + `subjectId`). É parte do agregado `ClassroomGroup`: só muda por `offerSubject` e `assignTeacher`, e o `ClassroomSubjectOffering` exposto por `get offerings()` é o objeto de valor imutável reidratado deste snapshot.
+
+* `+ subjectId: string`  
+  Disciplina ofertada (`UUIDv7`). Precisa pertencer à matriz do curso da turma (`Course.subjects`) e aparece no máximo uma vez por turma.
+* `+ teacherId: string`  
+  `Member` com vínculo `TEACHER` e status `ACTIVE` responsável pela disciplina na turma (referência lógica a *People Management*, validada por `PeopleManagementFacade.validateTeacherForAssignment`).
+* `+ scheduleSlot: string`  
+  Horário semanal no formato `<DIA> HH:MM-HH:MM`, com `<DIA>` em `SEG`, `TER`, `QUA`, `QUI`, `SEX` ou `SAB` e horários de 24 h em que o início é menor que o fim (ex.: `SEG 08:00-09:40`; máximo de 100 caracteres). Dois `scheduleSlot` conflitam quando têm o mesmo dia e intervalos sobrepostos (`inicioA < fimB` e `inicioB < fimA`), e não só quando são iguais: a constraint `uq_classroom_schedule_slot` do 02 barra apenas o texto idêntico, e o domínio barra a sobreposição.
+* `+ createdAt: datetime`  
+  Data e hora em que a disciplina foi ofertada na turma.
+* `+ updatedAt: datetime`  
+  Data e hora da última alteração da oferta (por exemplo, troca de professor).
 
 ### 4.6.9 CreateClassroomGroupInput `«DTO»`
 #### Atributos
@@ -3365,6 +3834,8 @@ Atualiza `name` e `description` do curso garantindo que o novo nome não colida 
 
 #### UpdateCourseDetailsInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso alvo.
 * `+ name: string`
@@ -3396,6 +3867,8 @@ Ativa um curso para permitir a abertura de novas turmas e matrículas.
 
 #### ActivateCourseInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso a ser ativado.
 * `+ actorUserId: string`
@@ -3425,6 +3898,8 @@ Valida status `ACTIVE` e transita o curso para `INACTIVE`, bloqueando novas turm
 
 #### InactivateCourseInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso `ACTIVE` a ser inativado.
 * `+ actorUserId: string`
@@ -3445,6 +3920,8 @@ Valida curso `ACTIVE`, unicidade de `name` na matriz, `workloadHours > 0` e `sor
 
 #### AddCourseSubjectInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso `ACTIVE`.
 * `+ name: string`
@@ -3482,6 +3959,8 @@ Valida curso `ACTIVE`, pertinência ao curso, `sortKey` anterior ou igual e aus�
 
 #### UpdateCourseSubjectPrerequisitesInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso `ACTIVE`.
 * `+ subjectId: string`
@@ -3509,6 +3988,8 @@ Valida curso `ACTIVE`, ausência como pré-requisito em outras disciplinas e aus
 
 #### RemoveCourseSubjectInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ courseId: string`
 Identificador do curso `ACTIVE`.
 * `+ subjectId: string`
@@ -3572,6 +4053,8 @@ Valida turma `OPEN` ou `IN_PROGRESS`, disciplina na matriz do curso, docente `TE
 
 #### OfferClassroomSubjectInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ classroomGroupId: string`
 Identificador da turma.
 * `+ subjectId: string`
@@ -3608,6 +4091,8 @@ Valida turma `OPEN` ou `IN_PROGRESS`, oferta existente da disciplina, docente `T
 
 #### AssignClassroomTeacherInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ classroomGroupId: string`
 Identificador da turma.
 * `+ subjectId: string`
@@ -3632,6 +4117,8 @@ Valida turma `OPEN` ou `IN_PROGRESS`, `enrolledCount < maxCapacity` e `version` 
 
 #### ClassroomSeatOperationInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ classroomGroupId: string`
 Identificador da turma alvo.
 * `+ expectedVersion: int`
@@ -3676,6 +4163,8 @@ Valida turma `OPEN` com ao menos uma oferta possuindo professor alocado e transi
 
 #### TransitionClassroomStatusInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
 * `+ classroomGroupId: string`
 Identificador da turma alvo.
 * `+ actorUserId: string`
@@ -3750,11 +4239,11 @@ Snapshot da turma consultada.
 
 #### Métodos
 
-* `+ findById(courseId: string): Promise<Course null |>`
+* `+ findById(courseId: string): Promise<Course | null>`
 Busca um curso pelo identificador único (`UUIDv7`) incluindo sua matriz curricular (`subjects`) e reidrata via `Course.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course | null>`
 Busca um curso previamente criado a partir da chave idempotente (`X-Idempotency-Key`) evitando duplicidade em retentativas.
-* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course null |>`
+* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course | null>`
 Verifica se existe um curso com status `ACTIVE` de mesmo nome (opcionalmente ignorando o próprio `courseId` na edição).
 * `+ create(course: Course, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<Course>`
 Persiste o snapshot inicial do curso (`toSnapshot()`) junto com `idempotencyKey` única e registro de auditoria.
@@ -3770,11 +4259,11 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(courseId: string): Promise<Course null |>`
+* `+ findById(courseId: string): Promise<Course | null>`
 Consulta as tabelas de cursos e disciplinas da matriz pelo `course_id` e reidrata via `Course.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Course | null>`
 Consulta a coluna `idempotency_key` única na tabela de cursos e reidrata via `Course.with(snapshot)` se já existir.
-* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course null |>`
+* `+ findActiveByName(name: string, excludeCourseId?: string): Promise<Course | null>`
 Executa busca filtrando por `status = 'ACTIVE'`, `name` e exclusão opcional de `course_id`.
 * `+ create(course: Course, idempotencyKey: string, auditMetadata: AcademicCatalogAuditMetadata): Promise<Course>`
 Insere o snapshot do curso (`course.toSnapshot()`) tratando violação `23505` de `idempotency_key` retornando o curso original e grava o evento na trilha de auditoria.
@@ -3785,9 +4274,9 @@ Atualiza o registro do curso e sincroniza as disciplinas da matriz (`subjects`) 
 
 #### Métodos
 
-* `+ findById(classroomGroupId: string): Promise<ClassroomGroup null |>`
+* `+ findById(classroomGroupId: string): Promise<ClassroomGroup | null>`
 Busca uma turma pelo identificador único (`UUIDv7`) incluindo `offerings` e `version` e reidrata via `ClassroomGroup.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup | null>`
 Busca uma turma previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação.
 * `+ findTeacherScheduleConflicts(teacherId: string, academicTerm: string, scheduleSlot: string, excludeClassroomGroupId?: string): Promise<ClassroomGroup[]>`
 Busca turmas do mesmo `academicTerm` onde o `teacherId` já possui oferta conflitante com `scheduleSlot`.
@@ -3807,9 +4296,9 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(classroomGroupId: string): Promise<ClassroomGroup null |>`
+* `+ findById(classroomGroupId: string): Promise<ClassroomGroup | null>`
 Consulta a tabela `classroom_groups` e suas ofertas (`classroom_subject_offerings`) pelo `classroom_group_id`, reidratando via `ClassroomGroup.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<ClassroomGroup | null>`
 Consulta a coluna `idempotency_key` única em `classroom_groups` e reidrata via `ClassroomGroup.with(snapshot)` se já existir.
 * `+ findTeacherScheduleConflicts(teacherId: string, academicTerm: string, scheduleSlot: string, excludeClassroomGroupId?: string): Promise<ClassroomGroup[]>`
 Executa consulta filtrando por `academic_term`, `teacher_id` e conflito de `schedule_slot` (excluindo `excludeClassroomGroupId` quando informado).
@@ -3847,8 +4336,8 @@ Valida estado da turma (`OPEN`/`IN_PROGRESS`), vínculo da disciplina na turma, 
 Retorna os parâmetros de frequência mínima regimental da disciplina/curso para apuração no resumo de frequência do aluno.
 * `+ validateTeacherScope(input: ValidateTeacherScopeInput): Promise<ValidateTeacherScopeOutput>`
 Valida escopo e titularidade (`ownership`) de turmas e disciplinas quando uma consulta ou relatório é solicitado por perfil `TEACHER`.
-* `+ checkClassroomClosureEligibility(input: CheckClassroomClosureEligibilityInput): Promise<CheckClassroomClosureEligibilityOutput>`
-Verifica pré-condições de catálogo/vagas para encerramento ou cancelamento de turma.
+* `+ getClassroomOccupancyForReport(input: GetClassroomOccupancyForReportInput): Promise<GetClassroomOccupancyForReportOutput>`
+Retorna, em lotes ordenados por `academicTerm`, `sortKey` e `classroomGroupId`, os snapshots de turmas (capacidade, `enrolledCount`, status) filtrados por curso, período e status, para o relatório `CLASSROOM_OCCUPANCY` em *Reports*.
 
 #### ValidateEnrollmentSelectionInput `«DTO»`
 
@@ -3882,6 +4371,8 @@ Lista de motivos ou restrições identificadas quando `isValid` for `false` (ex.
 
 #### ReserveClassroomSeatInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação de origem, repassada pelo contexto consumidor (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula que está reservando a vaga.
 * `+ classroomGroupId: string`
@@ -3906,6 +4397,8 @@ Nova versão da turma (`version + 1`) após a reserva otimista.
 
 #### ReleaseClassroomSeatInput `«DTO»`
 
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`) da operação de origem, repassada pelo contexto consumidor (ADR-013).
 * `+ enrollmentId: string`
 Identificador da matrícula que está liberando a vaga.
 * `+ classroomGroupId: string`
@@ -4016,6 +4509,28 @@ Lista de identificadores de disciplinas (`Subject`) dentro do escopo autorizado 
 * `+ reason: string | null`
 Motivo da restrição ou negação quando `isAuthorized` for `false`.
 
+#### GetClassroomOccupancyForReportInput `«DTO»`
+
+* `+ courseId?: string | null`
+Filtro opcional por curso.
+* `+ academicTerm?: string | null`
+Filtro opcional por período acadêmico (ex.: `2026.1`).
+* `+ statuses?: ClassroomGroupStatus[]`
+Filtro opcional por status da turma.
+* `+ offset: number`
+Posição inicial do lote (`0` no primeiro lote; o *worker* usa o `lastProcessedCursor` do `Report`).
+* `+ limit: number`
+Tamanho do lote, entre `1` e `250` (ADR-006).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetClassroomOccupancyForReportOutput `«DTO»`
+
+* `+ classroomGroups: ClassroomGroupProps[]`
+Snapshots do lote solicitado.
+* `+ totalCount: number`
+Total de turmas que atendem aos filtros (independente do lote).
+
 ### 4.6.31 AcademicCatalogDomainError `«DomainError»`
 
 #### Atributos
@@ -4055,6 +4570,91 @@ Cria erro `422` (`ACADEMIC_CATALOG_INVALID_PREREQUISITES`) quando a definição 
 Cria erro `422` (`ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando a remoção ou alteração da disciplina (`subjectId`) é bloqueada por ser pré-requisito de outra disciplina ou por possuir aulas/matrículas ativas vinculadas.
 * `+ static classroomTransitionBlocked(reason: string): AcademicCatalogDomainError`
 Cria erro `422` (`ACADEMIC_CATALOG_CLASSROOM_TRANSITION_BLOCKED`) quando a transição da turma é impedida por regra de negócio (como iniciar turma sem docente atribuído nas ofertas, encerrar com aulas/matrículas pendentes ou cancelar com matrículas ativas).
+
+### 4.6.32 AcademicCatalogQueryFacade `«Facade»`
+
+Facade **interna** de leitura do contexto *Academic Catalog*: só os services do próprio contexto a usam (não é costura entre contextos e não tem *stub*).
+
+#### Atributos
+
+* `- courseRepository: CourseRepository`
+Repositório interno de cursos (`Course`).
+* `- classroomGroupRepository: ClassroomGroupRepository`
+Repositório interno de turmas (`ClassroomGroup`).
+
+#### Métodos
+
+* `+ findCourseByIdempotencyKey(input: FindCatalogItemByIdempotencyKeyInput): Promise<CourseProps | null>`
+Replay do `CreateCourseService`.
+* `+ findClassroomGroupByIdempotencyKey(input: FindCatalogItemByIdempotencyKeyInput): Promise<ClassroomGroupProps | null>`
+Replay do `CreateClassroomGroupService`.
+* `+ checkCourseNameAvailability(input: CheckCourseNameAvailabilityInput): Promise<CheckCourseNameAvailabilityOutput>`
+Verifica se o `name` (comparação sem diferenciar maiúsculas) já é usado por outro curso `ACTIVE`. Usado no `CreateCourseService` e no `UpdateCourseDetailsService`.
+* `+ findCourseById(input: FindCourseByIdInput): Promise<CourseProps | null>`
+Retorna o curso (existência e status `ACTIVE`) no `CreateClassroomGroupService`.
+* `+ findClassroomGroupById(input: FindClassroomGroupByIdInput): Promise<ClassroomGroupProps | null>`
+Retorna a turma com ofertas e saldo de vagas no `GetClassroomGroupService`.
+* `+ findScheduleConflicts(input: FindCatalogScheduleConflictsInput): Promise<FindCatalogScheduleConflictsOutput>`
+Detecta choque de `scheduleSlot` na própria turma e choque do docente em outras turmas do mesmo `academicTerm`. Usado no `OfferClassroomSubjectService` e no `AssignClassroomTeacherService`.
+
+#### FindCatalogItemByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckCourseNameAvailabilityInput `«DTO»`
+
+* `+ name: string`
+Nome a verificar.
+* `+ excludeCourseId?: string | null`
+Curso a ignorar (o próprio curso, na edição).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CheckCourseNameAvailabilityOutput `«DTO»`
+
+* `+ isAvailable: boolean`
+`true` quando nenhum outro curso `ACTIVE` usa o nome.
+* `+ existingCourseId: string | null`
+Curso que já usa o nome, quando `isAvailable` for `false`.
+
+#### FindCourseByIdInput `«DTO»`
+
+* `+ courseId: string`
+Curso procurado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindClassroomGroupByIdInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Turma procurada.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindCatalogScheduleConflictsInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Turma onde a oferta será criada ou alterada.
+* `+ academicTerm: string`
+Período acadêmico da turma.
+* `+ scheduleSlot: string`
+Horário pretendido.
+* `+ teacherId?: string | null`
+Docente a verificar em outras turmas do período (quando informado).
+* `+ excludeSubjectId?: string | null`
+Oferta a ignorar na própria turma (a disciplina sendo alterada).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindCatalogScheduleConflictsOutput `«DTO»`
+
+* `+ hasClassroomSlotConflict: boolean`
+`true` quando outra oferta da turma usa o mesmo `scheduleSlot`.
+* `+ teacherConflictClassroomGroupIds: string[]`
+Outras turmas do período onde o docente já ocupa o `scheduleSlot`.
 
 ## 4.7 Bounded Context: Reports
 Contexto delimitado responsável pela solicitação, processamento assíncrono, rastreamento de status e disponibilização de todos os relatórios gerenciais e acadêmicos do sistema em formatos CSV ou PDF.
@@ -4263,6 +4863,7 @@ Contrato para enviar o arquivo CSV/PDF concluído ao Amazon S3.
 
 * `+ execute(input: ProcessReportJobInput): Promise<ProcessReportJobOutput>`
 Inicia ou retoma o processamento de um `Report` em `PENDING`/`PROCESSING` em lotes de 250 registros com checkpoints, enviando o arquivo ao S3 e concluindo (`COMPLETED`) ou registrando falha (`FAILED`).
+Fluxo de cada lote: `extractBatch` → `ObjectStorageFacade.putObject` em `reports/<reportId>/batches/<offset>.json` → salva `lastProcessedCursor`/`progress`. Ao fim: lê os lotes (`getObject`), chama `ReportRendererFacade.render`, envia o arquivo final para `reports/<reportId>/<fileName>` (`putObject`) e apaga os lotes (`deleteObject`). Assim a retomada após falha não perde nem duplica linhas (IT-REP-02).
 
 #### ProcessReportJobInput `«DTO»`
 
@@ -4394,11 +4995,11 @@ Estado final do relatório (`EXPIRED`).
 
 #### Métodos
 
-* `+ findById(reportId: string): Promise<Report null |>`
+* `+ findById(reportId: string): Promise<Report | null>`
 Busca um relatório pelo identificador único (`UUIDv7`) e reidrata o agregado via `Report.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report | null>`
 Busca uma solicitação de relatório previamente criada para a chave idempotente (`X-Idempotency-Key`) evitando reenfileiramento em retentativas.
-* `+ claimNextPendingJob(workerId: string): Promise<Report null |>`
+* `+ claimNextPendingJob(workerId: string): Promise<Report | null>`
 Captura de forma exclusiva o próximo job elegível (`PENDING` ou `PROCESSING` recuperável) no PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` e o marca como `PROCESSING`.
 * `+ updateCheckpoint(reportId: string, lastProcessedCursor: string | null, processedRows: number): Promise<void>`
 Persiste o progresso e o cursor do último lote de 250 registros processado no PostgreSQL para retomada segura em caso de falha/reinício.
@@ -4418,11 +5019,11 @@ Instância de conexão ou transação (`tx`) do Drizzle ORM conectada ao Postgre
 
 #### Métodos
 
-* `+ findById(reportId: string): Promise<Report null |>`
+* `+ findById(reportId: string): Promise<Report | null>`
 Consulta a tabela `report_jobs` pelo `report_id` e reidrata via `Report.with(snapshot)`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report null |>`
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Report | null>`
 Consulta a coluna `idempotency_key` única em `report_jobs` e reidrata via `Report.with(snapshot)` se já existir.
-* `+ claimNextPendingJob(workerId: string): Promise<Report null |>`
+* `+ claimNextPendingJob(workerId: string): Promise<Report | null>`
 Executa transação com `SELECT ... FOR UPDATE SKIP LOCKED` em `report_jobs` para `status = 'PENDING'` (ou `PROCESSING` órfão/recuperável), atualiza `status = 'PROCESSING'` e `started_at`, e reidrata via `Report.with(snapshot)`.
 * `+ updateCheckpoint(reportId: string, lastProcessedCursor: string | null, processedRows: number): Promise<void>`
 Atualiza `last_processed_cursor`, `processed_rows` e `updated_at` em `report_jobs` após cada lote de 250 registros.
@@ -4460,6 +5061,519 @@ Cria erro `410` (`REPORT_EXPIRED`) quando o arquivo do relatório (`reportId`) j
 Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou filtros informados são inválidos, inconsistentes ou insuficientes para o tipo e formato de relatório solicitado.
 
 ---
+### 4.7.16 ReportsQueryFacade `«Facade»`
+
+Facade **interna** de leitura do contexto *Reports*: só os services do próprio contexto a usam (não é costura entre contextos e não tem *stub*).
+
+#### Atributos
+
+* `- reportRepository: ReportRepository`
+Repositório interno de relatórios (`Report`).
+* `- reportsDataExtractorFacade: ReportsDataExtractorFacade`
+Extrator usado para contar as linhas do relatório.
+
+#### Métodos
+
+* `+ findReportByIdempotencyKey(input: FindReportByIdempotencyKeyInput): Promise<ReportProps | null>`
+Replay do `RequestReportService`.
+* `+ estimateReportSize(input: EstimateReportSizeInput): Promise<EstimateReportSizeOutput>`
+Conta as linhas do relatório (via `ReportsDataExtractorFacade.countRows`) e decide o modo de execução: `SYNC` abaixo de 1.000 linhas, `ASYNC` a partir de 1.000 (ADR-005).
+
+#### FindReportByIdempotencyKeyInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EstimateReportSizeInput `«DTO»`
+
+* `+ type: ReportType`
+Tipo do relatório.
+* `+ parameters: Record<string, any>`
+Filtros já validados do relatório.
+* `+ requestedById: string`
+`Member` solicitante.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EstimateReportSizeOutput `«DTO»`
+
+* `+ totalRows: number`
+Linhas que o relatório terá.
+* `+ executionMode: 'SYNC' | 'ASYNC'`
+Modo de execução resultante.
+
+### 4.7.17 ReportsDataExtractorFacade `«Facade»`
+
+Facade **interna** do contexto *Reports* que concentra a leitura de dados dos outros contextos. É o único ponto de *Reports* que chama Facades de outros contextos para montar linhas.
+
+#### Atributos
+
+* `- enrollmentsFacade: EnrollmentsFacade`
+Fonte de `ENROLLMENT_LIST` (`getEnrollmentSnapshotsForReport`).
+* `- lessonsFacade: LessonsFacade`
+Fonte de `LESSON_LOG` e das aulas de `ATTENDANCE_SHEET` (`getLessonsForReport`).
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+Fonte das linhas de `ATTENDANCE_SHEET` (`getAttendanceRecordsForReport`).
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Fonte de `CLASSROOM_OCCUPANCY` (`getClassroomOccupancyForReport`).
+* `- peopleManagementFacade: PeopleManagementFacade`
+Dados cadastrais (mascarados por LGPD) dos alunos e docentes das linhas (`getMembersForReport`).
+
+#### Métodos
+
+* `+ countRows(input: CountReportRowsInput): Promise<CountReportRowsOutput>`
+Conta as linhas do relatório usando o `totalCount` da fonte do tipo.
+* `+ extractBatch(input: ExtractReportBatchInput): Promise<ExtractReportBatchOutput>`
+Extrai um lote de até 250 linhas já achatadas (colunas fixas por `ReportType`) a partir do `offset`.
+
+#### CountReportRowsInput `«DTO»`
+
+* `+ type: ReportType`
+Tipo do relatório.
+* `+ parameters: Record<string, any>`
+Filtros do relatório.
+* `+ requestedById: string`
+`Member` solicitante (repassado como `requestedByMemberId` ao *People Management*).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CountReportRowsOutput `«DTO»`
+
+* `+ totalRows: number`
+Total de linhas.
+
+#### ExtractReportBatchInput `«DTO»`
+
+* `+ type: ReportType`
+Tipo do relatório.
+* `+ parameters: Record<string, any>`
+Filtros do relatório.
+* `+ requestedById: string`
+`Member` solicitante.
+* `+ offset: number`
+Posição inicial do lote (`0` no primeiro lote; o *worker* usa o `lastProcessedCursor` do `Report`).
+* `+ limit: number`
+Tamanho do lote, entre `1` e `250` (ADR-006).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ExtractReportBatchOutput `«DTO»`
+
+* `+ columns: string[]`
+Nomes das colunas, fixos por `ReportType`.
+* `+ rows: Array<Record<string, string | number | boolean | null>>`
+Linhas do lote, uma chave por coluna.
+* `+ nextOffset: number | null`
+Próximo `offset`, ou `null` quando não há mais linhas.
+* `+ totalRows: number`
+Total de linhas do relatório.
+
+### 4.7.18 ReportRendererFacade `«Facade»`
+
+Facade **interna** do contexto *Reports* que transforma linhas em arquivo. Não acessa banco nem rede.
+
+#### Métodos
+
+* `+ render(input: RenderReportInput): Promise<RenderedReport>`
+Gera o arquivo completo em `CSV` (UTF-8 com BOM, separador `;`, cabeçalho com `columns`) ou `PDF` (tabela paginada com título, filtros e `generatedAt`). Usado direto no modo `SYNC` e no fim do `ProcessReportJobService` no modo `ASYNC`.
+
+#### RenderReportInput `«DTO»`
+
+* `+ reportId: string`
+Relatório sendo gerado.
+* `+ type: ReportType`
+Tipo do relatório (define o título).
+* `+ format: ReportFormat`
+`CSV` ou `PDF`.
+* `+ columns: string[]`
+Colunas, na ordem de saída.
+* `+ rows: Array<Record<string, string | number | boolean | null>>`
+Todas as linhas do relatório.
+* `+ generatedAt: datetime`
+Momento da geração (UTC).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### RenderedReport `«DTO»`
+
+* `+ fileName: string`
+Nome do arquivo (`<type>-<reportId>.csv` ou `.pdf`).
+* `+ mimeType: string`
+`text/csv` ou `application/pdf`.
+* `+ content: Uint8Array`
+Conteúdo binário.
+* `+ sizeBytes: number`
+Tamanho em bytes.
+
+## 4.8 Infraestrutura Compartilhada
+
+Portas técnicas usadas por mais de um contexto. Não pertencem a nenhum *Bounded Context*; no código ficam em `src/shared/storage/` (ADR-024 e ADR-025).
+
+**Ambientes do Object Storage (ADR-026).** O código fala só a API S3 (AWS SDK v3); o ambiente muda apenas a configuração.
+
+| Ambiente | Serviço | Endpoint | CORS do bucket |
+| :--- | :--- | :--- | :--- |
+| Desenvolvimento | MinIO do `docker-compose.yaml` na raiz do repositório `singular` (container `singular-minio`, API na porta `9000`, console na `9001`) | `http://localhost:9000`, com `S3_FORCE_PATH_STYLE=true` | `MINIO_API_CORS_ALLOW_ORIGIN` igual ao `CORS_ORIGINS` do backend (`http://localhost:5173`) |
+| Testes de integração | O mesmo MinIO de desenvolvimento, com bucket próprio de teste (`S3_TEST_BUCKET`) | `http://localhost:9000` | Não se aplica (o teste chama o S3 pelo SDK, sem navegador) |
+| Produção | Amazon S3 | Padrão da AWS (`S3_ENDPOINT` vazio) | Regra do bucket: só *POST*, só a origem do frontend |
+
+Variáveis do `core` (`.env.example`): `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_TEST_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` e `S3_FORCE_PATH_STYLE`. Em desenvolvimento, as credenciais são as de `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` do `docker-compose.yaml`, e o bucket é criado uma vez (console em `http://localhost:9001` ou `mc mb`). Credenciais reais de produção nunca vão para o repositório.
+
+**CORS do bucket.** O navegador só chama o bucket para enviar o arquivo com o formulário pré-assinado, então a regra libera apenas isso:
+
+```json
+[
+  {
+    "AllowedOrigins": ["<origem do frontend, a mesma de CORS_ORIGINS>"],
+    "AllowedMethods": ["POST"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3000
+  }
+]
+```
+
+Sem `GET`, `PUT` nem `DELETE` para o navegador: o download usa URL pré-assinada aberta por navegação (sem CORS) e a remoção é feita só pelo backend. O MinIO comunitário não aceita CORS por bucket (`PutBucketCors`); nele vale a configuração global `MINIO_API_CORS_ALLOW_ORIGIN`, que restringe a origem mas não o método. Por isso a restrição a *POST* é garantida no S3 de produção, e em desenvolvimento a segurança continua vindo da política assinada do formulário (chave, tipo, tamanho e validade).
+
+### 4.8.1 ObjectStorageFacade `«Facade»`
+
+Porta para o *Object Storage* (Amazon S3). Chaves de objeto: arquivos enviados por usuários usam `files/<fileId>` (o `fileId` é o `UUID` guardado em `lessons.file_ids` e `absence_justifications.file_id`); relatórios usam `reports/<reportId>/...` (o `Report.fileUrl` guarda a chave, não uma URL). Falha ou indisponibilidade do S3 lança `DependencyUnavailableError` (`503 SERVICE_UNAVAILABLE`); estouro de tempo lança `DependencyTimeoutError` (`504 GATEWAY_TIMEOUT`).
+
+#### Atributos
+
+* `- s3Client: S3Client`
+Cliente do AWS SDK v3.
+* `- bucketName: string`
+Bucket configurado por ambiente (`S3_BUCKET`; MinIO em desenvolvimento, Amazon S3 em produção, Seção 4.8).
+
+#### Métodos
+
+* `+ createUploadForm(input: CreateUploadFormInput): Promise<CreateUploadFormOutput>`
+Gera um formulário pré-assinado de *POST* do S3 para o frontend enviar o arquivo **direto** ao bucket, sem passar pelo backend. A política assinada fixa a chave, o `Content-Type` e a faixa de tamanho (`content-length-range`), então o S3 recusa arquivo maior ou de outro tipo.
+* `+ getObjectMetadata(input: GetObjectMetadataInput): Promise<ObjectMetadata | null>`
+Retorna os metadados do objeto, ou `null` se não existir. Os limites de tamanho e extensão são validados por quem chama.
+* `+ putObject(input: PutObjectInput): Promise<PutObjectOutput>`
+Grava (ou sobrescreve) o objeto.
+* `+ getObject(input: GetObjectInput): Promise<GetObjectOutput | null>`
+Lê o conteúdo do objeto, ou `null` se não existir.
+* `+ createDownloadUrl(input: CreateDownloadUrlInput): Promise<CreateDownloadUrlOutput>`
+Gera uma URL pré-assinada de leitura. A URL nunca é registrada em log (IT-SEC-03).
+* `+ deleteObject(input: DeleteObjectInput): Promise<DeleteObjectOutput>`
+Apaga o objeto; apagar objeto inexistente não é erro (`deleted: false`).
+
+#### CreateUploadFormInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto (`files/<fileId>`).
+* `+ contentType: string`
+Tipo MIME exigido no envio.
+* `+ maxSizeBytes: number`
+Tamanho máximo aceito pelo S3 (limite superior do `content-length-range`; o inferior é `1`).
+* `+ originalFileName: string`
+Nome original, gravado em `x-amz-meta-original-file-name`.
+* `+ expiresInSeconds: number`
+Validade do formulário (`900` para reservas de upload).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CreateUploadFormOutput `«DTO»`
+
+* `+ url: string`
+Endereço do bucket para o *POST* `multipart/form-data`.
+* `+ fields: Record<string, string>`
+Campos que o frontend envia antes do arquivo (chave, política, assinatura, `Content-Type`).
+* `+ expiresAt: datetime`
+Fim da validade do formulário (UTC).
+
+#### GetObjectMetadataInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ObjectMetadata `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ sizeBytes: number`
+Tamanho em bytes.
+* `+ contentType: string`
+Tipo MIME gravado no objeto.
+* `+ originalFileName: string | null`
+Nome original do arquivo, quando gravado nos metadados.
+* `+ lastModifiedAt: datetime`
+Última gravação (UTC).
+
+#### PutObjectInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ content: Uint8Array`
+Conteúdo.
+* `+ contentType: string`
+Tipo MIME.
+* `+ originalFileName?: string | null`
+Nome original, gravado nos metadados.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### PutObjectOutput `«DTO»`
+
+* `+ objectKey: string`
+Chave gravada.
+* `+ sizeBytes: number`
+Tamanho gravado.
+
+#### GetObjectInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetObjectOutput `«DTO»`
+
+* `+ content: Uint8Array`
+Conteúdo.
+* `+ contentType: string`
+Tipo MIME.
+
+#### CreateDownloadUrlInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ expiresInSeconds: number`
+Validade da URL, entre `60` e `3600`.
+* `+ downloadFileName?: string | null`
+Nome sugerido no download (`Content-Disposition`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### CreateDownloadUrlOutput `«DTO»`
+
+* `+ url: string`
+URL pré-assinada.
+* `+ expiresAt: datetime`
+Fim da validade (UTC).
+
+#### DeleteObjectInput `«DTO»`
+
+* `+ objectKey: string`
+Chave do objeto.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### DeleteObjectOutput `«DTO»`
+
+* `+ deleted: boolean`
+`true` se o objeto existia e foi apagado.
+
+### 4.8.2 FileUploadPurpose `«Enum»`
+
+Finalidade da reserva, que define quem pode reservar e os limites do arquivo.
+
+| Valor | Quem reserva | Tipos aceitos (`contentType`) | Tamanho máximo |
+| :--- | :--- | :--- | :--- |
+| `LESSON_MATERIAL` | `TEACHER`, `COORDINATOR` | PDF (`application/pdf`), DOCX, PPTX, XLSX (tipos *Office Open XML*), JPG (`image/jpeg`), PNG (`image/png`) | 25 MB (`26214400` bytes) |
+| `ABSENCE_JUSTIFICATION` | `STUDENT` (o próprio), `ADMINISTRATIVE_STAFF` e `COORDINATOR` (em nome do aluno) | PDF, JPG, PNG | 10 MB (`10485760` bytes) |
+
+A extensão do `fileName` precisa corresponder ao `contentType` (`.pdf`, `.docx`, `.pptx`, `.xlsx`, `.jpg`/`.jpeg`, `.png`).
+
+### 4.8.3 FileUploadStatus `«Enum»`
+
+* `PENDING` — Reserva criada; o arquivo pode ou não ter chegado ao S3.
+* `ATTACHED` — Arquivo conferido no S3 e vinculado a uma aula ou justificativa. Não expira.
+* `RELEASED` — Arquivo desvinculado; aguarda o job de limpeza apagar o objeto e o registro.
+
+### 4.8.4 FileUploadProps `«Snapshot»`
+
+* `+ fileId: string`
+Identificador (`UUIDv7`) da reserva e do arquivo. A chave no S3 é `files/<fileId>`.
+* `+ purpose: FileUploadPurpose`
+Finalidade da reserva.
+* `+ status: FileUploadStatus`
+Estado atual.
+* `+ ownerUserId: string`
+Usuário que reservou. Só ele pode consumir a reserva.
+* `+ originalFileName: string`
+Nome do arquivo informado na reserva (máximo de 255 caracteres).
+* `+ contentType: string`
+Tipo MIME declarado e exigido no envio.
+* `+ declaredSizeBytes: number`
+Tamanho declarado na reserva.
+* `+ sizeBytes: number | null`
+Tamanho conferido no S3 ao consumir.
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` da reserva (ADR-013).
+* `+ expiresAt: datetime | null`
+Fim da validade da reserva (`createdAt + 15 min`); `null` depois de `ATTACHED`.
+* `+ attachedAt: datetime | null`
+Momento em que a reserva foi consumida.
+* `+ releasedAt: datetime | null`
+Momento em que o arquivo foi desvinculado.
+* `+ createdAt: datetime`
+Criação da reserva.
+* `+ updatedAt: datetime`
+Última alteração.
+
+### 4.8.5 FileUploadFacade `«Facade»`
+
+Porta compartilhada de reservas de upload (tabela `file_uploads`, ADR-025). O arquivo **nunca passa pelo backend**: o backend só reserva o `fileId`, entrega o formulário pré-assinado e, quando a aula ou a justificativa é salva, confere o objeto no S3.
+
+Fluxo na tela (aula ou justificativa):
+
+1. O frontend chama `POST /api/v1/files/upload-requests` e recebe `fileId` e o formulário pré-assinado (válidos por 15 minutos).
+2. O frontend envia o arquivo direto ao S3 com esse formulário.
+3. Ao salvar (`POST /api/v1/lessons/:lessonId/files` ou `POST /api/v1/attendances/:attendanceId/justifications`), o service do contexto chama `consumeUpload` com o `fileId`, que confere tudo e marca `ATTACHED`.
+4. Se a reserva venceu sem o arquivo ter chegado, a resposta é `410 FILE_UPLOAD_EXPIRED` com uma **reserva nova já criada** no campo `newUpload`; o frontend reenvia o arquivo direto ao S3 com ela e salva de novo.
+
+#### Atributos
+
+* `- fileUploadRepository: FileUploadRepository`
+Repositório da tabela `file_uploads`.
+* `- objectStorageFacade: ObjectStorageFacade`
+Porta do S3 (formulário de envio, conferência e remoção do objeto).
+
+#### Métodos
+
+* `+ reserveUpload(input: ReserveFileUploadInput): Promise<ReserveFileUploadOutput>`
+Valida perfil × finalidade, `contentType`, extensão e tamanho declarado (Seção 4.8.2), grava a reserva `PENDING` e devolve o formulário pré-assinado. Replay da mesma `idempotencyKey` pelo mesmo usuário devolve a mesma reserva com um formulário novo; com dados diferentes, `422 FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`.
+* `+ consumeUpload(input: ConsumeFileUploadInput): Promise<ConsumedFile>`
+Na ordem: reserva inexistente → `404 FILE_UPLOAD_NOT_FOUND`; outro dono → `403 FORBIDDEN`; outra finalidade → `422 FILE_UPLOAD_PURPOSE_MISMATCH`; já `ATTACHED` ou `RELEASED` → `409 FILE_UPLOAD_ALREADY_USED`. Depois confere o objeto (`getObjectMetadata`): sem objeto e reserva vencida → apaga a reserva e lança `410 FILE_UPLOAD_EXPIRED` com uma reserva nova (mesma finalidade, nome, tipo e tamanho); sem objeto e reserva válida → `422 FILE_UPLOAD_NOT_UPLOADED`; objeto com tipo diferente ou tamanho acima do limite → `422 FILE_UPLOAD_INVALID_CONTENT`. Se o objeto chegou dentro do prazo, o consumo vale mesmo que a reserva tenha vencido depois. No sucesso, grava `ATTACHED`, `sizeBytes`, `attachedAt` e `expiresAt = null` na transação recebida (ADR-016).
+* `+ releaseFile(input: ReleaseFileInput): Promise<ReleaseFileOutput>`
+Marca um arquivo `ATTACHED` como `RELEASED` na transação recebida. Arquivo inexistente ou já `RELEASED` não é erro (`released: false`).
+* `+ purgeExpiredUploads(input: PurgeExpiredUploadsInput): Promise<PurgeExpiredUploadsOutput>`
+Executado pelo job de limpeza a cada 5 minutos, em lotes. Apaga o objeto no S3 (`deleteObject`) e depois o registro (`DELETE`) de: reservas `PENDING` vencidas; reservas `PENDING` cujo arquivo chegou mas não foram consumidas em 24 horas; arquivos `RELEASED`. Falha no S3 mantém o registro para a próxima rodada.
+
+#### ReserveFileUploadInput `«DTO»`
+
+* `+ purpose: FileUploadPurpose`
+Finalidade.
+* `+ fileName: string`
+Nome original do arquivo, com extensão.
+* `+ contentType: string`
+Tipo MIME.
+* `+ sizeBytes: number`
+Tamanho do arquivo em bytes (maior que `0`).
+* `+ idempotencyKey: string`
+Chave `X-Idempotency-Key` (`UUIDv4`).
+* `+ actorUserId: string`
+Usuário autenticado (vira `ownerUserId`).
+* `+ actorRole: UserRole`
+Perfil do usuário, conferido contra a finalidade.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ReserveFileUploadOutput `«DTO»`
+
+* `+ fileId: string`
+Identificador da reserva.
+* `+ upload: CreateUploadFormOutput`
+Formulário pré-assinado (`url`, `fields`, `expiresAt`).
+* `+ expiresAt: datetime`
+Fim da validade da reserva.
+
+#### ConsumeFileUploadInput `«DTO»`
+
+* `+ fileId: string`
+Reserva a consumir.
+* `+ purpose: FileUploadPurpose`
+Finalidade esperada por quem consome.
+* `+ actorUserId: string`
+Usuário autenticado; precisa ser o dono da reserva.
+* `+ actorRole: UserRole`
+Perfil do usuário (usado ao criar a reserva nova no `410`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação do contexto consumidor (ADR-016).
+
+#### ConsumedFile `«DTO»`
+
+* `+ fileId: string`
+Identificador do arquivo.
+* `+ objectKey: string`
+Chave no S3 (`files/<fileId>`).
+* `+ originalFileName: string`
+Nome original.
+* `+ contentType: string`
+Tipo MIME conferido.
+* `+ sizeBytes: number`
+Tamanho conferido.
+
+#### ReleaseFileInput `«DTO»`
+
+* `+ fileId: string`
+Arquivo a desvincular.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+* `+ transaction?: TransactionContext`
+Transação do contexto consumidor (ADR-016).
+
+#### ReleaseFileOutput `«DTO»`
+
+* `+ released: boolean`
+`true` se o arquivo estava `ATTACHED` e passou a `RELEASED`.
+
+#### PurgeExpiredUploadsInput `«DTO»`
+
+* `+ now: datetime`
+Momento de referência (UTC).
+* `+ batchSize: number`
+Registros por rodada (padrão `100`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### PurgeExpiredUploadsOutput `«DTO»`
+
+* `+ deletedCount: number`
+Registros apagados nesta rodada.
+* `+ failedCount: number`
+Registros mantidos por falha no S3.
+
+### 4.8.6 FileUploadRepository `«Repository Interface»`
+
+* `+ insert(props: FileUploadProps, transaction?: TransactionContext): Promise<void>`
+Grava uma reserva nova.
+* `+ findById(fileId: string, transaction?: TransactionContext): Promise<FileUploadProps | null>`
+Busca por identificador (com `FOR UPDATE` quando há transação).
+* `+ findByIdempotencyKey(idempotencyKey: string): Promise<FileUploadProps | null>`
+Busca a reserva criada com a chave.
+* `+ update(props: FileUploadProps, transaction?: TransactionContext): Promise<void>`
+Grava a mudança de status.
+* `+ delete(fileId: string, transaction?: TransactionContext): Promise<void>`
+Apaga o registro.
+* `+ findPurgeable(now: datetime, limit: number): Promise<FileUploadProps[]>`
+Lista os registros que o job deve apagar (regras de `purgeExpiredUploads`).
+
+### 4.8.7 FileUploadError `«DomainError»`
+
+#### Métodos
+
+* `+ static notFound(fileId: string): FileUploadError`
+Cria erro `404` (`FILE_UPLOAD_NOT_FOUND`) quando a reserva não existe (nunca existiu ou já foi apagada pelo job).
+* `+ static forbidden(details: string): FileUploadError`
+Cria erro `403` (`FORBIDDEN`) quando o perfil não pode reservar para a finalidade ou quando outro usuário tenta consumir a reserva.
+* `+ static typeNotAllowed(contentType: string, purpose: string): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_TYPE_NOT_ALLOWED`) quando o tipo ou a extensão não é aceito para a finalidade.
+* `+ static tooLarge(sizeBytes: number, maxSizeBytes: number): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_TOO_LARGE`) quando o tamanho declarado passa do limite da finalidade.
+* `+ static purposeMismatch(fileId: string, expected: string): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_PURPOSE_MISMATCH`) quando a reserva foi feita para outra finalidade.
+* `+ static alreadyUsed(fileId: string): FileUploadError`
+Cria erro `409` (`FILE_UPLOAD_ALREADY_USED`) quando a reserva já foi consumida ou liberada.
+* `+ static notUploaded(fileId: string): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_NOT_UPLOADED`) quando a reserva é válida, mas o arquivo ainda não está no S3.
+* `+ static invalidContent(fileId: string): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_INVALID_CONTENT`) quando o objeto no S3 tem tipo diferente do declarado ou tamanho acima do limite.
+* `+ static expired(fileId: string, newUpload: ReserveFileUploadOutput): FileUploadError`
+Cria erro `410` (`FILE_UPLOAD_EXPIRED`) quando a reserva venceu sem o arquivo; carrega a reserva nova, exposta no corpo RFC 7807 como `newUpload`.
+* `+ static idempotencyKeyConflict(idempotencyKey: string): FileUploadError`
+Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi usada com outros dados (ADR-015).
+
 # 5. Contratos de Operação (Restrições e Garantias)
 
 ## 5.1 Contratos de Matrículas (Enrollments)
@@ -4592,7 +5706,7 @@ Cria erro `422` (`REPORT_INVALID_REPORT_PARAMETERS`) quando os parâmetros ou fi
   * A aula deixa de gerar pendência de chamada no contexto de *Attendance Tracking* e libera o horário na grade da turma e do professor.
   * O cancelamento é gravado na trilha de auditoria com autor, data/hora e motivo.
 
-### Operação: Cancelar Aula (`Lesson.remove` / `RemoveLessonService.execute`)
+### Operação: Remover Aula (`Lesson.remove` / `RemoveLessonService.execute`)
 * **Atores Autorizados:** `TEACHER` (titular da aula), `COORDINATOR`
 * **Pré-condições (Restrições):**
   * A aula deve estar com a flag `deleted_at` nula.
@@ -4999,7 +6113,7 @@ O sistema **Singular** segue uma arquitetura **Web cliente-servidor em nuvem (AW
 
 Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People Management`, `Identity & Access Management`, `Academic Catalog` e `Reports`) é estruturado internamente em camadas bem definidas (**MVC Adaptado + DDD**):
 
-* **Camada de Apresentação / Interface (Controllers & Rotas Fastify):** Recebe requisições HTTP autenticado/autorizado via RBAC, extrai headers (`Authorization`, `X-Idempotency-Key`, `X-Correlation-Id`), valida *payloads* de entrada e delega aos *Application Services*.
+* **Camada de Apresentação / Interface (Controllers & Rotas Fastify):** Recebe requisições HTTP autenticado/autorizado via RBAC, lê o Cookie `HttpOnly` de sessão e os headers `X-Idempotency-Key` e `X-Correlation-Id`, valida *payloads* de entrada e delega aos *Application Services*.
 * **Camada de Aplicação (*Application Services*):** Orquestra casos de uso, valida pré-condições de negócio, coordena transações e invoca *Facades* de outros contextos quando necessário.
 * **Camada de Domínio (*Aggregates*, *Entities*, *Value Objects*, *Enums*, *Domain Events*):** Encapsula invariantes e transições de estado (ex.: `Enrollment`, `Lesson`, `Attendance`, `AbsenceJustification`, `Member`, `User`, `Course`, `Subject`, `ClassroomGroup`, `Report`), sem dependências de infraestrutura.
 * **Camada de Infraestrutura (*Repositories Drizzle ORM*, *Facades*, *Storage/Token Adapters*):** Implementa interfaces de repositório sobre PostgreSQL via **Drizzle ORM** e expõe contratos públicos (*Facades*) para consulta ou comando entre módulos.
@@ -5020,7 +6134,114 @@ Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People
   [Repository Interface] <--- [Drizzle ORM Repository] ---> [PostgreSQL]
 ```
 
-* **Isolamento via *Facades*:** Um *Bounded Context* nunca acessa tabelas ou repositórios internos de outro contexto diretamente; toda integração trans-contexto passa pelas *Facades* documentadas na Seção 4 (como `EnrollmentsFacade`, `LessonsFacade`, `AttendanceTrackingFacade`, `PeopleManagementFacade`, `IamFacade`, `AcademicCatalogFacade` e `TokenSignerFacade`).
+* **Isolamento via *Facades*:** Um *Bounded Context* nunca acessa tabelas ou repositórios internos de outro contexto diretamente; toda integração trans-contexto passa pelas *Facades* documentadas na Seção 4.
+* **Matriz de costuras:** a lista completa de quem chama quem está na Seção 7.2.1.
+
+### 7.2.1 Matriz de Costuras entre Contextos
+
+Fonte única de quem chama quem. Cada linha é um método público de *Facade* que **outro** contexto usa. Os contratos (assinatura e DTOs) estão na seção indicada; os testes, no `04`. O `tools/specs-check.mjs` reprova o spec se um service depender de uma *Facade* sem linha aqui, se uma linha citar método inexistente ou se um teste citado não existir.
+
+**Resumo (quantidade de métodos usados):**
+
+| Consumidor ↓ / Provedor → | Enrollments | Lessons | Attendance Tracking | People Management | IAM | Academic Catalog | Infra (S3 e uploads) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Enrollments** | · | 1 | 1 | 2 | · | 4 | · |
+| **Lessons** | 2 | · | 2 | 1 | · | 2 | 3 |
+| **Attendance Tracking** | 1 | 2 | · | · | · | 2 | 1 |
+| **People Management** | · | 1 | · | · | 4 | · | · |
+| **IAM** | · | · | · | 1 | · | · | · |
+| **Academic Catalog** | 2 | 2 | · | 1 | · | · | · |
+| **Reports** | 1 | 1 | 1 | 2 | · | 2 | 5 |
+
+**Detalhe:**
+
+| Provedor | `Facade.método` | Consumidores (contexto: service) | Testes (`04`) |
+| :--- | :--- | :--- | :--- |
+| Enrollments | `EnrollmentsFacade.listActiveStudentsForClassroomSubject` | Lessons: `MarkLessonAsTaughtService` | `IT-FAC-03`, `E2E-01` |
+|  | `EnrollmentsFacade.validateActiveStudentEnrollment` | Lessons: `GetLessonDetailsService`, `ListTaughtLessonsHistoryService`<br>Attendance Tracking: `RecordAttendanceService`, `GetStudentAttendanceSummaryService` | `IT-FAC-13`, `IT-FAC-14`, `IT-FAC-16`, `IT-SEC-02` |
+|  | `EnrollmentsFacade.hasActiveEnrollmentsForClassroom` | Academic Catalog: `CloseClassroomGroupService`, `CancelClassroomGroupService` | `IT-FAC-20` |
+|  | `EnrollmentsFacade.hasActiveEnrollmentsForSubject` | Academic Catalog: `RemoveCourseSubjectService` | `IT-FAC-20` |
+|  | `EnrollmentsFacade.getEnrollmentSnapshotsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+| Lessons | `LessonsFacade.hasScheduledLessonsForEnrollment` | Enrollments: `ConcludeEnrollmentService` | `IT-FAC-09` |
+|  | `LessonsFacade.hasScheduledLessonsForTeacher` | People Management: `InactivateMemberService` | `IT-FAC-05` |
+|  | `LessonsFacade.hasLessonsForSubjectInCourse` | Academic Catalog: `RemoveCourseSubjectService` | `IT-FAC-20` |
+|  | `LessonsFacade.areAllScheduledLessonsCompletedForClassroom` | Academic Catalog: `CloseClassroomGroupService` | `IT-FAC-20` |
+|  | `LessonsFacade.validateLessonForAttendance` | Attendance Tracking: `RecordAttendanceService`, `UpdateAttendanceService`, `RequestAbsenceJustificationService`, `ApproveAbsenceJustificationService`, `RejectAbsenceJustificationService` | `IT-FAC-14`, `IT-FAC-15`, `IT-FAC-25` |
+|  | `LessonsFacade.listTaughtLessonIdsForClassroomSubject` | Attendance Tracking: `ApproveAbsenceJustificationService`, `RejectAbsenceJustificationService`, `GetStudentAttendanceSummaryService` | `IT-FAC-25` |
+|  | `LessonsFacade.validateStudentLessonAccess` | — (sem consumidor em outro contexto) | `IT-FAC-13` |
+|  | `LessonsFacade.getLessonsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+| Attendance Tracking | `AttendanceTrackingFacade.evaluateEnrollmentAttendanceClosure` | Enrollments: `ConcludeEnrollmentService` | `IT-FAC-09` |
+|  | `AttendanceTrackingFacade.initializeLessonAttendance` | Lessons: `MarkLessonAsTaughtService` | `IT-FAC-03`, `E2E-01` |
+|  | `AttendanceTrackingFacade.cancelLessonAttendancePendencies` | Lessons: `CancelLessonService` | `IT-FAC-12` |
+|  | `AttendanceTrackingFacade.getAttendanceRecordsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+| People Management | `PeopleManagementFacade.validateMemberForEnrollment` | Enrollments: `CreateEnrollmentService` | `IT-FAC-08`, `E2E-02` |
+|  | `PeopleManagementFacade.validateStudentMembership` | Enrollments: `GetEnrollmentService` | `IT-SEC-02` |
+|  | `PeopleManagementFacade.validateTeacherForAssignment` | Lessons: `ScheduleLessonService`<br>Academic Catalog: `OfferClassroomSubjectService`, `AssignClassroomTeacherService` | `IT-FAC-11` |
+|  | `PeopleManagementFacade.findMemberByUserId` | IAM: `AuthenticateUserService` | `IT-FAC-19` |
+|  | `PeopleManagementFacade.validateRequesterScope` | Reports: `RequestReportService` | `IT-FAC-22` |
+|  | `PeopleManagementFacade.getMembersForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+| IAM | `IamFacade.validateUserForMemberLink` | People Management: `RegisterMemberService`, `LinkUserToMemberService` | `IT-FAC-17` |
+|  | `IamFacade.syncMemberEmail` | People Management: `UpdateMemberDetailsService` | `IT-FAC-18` |
+|  | `IamFacade.revokeUserAccessForMember` | People Management: `InactivateMemberService` | `IT-FAC-05` |
+|  | `IamFacade.restoreUserAccessForMember` | People Management: `ReactivateMemberService` | `IT-FAC-05` |
+| Academic Catalog | `AcademicCatalogFacade.validateEnrollmentSelection` | Enrollments: `CreateEnrollmentService`, `AddEnrollmentSubjectService` | `IT-FAC-06`, `E2E-02` |
+|  | `AcademicCatalogFacade.reserveClassroomSeat` | Enrollments: `ActivateEnrollmentService`, `ReactivateEnrollmentService` | `IT-FAC-01`, `IT-FAC-10`, `CONC-01` |
+|  | `AcademicCatalogFacade.releaseClassroomSeat` | Enrollments: `LockEnrollmentService`, `CancelEnrollmentService` | `IT-FAC-02`, `E2E-03` |
+|  | `AcademicCatalogFacade.getTermMinimumRequirements` | Enrollments: `RemoveEnrollmentSubjectService` | `IT-FAC-07` |
+|  | `AcademicCatalogFacade.validateClassroomAndSubjectForLesson` | Lessons: `ScheduleLessonService` | `IT-FAC-11`, `CONC-04` |
+|  | `AcademicCatalogFacade.getAttendanceMinimumThreshold` | Attendance Tracking: `GetStudentAttendanceSummaryService` | `IT-FAC-16` |
+|  | `AcademicCatalogFacade.validateTeacherScope` | Lessons: `ListTaughtLessonsHistoryService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`<br>Reports: `RequestReportService` | `IT-FAC-21`, `IT-FAC-22` |
+|  | `AcademicCatalogFacade.getClassroomOccupancyForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+| Infraestrutura (S3) | `FileUploadFacade.reserveUpload` | — (rota `POST /api/v1/files/upload-requests`, Seção 4.8.5) | `IT-FILE-01` |
+| | `FileUploadFacade.consumeUpload` | Lessons: `AttachLessonMaterialService`<br>Attendance Tracking: `RequestAbsenceJustificationService` | `IT-FILE-02`, `IT-FAC-15`, `IT-FAC-26` |
+| | `FileUploadFacade.releaseFile` | Lessons: `RemoveLessonMaterialService` | `IT-FAC-26` |
+| | `FileUploadFacade.purgeExpiredUploads` | — (job de limpeza a cada 5 minutos) | `IT-FILE-03` |
+| | `ObjectStorageFacade.createUploadForm` | Infraestrutura: `FileUploadFacade` | `IT-FILE-01` |
+| | `ObjectStorageFacade.getObjectMetadata` | Infraestrutura: `FileUploadFacade`<br>Reports: `CompleteOrFailReportService` | `IT-FILE-02`, `IT-FAC-23` |
+| | `ObjectStorageFacade.putObject` | Reports: `ProcessReportJobService` | `IT-FAC-23`, `IT-REP-02` |
+| | `ObjectStorageFacade.getObject` | Reports: `ProcessReportJobService` | `IT-FAC-23`, `IT-REP-02` |
+| | `ObjectStorageFacade.createDownloadUrl` | Lessons: `GetLessonDetailsService`<br>Reports: `DownloadReportService` | `IT-FAC-22`, `IT-FAC-26`, `IT-SEC-03` |
+| | `ObjectStorageFacade.deleteObject` | Infraestrutura: `FileUploadFacade`<br>Reports: `ProcessReportJobService`, `ExpireReportService` | `IT-FILE-03`, `IT-REP-03` |
+
+**Onde está cada contrato e cada *stub*:**
+
+| Facade | Contrato (01) | Contrato no código | *Stub* para quem consome |
+| :--- | :--- | :--- | :--- |
+| `EnrollmentsFacade` | 4.1.18 | `src/modules/enrollments/facades/<nome>-contract.ts` | `src/test-support/stub-enrollments-facade.ts` |
+| `LessonsFacade` | 4.2.15 | `src/modules/lessons/facades/<nome>-contract.ts` | `src/test-support/stub-lessons-facade.ts` |
+| `AttendanceTrackingFacade` | 4.3.15 | `src/modules/attendance-tracking/facades/<nome>-contract.ts` | `src/test-support/stub-attendance-tracking-facade.ts` |
+| `PeopleManagementFacade` | 4.4.14 | `src/modules/people-management/facades/<nome>-contract.ts` | `src/test-support/stub-people-management-facade.ts` |
+| `IamFacade` | 4.5.15 | `src/modules/identity-access-management/facades/<nome>-contract.ts` | `src/test-support/stub-iam-facade.ts` |
+| `AcademicCatalogFacade` | 4.6.30 | `src/modules/academic-catalog/facades/<nome>-contract.ts` | `src/test-support/stub-academic-catalog-facade.ts` |
+| `ObjectStorageFacade` | 4.8.1 | `src/shared/storage/object-storage-facade.ts` | `src/test-support/stub-object-storage-facade.ts` |
+| `FileUploadFacade` | 4.8.5 | `src/shared/storage/file-upload-facade.ts` | `src/test-support/stub-file-upload-facade.ts` |
+
+### 7.2.2 Facades Internas (não são costuras)
+
+Usadas só pelos services do próprio contexto. Não entram na matriz e **não têm stub**: o próprio slice as implementa.
+
+| Facade | Contexto | Seção |
+| :--- | :--- | :--- |
+| `EnrollmentsQueryFacade` | Enrollments | 4.1.17 |
+| `LessonsQueryFacade` | Lessons | 4.2.18 |
+| `AttendanceQueryFacade` | Attendance Tracking | 4.3.17 |
+| `PeopleQueryFacade` | People Management | 4.4.15 |
+| `IamQueryFacade`, `TokenSignerFacade` | IAM | 4.5.13, 4.5.14 |
+| `AcademicCatalogQueryFacade` | Academic Catalog | 4.6.32 |
+| `ReportsQueryFacade`, `ReportsDataExtractorFacade`, `ReportRendererFacade` | Reports | 4.7.16 a 4.7.18 |
+
+### 7.2.3 Do Stub à Facade Real (ADR-023)
+
+Quem consome um contexto que ainda não existe não espera: trabalha contra um *stub* com o contrato exato e troca pela *Facade* real no fim.
+
+1. **Contrato em TypeScript no contexto provedor:** `src/modules/<provedor>/facades/<nome>-contract.ts`, cópia literal da assinatura e dos DTOs da seção indicada acima. Quem precisar primeiro cria o arquivo; o dono é o contexto provedor. O consumidor pode declarar só o recorte que usa (`Pick<Contrato, 'metodo'>`), como o IAM faz em `people-management/facades/member-lookup-contract.ts`.
+2. **O service consumidor tipa a dependência com a interface do contrato**, nunca com a classe do *stub* nem com a classe real.
+3. **Stub estrito** em `src/test-support/stub-<provedor>-facade.ts`, implementando a interface (regra 1.2.2 do `04`): valida a entrada como a real, devolve só o que foi semeado, devolve cópias, registra chamadas e permite injetar falha. Modelo: `stub-people-management-facade.ts`.
+4. **A *Facade* real declara `implements` do contrato:** qualquer divergência de assinatura vira erro de compilação.
+5. **A troca é só na composição:** `src/server.ts`/`src/bootstrap.ts` passam a instância real em vez do *placeholder* (marcado com `TODO(step5)`). Nenhum service, controller ou teste de unidade muda.
+6. **Antes de trocar**, rode os testes da coluna "Testes" das linhas afetadas com a *Facade* real. Precisa mudar um contrato? Primeiro o `01` (seção do contrato e esta matriz), depois o código, depois os *stubs*.
+
+> **Regra para agentes:** não invente método, campo ou DTO de *Facade*. Se o seu slice precisa de algo que não está na matriz, pare e peça a inclusão no `01` antes de implementar.
 
 ## 7.3 Estratégia de Persistência e Banco de Dados
 
@@ -5028,7 +6249,7 @@ Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People
 * **Chaves Primárias (`UUIDv7`):** Todas as entidades principais utilizam **`UUIDv7`** (ADR-008), combinando unicidade global com ordenação temporal natural para reduzir fragmentação de índices B-Tree.
 * **Controle de Concorrência Otimista (*Optimistic Locking*):** Aplicado em `ClassroomGroup` (`version` integer) durante `reserveSeat` e `releaseSeat` (ADR-003): o `UPDATE` exige `WHERE classroom_group_id = :id AND version = :expectedVersion` e incrementa `version = version + 1`. Conflitos lançam erro de concorrência (`409` / `OptimisticLockError`) sem *overbooking*.
 * **Fila de Relatórios e Checkpoints no PostgreSQL:** A tabela de *jobs* de relatórios atua como fila concorrente usando `SELECT ... FOR UPDATE SKIP LOCKED` e persiste `progress` e `last_processed_cursor` a cada lote de **250 registros** (ADR-006).
-* **Indexação, Paginação e Backup:** Índices B-Tree compostos nas chaves de consulta frequentes (turma/período, aluno/status, data/horário de aula, `idempotency_key`), paginação baseada em cursor ou `LIMIT`/`OFFSET` com índices adequados (ADR-004), backup diário automatizado com retenção de 30 dias e *Point-in-Time Recovery* (PITR).
+* **Indexação, Paginação e Backup:** Índices B-Tree compostos nas chaves de consulta frequentes (turma/período, aluno/status, data/horário de aula, `idempotency_key`), paginação `page`/`limit` (`LIMIT`/`OFFSET`) com índices adequados (ADR-004 e ADR-020; o cursor existe apenas nos checkpoints do worker de relatórios, ADR-006), backup diário automatizado com retenção de 30 dias e *Point-in-Time Recovery* (PITR).
 
 ## 7.4 Segurança, Autenticação e Observabilidade
 
@@ -5056,7 +6277,7 @@ Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People
 
 ### ADR-004: Estratégia de Indexação e Paginação (Sem Cache Distribuído)
 * **Contexto:** O sistema opera em horário letivo definido com carga moderada e requisitos de consulta em até 500 ms (p95), onde adicionar um cluster Redis aumentaria custo e invalidação de cache.
-* **Decisão:** Não utilizar cache distribuído (Redis/Memcached), apoiando-se em índices B-Tree bem desenhados no PostgreSQL e consultas paginadas.
+* **Decisão:** Não utilizar cache distribuído (Redis/Memcached), apoiando-se em índices B-Tree bem desenhados no PostgreSQL e consultas paginadas no padrão único `page`/`limit` definido no ADR-020.
 * **Consequências:** Menor complexidade de infraestrutura e dados sempre frescos por leitura direta no PostgreSQL; exige monitoramento contínuo de planos de execução em consultas com filtros compostos e agregações.
 
 ### ADR-005: Comunicação Síncrona em Memória entre Módulos (Sem Mensageria Externa)
@@ -5088,3 +6309,85 @@ Cada *Bounded Context* (`Enrollments`, `Lessons`, `Attendance Tracking`, `People
 * **Contexto:** O orçamento e a escala do projeto não justificam ferramentas de APM proprietárias ou consultas serverless analíticas sobre logs no S3.
 * **Decisão:** Padronizar logs estruturados com **Pino** (com `correlationId` e *redaction* de dados sensíveis), arquivar arquivos de log no **Amazon S3** e utilizar um **script CLI local** para filtragem e inspeção quando necessário.
 * **Consequências:** Baixo custo e rastreabilidade ponta a ponta por `correlationId` em logs estruturados; análise histórica mais profunda exige baixar/filtrar arquivos localmente via CLI.
+
+> **ADRs 011 a 021:** registram decisões tomadas durante a implementação do slice de IAM que antes existiam apenas em comentários do código (marcadas como A1 a A8, B3, B6 e B7). As que dizem "todos os Bounded Contexts" valem como regra para os próximos slices.
+
+### ADR-011: Hash de Senha `Argon2id` Assíncrono (antiga A1)
+* **Contexto:** O hash `Argon2id` é assíncrono em Node.js e tem custo configurável.
+* **Decisão:** `User.create()` e `User.updateAuthenticationPair()` são assíncronos (`Promise<User>` / `Promise<void>`). Os parâmetros padrão seguem a recomendação OWASP (`19456 KiB`, `timeCost 2`, `parallelism 1`) e podem ser ajustados por ambiente (`PASSWORD_HASH_*`). Senha: mínimo de 8 caracteres.
+* **Consequências:** Fábricas de domínio que dependem de hash devolvem `Promise`; os testes unitários reduzem o custo do hash para manter a suíte rápida.
+
+### ADR-012: Sessão Stateless com JWT em Cookie `HttpOnly` (antiga A5)
+* **Contexto:** Consultar o banco em toda requisição para checar a sessão aumenta a latência sem ganho proporcional para o porte do sistema.
+* **Decisão:** O JWT (HS256, com `iss`, `aud`, `exp`, `userId`, `memberId`, `role`, `correlationId`) é verificado **em memória** pelo `AccessTokenVerifier`, sem consulta ao banco. O status da conta só é checado no login. `POST /api/v1/auth/logout` apenas expira o cookie no cliente; não há estado de sessão no servidor.
+* **Consequências:** Inativação de conta e troca de senha só têm efeito no próximo login (no pior caso, após o TTL do token, padrão de 8 horas). Nenhum endpoint deve prometer "revogação imediata da sessão".
+
+### ADR-013: Chave de Idempotência e Trilha de Auditoria em Todos os Comandos (antigas A3 e A4)
+* **Contexto:** O ADR-009 exige `X-Idempotency-Key` em toda escrita, mas os DTOs de atualização e mudança de status não carregavam a chave.
+* **Decisão:** Todo `Input` de *Application Service* ou *Facade* de comando (criação, atualização, mudança de status) recebe `idempotencyKey`. Criações gravam a chave na própria tabela; atualizações gravam na tabela *append-only* `<bc>_audit_events`/`<bc>_events`. No IAM, `iam_audit_events.details` é `JSONB NOT NULL DEFAULT '{}'` e guarda metadados não sensíveis (ex.: `{"role":"TEACHER"}` na criação).
+* **Consequências:** Vale para **todos** os Bounded Contexts. Quem chama uma *Facade* de comando repassa a chave da própria operação.
+
+### ADR-014: Hierarquia de Perfis na Gestão de Contas (antiga A6)
+* **Contexto:** O RBAC por rota não basta: `ADMINISTRATIVE_STAFF` e `COORDINATOR` acessam as mesmas rotas de gestão de contas, mas com alcances diferentes.
+* **Decisão:** `COORDINATOR` gerencia todas as contas; `ADMINISTRATIVE_STAFF` gerencia todas, exceto contas `COORDINATOR`; `STUDENT` e `TEACHER` só alteram as próprias credenciais; o titular sempre pode alterar as próprias credenciais. A regra vive no domínio (`UserAccessPolicy`) e os DTOs de comando recebem `actorRole`. **Consultar não é gerenciar:** a listagem de contas (ADR-020) mostra todas as contas aos dois perfis.
+* **Consequências:** Violações devolvem `403 FORBIDDEN`. O RBAC por rota continua como primeira barreira.
+
+### ADR-015: Constraints `UNIQUE` Nomeadas e Semântica de Replay (antiga A7)
+* **Contexto:** Um erro `23505` do PostgreSQL não diz, por si só, se a violação foi de negócio (e-mail duplicado) ou de idempotência (retentativa).
+* **Decisão:** Toda constraint `UNIQUE` tem nome explícito (`uq_<tabela>_<coluna>`) e o repositório decide pelo nome. A chave de idempotência sempre decide primeiro: mesma chave + mesmo alvo + mesmo tipo de operação = **replay** (devolve o resultado original, sem novo efeito); mesma chave usada por outra operação = `422 <BC>_IDEMPOTENCY_KEY_CONFLICT`.
+* **Consequências:** Vale para **todos** os Bounded Contexts. Constraints sem nome são proibidas no `02-database-schema.md` e no Drizzle.
+
+### ADR-016: Transação Compartilhada entre Bounded Contexts e Facades de Comando Idempotentes (antiga B6)
+* **Contexto:** Algumas operações cruzam contextos (ex.: inativar um membro em *People Management* inativa a conta no *IAM*) e precisam ser atômicas, sem que um contexto conheça o ORM do outro.
+* **Decisão:** A transação circula como um handle **opaco** `TransactionContext` (`src/shared/transaction-context.ts`, materializado em `src/shared/drizzle-transaction.ts`). *Facades* e *services* de comando aceitam `transaction?: TransactionContext` e o repassam; só os repositórios o abrem (`withTransaction`). *Facades* de comando chamadas por outro contexto respondem sucesso, sem novo evento de auditoria, quando o estado alvo já está aplicado.
+* **Consequências:** Vale para **todos** os Bounded Contexts. Nenhum contexto importa `drizzle-orm` para participar de uma transação alheia.
+
+### ADR-017: Datas nas Respostas e nos DTOs de Saída (antiga A8)
+* **Contexto:** Os contratos HTTP devolvem `createdAt`/`updatedAt`, mas alguns DTOs de saída do 01 não traziam as datas.
+* **Decisão:** DTOs de saída de criação incluem `createdAt` e `updatedAt`. Na API, toda data/hora é ISO-8601 em UTC com milissegundos (`2026-12-05T16:00:00.000Z`).
+* **Consequências:** Os *Presenters* (`views/`) fazem a conversão com `toISOString()`; o domínio trabalha com `Date`.
+
+### ADR-018: `MemberSummary` com Perfil Único (antiga B7)
+* **Contexto:** O 01 citava `MemberSummary` sem defini-lo e mencionava "`role`/`roles`".
+* **Decisão:** `MemberSummary` = `{ memberId, userId, status, role }`, com um único `role` (`MemberAffiliationType`), definido na Seção 4.4.
+* **Consequências:** Enquanto *People Management* não existir, consumidores usam um *stub* tipado com essa forma (`src/test-support/stub-people-management-facade.ts`).
+
+### ADR-019: Credenciais de Conta Inativa São Imutáveis (antiga B3)
+* **Contexto:** Alterar e-mail ou senha de uma conta revogada abriria caminho para reativações indevidas.
+* **Decisão:** `UpdateCredentialsService` recusa contas `INACTIVE` com `409 IAM_USER_INACTIVE`.
+* **Consequências:** Para alterar credenciais de uma conta inativa, é preciso reativá-la antes (`PATCH /api/v1/users/:userId/activate`).
+
+### ADR-020: Padrão Único de Paginação e Consulta de Listagens
+* **Contexto:** As listagens do 03 usavam `page`/`limit`, enquanto a Seção 7.3 falava em "cursor ou `LIMIT`/`OFFSET`", deixando agentes livres para inventar formatos.
+* **Decisão:** Toda listagem HTTP usa `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`) e responde `{ "data": [...], "meta": { "page", "limit", "total" } }`. Valores não inteiros ou fora da faixa → `400 VALIDATION_ERROR` com `details` "One or more query parameters failed validation." e mensagens `Page must be an integer`, `Page must be greater than or equal to 1`, `Limit must not exceed 100`. `page` além do total → `200` com `data: []` e o `total` real. Parâmetros desconhecidos são ignorados. Ordenação padrão: `createdAt` decrescente com o identificador decrescente como desempate, salvo quando o endpoint definir outra. A implementação reutiliza `src/shared/http/pagination.ts` (`parsePagination`, `PaginatedResponse`).
+* **Consequências:** Nenhum endpoint cria seu próprio formato de paginação. `GET /api/v1/users` é a implementação de referência.
+
+### ADR-021: Estrutura de Código Oficial e Proibição de Templates Novos
+* **Contexto:** Agentes de IA tendem a gerar uma árvore de pastas própria a cada tarefa, duplicando utilitários que já existem.
+* **Decisão:** A estrutura oficial é a do repositório `singular/core`, com o módulo `identity-access-management` como **implementação de referência**. Cada Bounded Context fica em `src/modules/<bc>/` com apenas `controllers/`, `views/`, `facades/` e `models/{domain,services,repositories}/`. Utilitários transversais ficam em `src/shared/` e apoio de testes em `src/test-support/`, e devem ser **reutilizados**, nunca recriados. A regra é verificada automaticamente pelo teste `module-boundaries.test.ts`.
+* **Consequências:** Uma pasta ou utilitário novo fora desse padrão exige alterar este ADR e o `AGENTS.md` antes do código.
+
+### ADR-022: Códigos de Erro Genéricos Seguem o Nome Real do Status HTTP
+* **Contexto:** O código respondia `503` com `code` `INTERNAL_SERVER_ERROR`, nome de outro status, enquanto o `03` previa `SERVICE_UNAVAILABLE`.
+* **Decisão:** Todo `code` genérico que nomeia um status HTTP é o nome oficial desse status (IANA) em maiúsculas com `_`, e o `title` é o mesmo nome com só a primeira letra maiúscula: `500 INTERNAL_SERVER_ERROR` / "Internal server error", `502 BAD_GATEWAY` / "Bad gateway", `503 SERVICE_UNAVAILABLE` / "Service unavailable", `504 GATEWAY_TIMEOUT` / "Gateway timeout", `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 NOT_FOUND`. Os únicos genéricos semânticos são `VALIDATION_ERROR` (`400`) e `INVALID_CREDENTIALS` (`401`). No código, `DependencyUnavailableError` → `503`, `DependencyTimeoutError` → `504` e `DependencyBadResponseError` → `502` (`src/shared/errors.ts`).
+* **Consequências:** Um `code` genérico nunca aparece com status diferente do que nomeia. O teste `src/shared/http/error-handler.test.ts` compara cada mapeamento com `node:http` `STATUS_CODES`, e o `specs-check` faz o mesmo nos exemplos do `03`.
+
+### ADR-023: Costuras entre Contextos com Contrato, Stub e Troca na Composição
+* **Contexto:** Cada contexto é desenvolvido por uma pessoa diferente. Para não esperar o outro terminar, o consumidor usa *stub*; sem contrato exato, a troca pela *Facade* real quebrava em cima da hora.
+* **Decisão:** A Seção 7.2.1 é a fonte única das costuras (provedor, método, consumidores e testes). O contrato TypeScript fica no contexto provedor (`facades/<nome>-contract.ts`), o consumidor depende só da interface, o *stub* estrito fica em `src/test-support/` e a troca acontece apenas na composição (`server.ts`/`bootstrap.ts`), seguindo a Seção 7.2.3.
+* **Consequências:** Mudar uma costura exige atualizar primeiro o `01` (contrato e matriz). O `specs-check` bloqueia dependência sem linha na matriz, método inexistente e teste inexistente.
+
+### ADR-024: `ObjectStorageFacade` como Porta Compartilhada em `src/shared/storage/`
+* **Contexto:** *Lessons*, *Attendance Tracking* e *Reports* precisam do S3, que não pertence a nenhum contexto.
+* **Decisão:** A porta `ObjectStorageFacade` (Seção 4.8.1) fica em `src/shared/storage/`, única subpasta de `shared/` além de `http/`. As chaves seguem `files/<fileId>` e `reports/<reportId>/...`; `Report.fileUrl` guarda a chave. O *worker* de relatórios grava cada lote em `reports/<reportId>/batches/<offset>.json` antes do checkpoint e renderiza o arquivo final só no fim, para retomar sem perder nem duplicar linhas.
+* **Consequências:** O teste de arquitetura (R6) aceita `shared/storage/`. A origem do `fileId` é definida no ADR-025.
+
+### ADR-025: Upload Direto ao S3 com Reserva de `fileId`
+* **Contexto:** Arquivos de aula e de justificativa não podem passar pelo backend (memória e CPU do servidor), e o `fileId` precisa existir antes do envio.
+* **Decisão:** `POST /api/v1/files/upload-requests` reserva o `fileId` na tabela `file_uploads` (`PENDING`, validade de 15 minutos) e devolve um formulário pré-assinado de *POST* do S3; o frontend envia o arquivo direto ao bucket. Não há endpoint de confirmação nem listagem de arquivos: ao salvar a aula ou a justificativa, o service do contexto chama `FileUploadFacade.consumeUpload`, que confere o objeto no S3 e marca `ATTACHED` na mesma transação. Reserva vencida sem arquivo gera `410 FILE_UPLOAD_EXPIRED` com uma reserva nova (`newUpload`), e o frontend reenvia direto ao S3. Um job a cada 5 minutos apaga reservas vencidas, envios não consumidos em 24 horas e arquivos liberados (objeto e registro). Limites e perfis por finalidade na Seção 4.8.2.
+* **Consequências:** A rota de reserva, a `FileUploadFacade` e o `schema.ts` da tabela ficam em `src/shared/storage/` (exceção à regra de controllers só em `modules/`, registrada aqui); o `drizzle.config.ts` e o `test-database.ts` passam a incluir esse `schema.ts`. O bucket precisa de CORS liberando *POST* apenas para a origem do frontend (ADR-026).
+
+### ADR-026: MinIO em Desenvolvimento e CORS do Bucket só para *POST*
+* **Contexto:** O upload vai do navegador direto ao bucket (ADR-025), então o bucket precisa aceitar chamadas da origem do frontend, e o desenvolvimento local precisa de um S3 sem conta na AWS.
+* **Decisão:** Em desenvolvimento e nos testes de integração, o *Object Storage* é o MinIO do `docker-compose.yaml` na raiz do repositório `singular` (`http://localhost:9000`, *path-style*). Em produção, Amazon S3. O código usa só a API S3, configurada por `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_TEST_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` e `S3_FORCE_PATH_STYLE`. O CORS do bucket libera apenas `POST` e apenas a origem do frontend (o mesmo valor de `CORS_ORIGINS` do backend); regra completa na Seção 4.8.
+* **Consequências:** O `docker-compose.yaml` define `MINIO_API_CORS_ALLOW_ORIGIN` com a origem do frontend. O MinIO comunitário não tem CORS por bucket, então em desenvolvimento só a origem é restrita; a restrição de método vale no S3 de produção, e a política assinada do formulário continua limitando chave, tipo, tamanho e validade em qualquer ambiente. Mudar a origem do frontend exige mudar `CORS_ORIGINS` e o CORS do bucket juntos.

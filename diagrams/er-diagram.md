@@ -1,11 +1,5 @@
 # Diagrama Entidade-Relacionamento (DER) — Singular
 
-> **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
-
-Este documento apresenta o **Diagrama Entidade-Relacionamento (DER)** em **Mermaid** (`erDiagram`) derivado do schema PostgreSQL reconciliado (`02-database-schema_2.md`), organizado por *Bounded Context* e incluindo a visão das referências lógicas inter-contextos.
-
-> **Nota sobre isolamento entre Bounded Contexts (ADR-002):** As relações intra-contexto possuem `FK` explícita no banco (`||--o{`), enquanto as referências inter-contextos são lógicas (`UUID` sem constraint `FOREIGN KEY` cruzada), representadas com relação não identificadora (`||..o{` / `||..o|`) para manter o desacoplamento entre módulos.
-
 ## 1. Identity & Access Management (IAM)
 
 ```mermaid
@@ -32,6 +26,7 @@ erDiagram
         uuid correlation_id
         uuid idempotency_key UK
         timestamptz occurred_at
+        jsonb details
     }
 
     USERS ||--o{ IAM_AUDIT_EVENTS : "registra auditoria"
@@ -203,6 +198,7 @@ erDiagram
         int lesson_duration_minutes
         uuid_array file_ids
         uuid idempotency_key UK
+        timestamptz deleted_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -326,4 +322,29 @@ erDiagram
     CLASSROOM_GROUPS ||..o{ LESSONS : "classroom_group_id (lógico)"
     SUBJECTS ||..o{ LESSONS : "subject_id (lógico)"
     LESSONS ||..o{ ATTENDANCES : "lesson_id (lógico)"
+    USERS ||..o{ FILE_UPLOADS : "owner_user_id (lógico)"
+    FILE_UPLOADS ||..o{ LESSONS : "file_ids (lógico)"
+    FILE_UPLOADS ||..o| ABSENCE_JUSTIFICATIONS : "file_id (lógico)"
+```
+
+## 9. Infraestrutura: Reservas de Upload
+
+```mermaid
+erDiagram
+    FILE_UPLOADS {
+        uuid file_id PK
+        file_upload_purpose purpose
+        file_upload_status status
+        uuid owner_user_id
+        varchar original_file_name
+        varchar content_type
+        bigint declared_size_bytes
+        bigint size_bytes
+        uuid idempotency_key UK
+        timestamptz expires_at
+        timestamptz attached_at
+        timestamptz released_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
 ```

@@ -1,9 +1,5 @@
 # Diagrama de Casos de Uso — Singular
 
-> **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
-
-Este documento apresenta uma visão geral dos casos de uso do **Singular** reconciliada com os perfis de acesso (RBAC), contratos da API REST, regras de domínio e processos automatizados do sistema.
-
 ```mermaid
 %%{init: {
   'flowchart': {

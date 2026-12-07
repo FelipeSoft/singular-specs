@@ -1,26 +1,8 @@
 # Diagramas de Atividades — Singular
 
-> **Sistema de Gestão Acadêmica — Colégio Sanquim (Mogi Mirim – SP)**
-
-Este documento reúne os diagramas de atividades em **Mermaid** construídos a partir da especificação técnica, do schema PostgreSQL, dos contratos da API REST e dos cenários de teste do **Singular**, organizados por **Bounded Context** e por **operação**, integrando:
-
-1. Fluxo operacional **e atores/serviços**;
-
-2. **Restrições (pré-condições, permissões, idempotência e conflitos) e garantias (pós-condições, auditoria e efeitos colaterais)**;
-
-3. **Máquinas de estado**.
-
 ## 1. Bounded Context: Enrollments
 
-Contexto responsável pelo ciclo de vida das matrículas (`PENDING`, `ACTIVE`, `LOCKED`, `CANCELED`, `COMPLETED`, `FAILED`), enturmação, pré-requisitos, horários e reserva/liberação de vagas sob lock otimista.
-
 ### 1.1 Operação: Criar Matrícula (`Enrollment.create` / `CreateEnrollmentService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) obrigatório; `Member` (`studentId`) `ACTIVE` e `STUDENT`; `Course` (`courseId`) `ACTIVE`; `ClassroomGroup` vinculada ao `courseId`, status `OPEN` e `availableSeats > 0`; `subjectIds` na matriz do curso e ofertadas na turma; pré-requisitos concluídos (`COMPLETED`); sem conflito de `scheduleSlot` ou matrícula `PENDING`/`ACTIVE` duplicada no mesmo período (`sortKey`).
-
-* **Garantias & Máquina de Estados:** Persiste `Enrollment` (`UUIDv7`) com estado inicial `PENDING` e registra evento imutável `EnrollmentCreated` (`actorId`, `correlationId`, `idempotencyKey`); em retentativa com mesma chave, retorna o registro original sem duplicar (`201 Created` / idempotência).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -76,12 +58,6 @@ flowchart TD
 
 ### 1.2 Operação: Ativar Matrícula (`Enrollment.activate` / `ActivateEnrollmentService`)
 
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Matrícula estritamente em `PENDING`; `ClassroomGroup` com vaga disponível (`enrolledCount < maxCapacity`) e sem conflito de versão otimista (`version`).
-
-* **Garantias & Máquina de Estados:** Transita `PENDING` → `ACTIVE`, reserva vaga na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`) via lock otimista (lançando `OptimisticLockError` -> `409 Conflict` em colisão) e grava `EnrollmentActivated` na trilha de auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -110,12 +86,6 @@ flowchart TD
 ```
 
 ### 1.3 Operação: Atualizar Disciplinas da Matrícula (`Enrollment.addSubject` / `Enrollment.removeSubject`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Matrícula em `PENDING` ou `ACTIVE` (bloqueado em `LOCKED`, `CANCELED`, `COMPLETED`, `FAILED`). Na adição: disciplina ofertada na turma, pré-requisitos atendidos e sem choque de `scheduleSlot`. Na remoção: `subjectIds.length > 1` e respeito ao mínimo de créditos/disciplinas do período.
-
-* **Garantias & Máquina de Estados:** Mantém estado `PENDING` ou `ACTIVE`, atualiza `subjectIds` e `updatedAt`; se já `ACTIVE`, sincroniza registros futuros de `Attendance` apenas para as disciplinas vigentes (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -158,12 +128,6 @@ flowchart TD
 
 ### 1.4 Operação: Trancar Matrícula (`Enrollment.lock` / `LockEnrollmentService`)
 
-* **Atores Autorizados:** `STUDENT` (apenas própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Matrícula estritamente em `ACTIVE`; `reason` obrigatório e não vazio; se `STUDENT`, `actorMemberId` deve corresponder ao `studentId` da matrícula.
-
-* **Garantias & Máquina de Estados:** Transita `ACTIVE` → `LOCKED`, grava `statusReason`, libera vaga na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`) e registra `EnrollmentLocked` na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -198,12 +162,6 @@ flowchart TD
 
 ### 1.5 Operação: Reativar Matrícula (`Enrollment.reactivate` / `ReactivateEnrollmentService`)
 
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Matrícula estritamente em `LOCKED`; `ClassroomGroup` em `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` e sem conflito de lock otimista.
-
-* **Garantias & Máquina de Estados:** Transita `LOCKED` → `ACTIVE`, limpa `statusReason` (`null`), reserva vaga (`enrolledCount + 1`, `version + 1`) e registra `EnrollmentActivated` na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -233,12 +191,6 @@ flowchart TD
 
 ### 1.6 Operação: Cancelar Matrícula (`Enrollment.cancel` / `CancelEnrollmentService`)
 
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** Matrícula em estado não terminal (`PENDING`, `ACTIVE` ou `LOCKED`); `reason` obrigatório e não vazio.
-
-* **Garantias & Máquina de Estados:** Transita definitivamente para estado terminal `CANCELED` com `statusReason`; se estava `ACTIVE`, libera vaga (`enrolledCount - 1`, `version + 1`); grava `EnrollmentCanceled` (`reason`, `actorId`, `correlationId`) (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -266,12 +218,6 @@ flowchart TD
 ```
 
 ### 1.7 Operação: Encerrar Matrícula por Aprovação ou Reprovação (`Enrollment.complete` / `Enrollment.fail`)
-
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** Matrícula estritamente em `ACTIVE`; `outcome` válido (`COMPLETED` ou `FAILED`); sem aulas `SCHEDULED` pendentes nem registros de `Attendance` em `PENDING` nas disciplinas da matrícula.
-
-* **Garantias & Máquina de Estados:** Transita definitivamente para estado terminal `COMPLETED` ou `FAILED` e emite `EnrollmentCompleted` ou `EnrollmentFailed` habilitando pré-requisitos para períodos futuros (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -301,15 +247,7 @@ flowchart TD
 
 ## 2. Bounded Context: Lessons
 
-Contexto responsável pelo planejamento, edição, materiais de apoio, realização (`TAUGHT`) e cancelamento (`CANCELED`) das aulas presenciais (`SCHEDULED`, `TAUGHT`, `CANCELED`).
-
 ### 2.1 Operação: Agendar Aula (`Lesson.create` / `ScheduleLessonService`)
-
-* **Atores Autorizados:** `TEACHER` (titular da turma/disciplina), `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `ClassroomGroup` em `OPEN` ou `IN_PROGRESS`; `Subject` ofertada na turma; `Member` (`memberId`) `ACTIVE`, `TEACHER` e alocado na disciplina da turma; horário dentro do expediente escolar (seg–sex `07:00`–`17:00`, sáb `07:00`–`14:00`, domingos proibidos) com `startTime < endTime` e `lessonDurationMinutes > 0` coerente; sem conflito de horário (`SCHEDULED`/`TAUGHT`) para turma ou docente.
-
-* **Garantias & Máquina de Estados:** Persiste `Lesson` (`UUIDv7`) com status inicial `SCHEDULED`, tornando o plano visível a alunos matriculados e coordenação (`201 Created`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -355,12 +293,6 @@ flowchart TD
 
 ### 2.2 Operação: Atualizar Plano de Aula (`UpdateLessonService`)
 
-* **Atores Autorizados:** `TEACHER` (titular), `COORDINATOR`
-
-* **Restrições:** Aula estritamente em `SCHEDULED` (`TAUGHT` e `CANCELED` são imutáveis); se data/horário mudarem, respeitar janela operacional do colégio e ausência de choque de horário para turma e docente.
-
-* **Garantias & Máquina de Estados:** Mantém estado `SCHEDULED`, atualiza campos permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) e renova `updatedAt` (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -393,12 +325,6 @@ flowchart TD
 
 ### 2.3 Operação: Anexar ou Remover Material de Apoio (`Lesson.addFile` / `Lesson.removeFile`)
 
-* **Atores Autorizados:** `TEACHER` (titular), `COORDINATOR`
-
-* **Restrições:** Na adição, aula em `SCHEDULED` ou `TAUGHT` (bloqueado em `CANCELED`), `fileId` inexistente na lista atual e existente no *Object Storage* (S3). Na remoção, `fileId` presente na lista da aula.
-
-* **Garantias & Máquina de Estados:** Mantém estado da aula, atualiza `fileIds` e disponibiliza anexos via URL pré-assinada a alunos com matrícula `ACTIVE` na turma (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -408,13 +334,13 @@ flowchart TD
     CheckStateAdd{"Lesson está em\nSCHEDULED ou TAUGHT?"}
     ErrCanceled["Erro 409: Aula cancelada não\naceita novos anexos"]
 
-    CheckDupOrObj{"fileId não duplicado na aula\ne existe no Object Storage (S3)?"}
-    ErrObj["Erro 404/409: Arquivo inexistente\nno S3 ou já anexado"]
-    AddToList["Adicionar fileId em fileIds\ne atualizar updatedAt"]
+    CheckDupOrObj{"FileUploadFacade.consumeUpload:\nreserva do usuário, LESSON_MATERIAL,\nainda não usada e arquivo no S3?"}
+    ErrObj["Erro 404/409/410/422 de arquivo\n(410 traz newUpload para reenviar ao S3)"]
+    AddToList["Na mesma transação: marcar ATTACHED,\nadicionar fileId em fileIds\ne atualizar updatedAt"]
 
     CheckFileInLesson{"fileId está presente\nna lista da aula?"}
     ErrFileNotFound["Erro 404: Anexo não encontrado\nna aula"]
-    RemFromList["Remover fileId de fileIds\ne atualizar updatedAt"]
+    RemFromList["Na mesma transação: remover fileId\nde fileIds e releaseFile (RELEASED)"]
 
     Persist["Persistir Lesson e\nregistrar auditoria"]
     EndOk(["Fim: Materiais atualizados (204)"])
@@ -433,12 +359,6 @@ flowchart TD
 ```
 
 ### 2.4 Operação: Definir Aula como Ministrada (`Lesson.teach` / `MarkLessonAsTaughtService`)
-
-* **Atores Autorizados:** `TEACHER` (titular), `COORDINATOR`
-
-* **Restrições:** Aula estritamente em `SCHEDULED`; `scheduledFor` não pode ser data futura em relação à data corrente; `content` não vazio.
-
-* **Garantias & Máquina de Estados:** Transita `SCHEDULED` → `TAUGHT`, aciona *Attendance Tracking* para gerar/habilitar registros de chamada (`Attendance` em status inicial `PENDING`) para alunos com matrícula `ACTIVE` na turma/disciplina e grava auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -470,12 +390,6 @@ flowchart TD
 
 ### 2.5 Operação: Cancelar Aula (`Lesson.cancel` / `CancelLessonService`)
 
-* **Atores Autorizados:** `TEACHER` (titular), `COORDINATOR`
-
-* **Restrições:** Aula estritamente em `SCHEDULED`; motivo (`reason`) obrigatório e não vazio.
-
-* **Garantias & Máquina de Estados:** Transita `SCHEDULED` → `CANCELED`, remove/evita pendência de chamada no *Attendance Tracking*, libera horário na grade e grava autor, data/hora e motivo na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -501,15 +415,7 @@ flowchart TD
 
 ## 3. Bounded Context: Attendance Tracking
 
-Contexto responsável pelo registro de presença/ausência (`PENDING` → `PRESENT`, `ABSENT`, `PARTIAL_ABSENCE`, `EXCUSED_ABSENCE`), retificação e solicitação/análise de justificativas de falta (`AbsenceJustification`: `PENDING`, `APPROVED`, `REJECTED`).
-
 ### 3.1 Operação: Registrar Frequência da Aula (`Attendance.markAsPresent` / `markAsAbsent` / `markAsPartialAbsence`)
-
-* **Atores Autorizados:** `TEACHER` (titular da aula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `Lesson` em estado `TAUGHT`; aluno (`memberId`) com matrícula `ACTIVE` na turma e disciplina da aula; `Attendance` em status `PENDING` e dentro do prazo regimental; se `TEACHER`, deve ser o docente responsável pela aula.
-
-* **Garantias & Máquina de Estados:** Transita `PENDING` → `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE`, recalcula percentual acumulado do aluno e grava auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -546,12 +452,6 @@ flowchart TD
 
 ### 3.2 Operação: Retificar Registro de Frequência (`UpdateAttendanceService`)
 
-* **Atores Autorizados:** `TEACHER` (dentro do prazo regimental), `COORDINATOR` (inclusive fora do prazo)
-
-* **Restrições:** Frequência em `PRESENT`, `ABSENT` ou `PARTIAL_ABSENCE` (diferente do `status` alvo); proibido alterar `EXCUSED_ABSENCE`; sem `AbsenceJustification` em `PENDING` para o `attendanceId`; `reason` obrigatório.
-
-* **Garantias & Máquina de Estados:** Transita entre `PRESENT`, `ABSENT` e `PARTIAL_ABSENCE`, atualiza `updatedAt`, recalcula percentual e grava estado anterior, novo estado, autor, motivo e timestamp na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -587,12 +487,6 @@ flowchart TD
 
 ### 3.3 Operação: Solicitar Justificativa de Falta (`Attendance.justifyAbsent` / `RequestAbsenceJustificationService`)
 
-* **Atores Autorizados:** `STUDENT` (própria falta), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `Attendance` em `ABSENT` ou `PARTIAL_ABSENCE`; se `STUDENT`, deve ser o titular (`memberId`) e respeitar prazo limite a partir da data da aula; sem justificativa `PENDING` ou `APPROVED` já existente para o `attendanceId`; `reason` informado; se `fileId` enviado, objeto deve existir no S3.
-
-* **Garantias & Máquina de Estados:** Cria `AbsenceJustification` (`UUIDv7`) com status inicial `PENDING` vinculada ao `attendanceId` (`201 Created`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -612,8 +506,8 @@ flowchart TD
     CheckDupJust{"Já existe justificativa\nPENDING ou APPROVED para\neste attendanceId?"}
     ErrDupJust["Erro 409: Já existe justificativa\nPENDING ou APPROVED"]
 
-    CheckReasonAndFile{"reason informado e, se fileId\ninformado, objeto existe no S3?"}
-    ErrPayload["Erro 400/404: Motivo ausente ou\nanexo inexistente no S3"]
+    CheckReasonAndFile{"reason informado e, se fileId informado,\nconsumeUpload (ABSENCE_JUSTIFICATION) ok?"}
+    ErrPayload["Erro 400 (motivo) ou 404/409/410/422\nde arquivo (410 traz newUpload)"]
 
     CreateJust["Criar AbsenceJustification (UUIDv7)\ncom status inicial PENDING"]
     Persist["Persistir AbsenceJustification (PENDING)\ne auditoria"]
@@ -636,12 +530,6 @@ flowchart TD
 ```
 
 ### 3.4 Operação: Aprovar Justificativa de Falta (`AbsenceJustification.approve` / `Attendance.markAsExcusedAbsence`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `AbsenceJustification` estritamente em `PENDING`; `Attendance` vinculada em `ABSENT` ou `PARTIAL_ABSENCE`.
-
-* **Garantias & Máquina de Estados:** Na mesma transação atômica, transita `AbsenceJustification` `PENDING` → `APPROVED` (gravando `response`) e `Attendance` `ABSENT`/`PARTIAL_ABSENCE` → `EXCUSED_ABSENCE`, recalcula percentual com abono e grava auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -670,12 +558,6 @@ flowchart TD
 
 ### 3.5 Operação: Reprovar Justificativa de Falta (`AbsenceJustification.reject`)
 
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `AbsenceJustification` estritamente em `PENDING`; parecer (`response`) obrigatório e não vazio.
-
-* **Garantias & Máquina de Estados:** Transita `AbsenceJustification` `PENDING` → `REJECTED` persistindo `response`; mantém `Attendance` inalterada em `ABSENT` ou `PARTIAL_ABSENCE` (sem abono) e grava decisão na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -701,15 +583,7 @@ flowchart TD
 
 ## 4. Bounded Context: People Management
 
-Contexto responsável pelos dados cadastrais de `Member` (`ACTIVE`, `INACTIVE`), vínculos (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`) e associação a contas `User` do IAM.
-
 ### 4.1 Operação: Cadastrar Membro (`Member.create` / `RegisterMemberService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `cpf` válido e único; `cnpj` (quando informado) válido e único; `email` válido e único; campos obrigatórios de telefone e endereço preenchidos; se `userId` informado, deve existir e estar `ACTIVE` no IAM, sem vínculo prévio e com `role` compatível com `memberAffiliationType`.
-
-* **Garantias & Máquina de Estados:** Persiste `Member` (`UUIDv7`) com status inicial `ACTIVE`, protege dados sensíveis nos logs (LGPD) e retorna o registro original em retentativa com mesma `X-Idempotency-Key` (`201 Created`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -749,12 +623,6 @@ flowchart TD
 
 ### 4.2 Operação: Vincular Conta de Usuário ao Membro (`Member.linkUser` / `LinkUserToMemberService`)
 
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `Member` existente, `ACTIVE` e sem `userId` (`userId === null`); `User` no IAM existente, `ACTIVE`, sem vínculo em outro membro e com `UserRole` compatível com `memberAffiliationType`.
-
-* **Garantias & Máquina de Estados:** Mantém estado do membro, associa permanentemente `userId`, atualiza `updatedAt` e grava vínculo na auditoria (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -778,12 +646,6 @@ flowchart TD
 ```
 
 ### 4.3 Operação: Atualizar Dados Cadastrais do Membro (`UpdateMemberDetailsService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, ou próprio titular (`STUDENT` / `TEACHER` restrito a contato e endereço)
-
-* **Restrições:** `Member` existente; `email` válido e único; titular (`STUDENT`/`TEACHER`) não pode alterar campos restritos/de terceiros.
-
-* **Garantias & Máquina de Estados:** Persiste snapshot atualizado, renova `updatedAt` e registra auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -813,12 +675,6 @@ flowchart TD
 ```
 
 ### 4.4 Operação: Inativar ou Reativar Membro (`Member.inactivate` / `Member.reactivate`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Para `inactivate()`: membro em `ACTIVE` e sem bloqueios operacionais (ex.: docente com aulas `SCHEDULED` futuras sem substituto). Para `reactivate()`: membro em `INACTIVE`.
-
-* **Garantias & Máquina de Estados:** Transita `ACTIVE` → `INACTIVE` ou `INACTIVE` → `ACTIVE`, atualiza `updatedAt`; na inativação com `userId` vinculado, sincroniza bloqueio no IAM via Facade; registra auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -860,15 +716,7 @@ flowchart TD
 
 ## 5. Bounded Context: Identity & Access Management
 
-Contexto responsável por contas `User` (`ACTIVE`, `INACTIVE`), senhas com hash `Argon2id`, emissão de sessão via Cookie `HttpOnly` e controle de acesso (`UserRole`).
-
 ### 5.1 Operação: Criar Conta de Usuário (`User.create` / `CreateUserService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `email` válido e único; `plainPassword` atende política mínima de complexidade; `role` válido em `UserRole` e permitido para o ator (`ADMINISTRATIVE_STAFF` não cria `COORDINATOR`).
-
-* **Garantias & Máquina de Estados:** Gera hash irreversível com `Argon2id` (nunca persiste ou loga `plainPassword`), persiste `User` (`UUIDv7`) com status inicial `ACTIVE` e grava auditoria (`201 Created`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -910,12 +758,6 @@ flowchart TD
 
 ### 5.2 Operação: Autenticar Usuário e Encerrar Sessão (`User.verifyPassword` / `AuthenticateUserService` / `Logout`)
 
-* **Atores Autorizados:** Login público (`POST /api/v1/auth/login`) e usuário autenticado (`POST /api/v1/auth/logout`)
-
-* **Restrições:** No login, `User` existente pelo `email`, status `ACTIVE` e `verifyPassword(plainPassword)` verdadeiro. No logout, `X-Idempotency-Key` (`UUIDv4`) válido e sessão ativa.
-
-* **Garantias & Máquina de Estados:** No login (`200 OK`), define Cookie `HttpOnly` (`Secure = True` em produção, `Secure = False` em desenvolvimento) com token contendo `userId`, `memberId` (quando vinculado) e `role`; no logout (`204 No Content`), revoga a sessão e limpa o cookie (`Max-Age=0`), mascarando credenciais/cookies nos logs do Pino.
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -933,7 +775,7 @@ flowchart TD
 
     CheckLogoutKey{"X-Idempotency-Key\nválido e sessão ativa?"}
     ErrLogout["Erro 400/401: Chave inválida\nou sessão não autenticada"]
-    ClearCookie["Revogar sessão e limpar\nCookie HttpOnly (Max-Age=0)"]
+    ClearCookie["Limpar Cookie HttpOnly (Max-Age=0)\nsessão stateless, sem estado\nno servidor (ADR-012)"]
     EndLogout(["Fim: Sessão encerrada (204)"])
     EndFail(["Fim: Operação rejeitada"])
 
@@ -951,18 +793,17 @@ flowchart TD
 
 ### 5.3 Operação: Atualizar Credenciais de Acesso (`User.updateAuthenticationPair` / `UpdateCredentialsService`)
 
-* **Atores Autorizados:** Próprio titular autenticado ou `COORDINATOR` / `ADMINISTRATIVE_STAFF`
-
-* **Restrições:** `User` existente; `email` e `newPassword` informados/válidos; novo `email` disponível no IAM; `currentPassword` válida via `verifyPassword()` e `newPassword` dentro da política de complexidade.
-
-* **Garantias & Máquina de Estados:** Gera novo `passwordHash` via `Argon2id`, atualiza e-mail e `updatedAt` e grava auditoria sem expor credenciais (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
     Start(["Início: Atualizar Credenciais\n(Titular / STAFF / COORDINATOR)"])
     CheckUserExists{"User existe\nno IAM?"}
     ErrUser["Erro 404: Usuário não encontrado"]
+
+    CheckPerm{"Titular ou perfil com\npermissão sobre a conta?\n(ADR-014)"}
+    ErrPerm["Erro 403 FORBIDDEN"]
+    CheckActiveUser{"User está ACTIVE?"}
+    ErrInactive["Erro 409 IAM_USER_INACTIVE\n(ADR-019)"]
 
     CheckCurrentPass{"currentPassword válida via\nverifyPassword()?"}
     ErrCurrentPass["Erro 401: Senha atual inválida"]
@@ -977,7 +818,11 @@ flowchart TD
 
     Start --> CheckUserExists
     CheckUserExists -- "Não" --> ErrUser --> EndFail
-    CheckUserExists -- "Sim" --> CheckCurrentPass
+    CheckUserExists -- "Sim" --> CheckPerm
+    CheckPerm -- "Não" --> ErrPerm --> EndFail
+    CheckPerm -- "Sim" --> CheckActiveUser
+    CheckActiveUser -- "Não" --> ErrInactive --> EndFail
+    CheckActiveUser -- "Sim" --> CheckCurrentPass
     CheckCurrentPass -- "Não" --> ErrCurrentPass --> EndFail
     CheckCurrentPass -- "Sim" --> CheckEmailAndPass
     CheckEmailAndPass -- "Não" --> ErrInvalid --> EndFail
@@ -985,12 +830,6 @@ flowchart TD
 ```
 
 ### 5.4 Operação: Revogar ou Reabilitar Acesso (`InactivateUserService` / `ActivateUserService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-
-* **Restrições:** Usuário alvo existente; na inativação, proibido inativar a própria conta autenticada (`targetUserId !== actorUserId`).
-
-* **Garantias & Máquina de Estados:** Transita `ACTIVE` → `INACTIVE` ou `INACTIVE` → `ACTIVE`, atualiza `updatedAt`; contas `INACTIVE` têm acesso revogado; grava auditoria (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1018,17 +857,30 @@ flowchart TD
     Op -- "Ativar" --> SetActive --> PersistAudit --> EndOk
 ```
 
+### 5.5 Operação: Consultar Usuários (`ListUsersService` / `GET /api/v1/users`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Consultar Usuários"])
+    CheckAuth{"Cookie válido e perfil\nADMINISTRATIVE_STAFF\nou COORDINATOR?"}
+    ErrAuth["Erro 401 / 403"]
+    CheckQuery{"page, limit, role, status\ne search válidos? (ADR-020)"}
+    ErrQuery["Erro 400 VALIDATION_ERROR\n(validation[])"]
+    FindPage["findPage: filtros + ordem createdAt desc,\nuserId desc + total filtrado"]
+    EndOk(["Fim: 200 { data, meta: { page, limit, total } }\nsem passwordHash"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> CheckAuth
+    CheckAuth -- "Não" --> ErrAuth --> EndFail
+    CheckAuth -- "Sim" --> CheckQuery
+    CheckQuery -- "Não" --> ErrQuery --> EndFail
+    CheckQuery -- "Sim" --> FindPage --> EndOk
+```
+
 ## 6. Bounded Context: Academic Catalog
 
-Contexto responsável por `Course` (`ACTIVE`, `INACTIVE`), matriz de `Subject` e pré-requisitos, e `ClassroomGroup` (`OPEN`, `IN_PROGRESS`, `CLOSED`, `CANCELED`) com grade de ofertas e controle otimista (`version`) de vagas.
-
 ### 6.1 Operação: Criar Curso (`Course.create`)
-
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `name` informado e sem colisão com outro curso `ACTIVE`.
-
-* **Garantias & Máquina de Estados:** Persiste `Course` (`UUIDv7`) com status inicial `ACTIVE`, `totalWorkloadHours = 0` e matriz inicialmente vazia (`201 Created`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1058,12 +910,6 @@ flowchart TD
 ```
 
 ### 6.2 Operação: Gerenciar Disciplinas e Pré-requisitos na Matriz (`Course.addSubject` / `updateSubjectPrerequisites` / `removeSubject`)
-
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** `Course` existente e `ACTIVE`. Adição: `name` único na matriz, `workloadHours > 0`, `sortKey >= 1`. Pré-requisitos: pertencem ao mesmo `Course` e sem ciclos. Remoção: não é pré-requisito de outra disciplina nem está vinculada a turmas ativas ou matrículas.
-
-* **Garantias & Máquina de Estados:** Cria, atualiza ou remove `Subject` no agregado `Course`, recalcula `totalWorkloadHours` e atualiza `updatedAt` (`201 Created` na adição; `204 No Content` em pré-requisitos/remoção).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1109,12 +955,6 @@ flowchart TD
 
 ### 6.3 Operação: Criar Turma e Ofertar Disciplina/Professor (`ClassroomGroup.create` / `offerSubject`)
 
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** Criação: `X-Idempotency-Key` (`UUIDv4`) válido, `Course` `ACTIVE`, `maxCapacity > 0`, `academicTerm` e `sortKey >= 1`. Oferta: turma `OPEN` ou `IN_PROGRESS`, `subjectId` na matriz do curso, `teacherId` `ACTIVE` e `TEACHER`, sem choque de `scheduleSlot` na turma nem conflito de horário do docente no mesmo `academicTerm`.
-
-* **Garantias & Máquina de Estados:** Cria `ClassroomGroup` (`UUIDv7`) com status inicial `OPEN`, `enrolledCount = 0` e `version = 1` (`201 Created`); registra `offerings` (`subjectId`, `teacherId`, `scheduleSlot`) (`204 No Content`).
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -1153,12 +993,6 @@ flowchart TD
 
 ### 6.4 Operação: Reservar ou Liberar Vaga na Turma (`ClassroomGroup.reserveSeat` / `ClassroomGroup.releaseSeat`)
 
-* **Atores Autorizados:** Chamada interna via Facade por `Enrollments` (ativação, reativação, trancamento, cancelamento)
-
-* **Restrições:** Reserva: turma `OPEN` ou `IN_PROGRESS`, `enrolledCount < maxCapacity` e `version` correspondente. Liberação: `enrolledCount > 0` e `version` correspondente.
-
-* **Garantias & Máquina de Estados:** Atualiza `enrolledCount` (`+1` ou `-1`) e `version = version + 1` via lock otimista (ADR-003), lançando `OptimisticLockError` em colisão concorrente e impedindo ultrapassar `maxCapacity`.
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -1188,12 +1022,6 @@ flowchart TD
 ```
 
 ### 6.5 Operação: Transicionar Estado da Turma (`ClassroomGroup.startClasses` / `close` / `cancel`)
-
-* **Atores Autorizados:** `COORDINATOR`
-
-* **Restrições:** Iniciar (`/start`): turma em `OPEN` com ao menos uma oferta tendo professor alocado. Encerrar (`/close`): turma em `IN_PROGRESS` sem aulas `SCHEDULED` ou matrículas ativas pendentes. Cancelar (`/cancel`): turma estritamente em `OPEN` e sem matrículas `ACTIVE` vinculadas.
-
-* **Garantias & Máquina de Estados:** Transita `OPEN` → `IN_PROGRESS`, `IN_PROGRESS` → `CLOSED` (terminal) ou `OPEN` → `CANCELED` (terminal), atualizando `updatedAt` (`204 No Content`).
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1233,15 +1061,7 @@ flowchart TD
 
 ## 7. Bounded Context: Reports
 
-Contexto responsável pela solicitação síncrona (`< 1.000` registros -> `200 OK` com `downloadUrl`) ou assíncrona (`≥ 1.000` registros -> `202 Accepted` com `reportId` em lotes de `250` e *checkpoints* no PostgreSQL + upload no S3), consulta de status e download via *presigned URL* (`ReportStatus`: `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`).
-
 ### 7.1 Operação: Solicitar Geração de Relatório (`Report.create` / `RequestReportService`)
-
-* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito às próprias turmas/disciplinas)
-
-* **Restrições:** `X-Idempotency-Key` (`UUIDv4`) válido; `requestedById` `ACTIVE` com perfil compatível com `ReportType`; `type` e `format` (`CSV`/`PDF`) válidos; parâmetros válidos e respeitando escopo do docente.
-
-* **Garantias & Máquina de Estados:** Persiste `Report` (`UUIDv7`) em `report_jobs`; se volume `< 1.000` registros, gera e salva no S3 retornando `200 OK` com `status: "COMPLETED"` e `downloadUrl`; se `≥ 1.000` registros, mantém `PENDING` para processamento assíncrono e retorna `202 Accepted` com `status: "PENDING"` e `downloadUrl: null`.
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1276,12 +1096,6 @@ flowchart TD
 
 ### 7.2 Operação: Processar Relatório em Segundo Plano (`Report.startProcessing` / `ProcessReportJobService`)
 
-* **Atores Autorizados:** Processo interno de *Worker* assíncrono
-
-* **Restrições:** Captura exclusiva no PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED` em jobs `PENDING` ou `PROCESSING` recuperáveis.
-
-* **Garantias & Máquina de Estados:** Transita `PENDING` → `PROCESSING` (`startProcessing()`) e registra `startedAt`; extrai e renderiza paginado em **lotes de 250 registros**, salvando *checkpoints* (`last_processed_cursor`, `progress`) no PostgreSQL para proteger os 2 GB de RAM e permitir retomada.
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -1306,12 +1120,6 @@ flowchart TD
 ```
 
 ### 7.3 Operação: Concluir ou Falhar Geração do Relatório (`Report.complete` / `Report.fail`)
-
-* **Atores Autorizados:** Processo interno de *Worker* assíncrono
-
-* **Restrições:** Relatório estritamente em `PROCESSING`; para `complete()`, arquivo CSV/PDF gerado integralmente e enviado com sucesso ao Amazon S3.
-
-* **Garantias & Máquina de Estados:** Em sucesso (`complete()`), transita `PROCESSING` → `COMPLETED`, grava `file_url`, `file_size_bytes`, `completed_at`, `expires_at` e emite `ReportCompleted`; em erro (`fail()`), transita `PROCESSING` → `FAILED`, grava `error_message`, `completed_at` e emite `ReportFailed` na auditoria.
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1339,12 +1147,6 @@ flowchart TD
 ```
 
 ### 7.4 Operação: Consultar Status e Baixar Relatório Gerado (`Report.isReadyForDownload` / `DownloadReportService`)
-
-* **Atores Autorizados:** Solicitante (`requestedById`) ou `COORDINATOR`
-
-* **Restrições:** `Report` existente e pertencente ao solicitante (ou ator é `COORDINATOR`); no download, status `COMPLETED` e dentro da validade (`isReadyForDownload() === true`, antes de `expiresAt`).
-
-* **Garantias & Máquina de Estados:** Na consulta de status (`GET /api/v1/reports/:reportId`), retorna `200 OK` com `status`, `progressPercentage` e demais metadados; no download (`GET /api/v1/reports/:reportId/download`), retorna `200 OK` com *Presigned URL* temporária do S3, `409 Conflict` se ainda não pronto/falhou ou `410 Gone` se expirado.
 
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
@@ -1380,12 +1182,6 @@ flowchart TD
 
 ### 7.5 Operação: Expirar Relatório Vencido (`Report.expire` / Rotina Noturna de Limpeza)
 
-* **Atores Autorizados:** *Job* agendado interno (janela noturna às 02h00)
-
-* **Restrições:** `Report` com status `COMPLETED` e `expiresAt` ultrapassado em relação à data/hora atual.
-
-* **Garantias & Máquina de Estados:** Remove objeto físico do Amazon S3, transita `COMPLETED` → `EXPIRED`, invalida `file_url` (`null`) e mantém histórico auditável no PostgreSQL.
-
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
@@ -1401,4 +1197,109 @@ flowchart TD
     Start --> CheckExpiredCond
     CheckExpiredCond -- "Não" --> Skip
     CheckExpiredCond -- "Sim" --> DeleteS3 --> SetExpired --> PersistAudit --> EndOk
+```
+
+## 8. Infraestrutura: Upload de Arquivos
+
+### 8.1 Operação: Reservar e Enviar Arquivo (`FileUploadFacade.reserveUpload` / `POST /api/v1/files/upload-requests`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: usuário escolhe o arquivo\nna tela da aula ou da justificativa"])
+    CheckKey{"X-Idempotency-Key\nválida?"}
+    ErrKey["Erro 400: chave ausente ou inválida"]
+    Replay{"Reserva já existe\npara a chave?"}
+    SameData{"Mesmos dados?"}
+    ErrConflict["Erro 422: FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT"]
+    RetReplay(["200: mesma reserva\ncom formulário novo"])
+    CheckRole{"Perfil pode reservar\npara a finalidade?"}
+    ErrRole["Erro 403"]
+    CheckLimits{"Tipo, extensão e tamanho\ndentro do limite?"}
+    ErrLimits["Erro 422: TYPE_NOT_ALLOWED\nou TOO_LARGE"]
+    Reserve["Gravar file_uploads PENDING\n(expira em 15 min)"]
+    Sign["createUploadForm: POST pré-assinado\n(chave, tipo e tamanho fixos)"]
+    Ret["201: fileId + formulário"]
+    Upload["Frontend envia o arquivo\ndireto ao S3"]
+    S3Ok{"S3 aceitou?\n(prazo, tipo, tamanho)"}
+    Retry["Frontend pede reserva nova"]
+    Save(["Frontend salva a aula/justificativa\ncom o fileId (consumeUpload)"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> CheckKey
+    CheckKey -- "Não" --> ErrKey --> EndFail
+    CheckKey -- "Sim" --> Replay
+    Replay -- "Sim" --> SameData
+    SameData -- "Sim" --> RetReplay
+    SameData -- "Não" --> ErrConflict --> EndFail
+    Replay -- "Não" --> CheckRole
+    CheckRole -- "Não" --> ErrRole --> EndFail
+    CheckRole -- "Sim" --> CheckLimits
+    CheckLimits -- "Não" --> ErrLimits --> EndFail
+    CheckLimits -- "Sim" --> Reserve --> Sign --> Ret --> Upload --> S3Ok
+    S3Ok -- "Sim" --> Save
+    S3Ok -- "Não" --> Retry --> Start
+```
+
+### 8.2 Operação: Consumir Reserva ao Salvar (`FileUploadFacade.consumeUpload`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: service da aula ou da justificativa\nrecebe o fileId"])
+    Exists{"Reserva existe?"}
+    Err404["Erro 404: FILE_UPLOAD_NOT_FOUND"]
+    Owner{"Dono é o usuário?"}
+    Err403["Erro 403"]
+    Purpose{"Mesma finalidade?"}
+    ErrPurpose["Erro 422: PURPOSE_MISMATCH"]
+    Pending{"Status PENDING?"}
+    Err409["Erro 409: ALREADY_USED"]
+    InS3{"Objeto existe no S3?"}
+    Expired{"Reserva vencida?"}
+    NewRes["Apagar reserva antiga e criar\nreserva nova (mesmos dados)"]
+    Err410["Erro 410: FILE_UPLOAD_EXPIRED\ncom newUpload"]
+    Err422Up["Erro 422: NOT_UPLOADED"]
+    Content{"Tipo e tamanho\nno S3 conferem?"}
+    Err422Content["Erro 422: INVALID_CONTENT"]
+    Attach["ATTACHED, sizeBytes, attachedAt,\nexpiresAt = null (mesma transação)"]
+    EndOk(["Fim: arquivo vinculado"])
+    EndFail(["Fim: nada muda na aula/justificativa"])
+
+    Start --> Exists
+    Exists -- "Não" --> Err404 --> EndFail
+    Exists -- "Sim" --> Owner
+    Owner -- "Não" --> Err403 --> EndFail
+    Owner -- "Sim" --> Purpose
+    Purpose -- "Não" --> ErrPurpose --> EndFail
+    Purpose -- "Sim" --> Pending
+    Pending -- "Não" --> Err409 --> EndFail
+    Pending -- "Sim" --> InS3
+    InS3 -- "Não" --> Expired
+    Expired -- "Sim" --> NewRes --> Err410 --> EndFail
+    Expired -- "Não" --> Err422Up --> EndFail
+    InS3 -- "Sim" --> Content
+    Content -- "Não" --> Err422Content --> EndFail
+    Content -- "Sim" --> Attach --> EndOk
+```
+
+### 8.3 Operação: Limpeza de Uploads (`FileUploadFacade.purgeExpiredUploads` / job a cada 5 minutos)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: job a cada 5 minutos"])
+    Select["Buscar lote: PENDING vencidas,\nPENDING com arquivo há mais de 24 h\ne RELEASED"]
+    Any{"Há registros?"}
+    Delete["deleteObject no S3"]
+    S3Ok{"S3 respondeu?"}
+    Keep["Manter registro\n(failedCount + 1)"]
+    Remove["DELETE do registro\n(deletedCount + 1)"]
+    EndOk(["Fim da rodada"])
+
+    Start --> Select --> Any
+    Any -- "Não" --> EndOk
+    Any -- "Sim" --> Delete --> S3Ok
+    S3Ok -- "Não" --> Keep --> Any
+    S3Ok -- "Sim" --> Remove --> Any
 ```

@@ -6,7 +6,10 @@
   - **Atributo `Secure` por ambiente:** `Secure = True` em **produção** (exige HTTPS); `Secure = False` em **desenvolvimento** (permite tráfego local via HTTP).
   - **Outras flags recomendadas do cookie:** `HttpOnly = True` (sempre, em todos os ambientes) e `SameSite` ajustado conforme o domínio do front-end e da API (`Lax` para mesmo site/subdomínio ou `None` com `Secure = True` para cross-site).
 - **Rastreabilidade:** Toda requisição aceita/retorna o cabeçalho `X-Correlation-Id` (UUIDv4) e os erros incluem `correlationId` para suporte técnico (Seção 3.4 e ADR-010).
-- **Idempotência:** Operações de escrita e transição de estado (`POST`, `PUT`, `PATCH`, `DELETE`) exigem `X-Idempotency-Key` (UUIDv4) (ADR-009).
+- **Idempotência:** Operações de escrita e transição de estado (`POST`, `PUT`, `PATCH`, `DELETE`) exigem `X-Idempotency-Key` (UUIDv4) (ADR-009). Retentativa com a mesma chave devolve o resultado original; a mesma chave usada em outra operação responde `422 <BC>_IDEMPOTENCY_KEY_CONFLICT` (ADR-015).
+- **Sessão (ADR-012):** O JWT é verificado sem consulta ao banco. Logout apenas expira o cookie; inativação de conta e troca de senha valem a partir do próximo login.
+- **Paginação (ADR-020):** Toda listagem usa `page` (default `1`) e `limit` (default `20`, max `100`) e responde `{ "data": [...], "meta": { "page", "limit", "total" } }`. Valores inválidos → `400 VALIDATION_ERROR` com `details` "One or more query parameters failed validation."; `page` além do total → `200` com `data: []`; parâmetros desconhecidos são ignorados. Ordenação padrão: `createdAt` decrescente com o identificador como desempate, salvo indicação do endpoint.
+- **Datas (ADR-017):** ISO-8601 em UTC com milissegundos (`2026-12-05T16:00:00.000Z`).
 - **Padrão de Erros (RFC 7807 adaptado):**
   - Todo erro retorna os campos `title`, `details`, `code`, `status` e `correlationId` (e `validation[]` quando `status` for `400`).
   - `400 Bad Request`: Falha de validação de schema/payload (`validation[]`).
@@ -17,7 +20,8 @@
   - `410 Gone`: Recurso expirado ou indisponível no ciclo de vida (ex.: download de relatório expirado).
   - `422 Unprocessable Entity`: Violação de regra de negócio (pré-requisitos, choque de horário, limite de vagas).
   - `500 Internal Server Error` *(parcela menor)*: Falha inesperada na aplicação ou persistência sem exposição de detalhes sensíveis.
-  - `502 Bad Gateway` / `503 Service Unavailable` / `504 Gateway Timeout` *(parcela menor)*: Falha temporária, indisponibilidade ou tempo esgotado em dependência/integração externa (ex.: *Object Storage* / S3).
+  - `502 Bad Gateway` / `503 Service Unavailable` / `504 Gateway Timeout` *(parcela menor)*: Falha temporária, indisponibilidade ou tempo esgotado em dependência/integração externa (ex.: *Object Storage* / S3). Códigos: `BAD_GATEWAY`, `SERVICE_UNAVAILABLE` e `GATEWAY_TIMEOUT`.
+- **Catálogo de códigos de erro:** os `code` genéricos são `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `FORBIDDEN`, `NOT_FOUND`, `INTERNAL_SERVER_ERROR`, `BAD_GATEWAY`, `SERVICE_UNAVAILABLE` e `GATEWAY_TIMEOUT`. Fora `VALIDATION_ERROR` e `INVALID_CREDENTIALS`, cada genérico é o nome real do status HTTP e só aparece com ele (`503` é sempre `SERVICE_UNAVAILABLE` / "Service unavailable", nunca `INTERNAL_SERVER_ERROR`; ADR-022). Todo `code` de domínio (`ENROLLMENT_*`, `LESSON_*`, `IAM_*` etc.) é **exatamente** o definido nas fábricas `*DomainError` do `01-technical-spec.md`. Os exemplos de cada endpoint não são exaustivos: um endpoint pode devolver qualquer erro da fábrica do seu contexto que se aplique à operação. Não crie códigos novos sem incluí-los primeiro no 01.
 
 ```json
 {
@@ -237,7 +241,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9023"
     }
     ```
-  * `409 Conflict`: Transição de estado inválida (matrícula não está `PENDING`) ou conflito de concorrência otimista (`OptimisticLockError`) na reserva da vaga.
+  * `409 Conflict`: Transição de estado inválida (`ENROLLMENT_INVALID_STATE_TRANSITION`, matrícula não está `PENDING`) ou conflito de concorrência otimista na reserva da vaga (`ENROLLMENT_OPTIMISTIC_LOCK_CONFLICT`).
     ```json
     {
       "title": "Invalid state transition",
@@ -1075,7 +1079,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9122"
     }
     ```
-  * `404 Not Found`: Aula ou arquivo no *Object Storage* não encontrado.
+  * `404 Not Found`: Aula não encontrada.
     ```json
     {
       "title": "Lesson material not found",
@@ -1083,6 +1087,55 @@
       "code": "LESSON_MATERIAL_NOT_FOUND",
       "status": 404,
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9123"
+    }
+    ```
+  * `404 Not Found`: Reserva de upload inexistente ou já apagada pelo job de limpeza (o frontend pede uma reserva nova e reenvia o arquivo).
+    ```json
+    {
+      "title": "File upload not found",
+      "details": "The file upload reservation was not found. Request a new upload and send the file again.",
+      "code": "FILE_UPLOAD_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9126"
+    }
+    ```
+  * `409 Conflict`: Reserva já usada em outro anexo ou já liberada.
+    ```json
+    {
+      "title": "File upload already used",
+      "details": "This file upload has already been attached or released.",
+      "code": "FILE_UPLOAD_ALREADY_USED",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9127"
+    }
+    ```
+  * `410 Gone`: A reserva venceu sem o arquivo chegar ao S3. O corpo traz em `newUpload` uma reserva nova já criada; o frontend envia o arquivo direto ao S3 com ela e repete esta chamada com o novo `fileId`.
+    ```json
+    {
+      "title": "File upload expired",
+      "details": "The upload reservation expired before the file was sent. Use newUpload to send the file again.",
+      "code": "FILE_UPLOAD_EXPIRED",
+      "status": 410,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9128",
+      "newUpload": {
+        "fileId": "0195a1b2-c3d4-7000-8000-000000000902",
+        "upload": {
+          "url": "https://singular-files.s3.sa-east-1.amazonaws.com/",
+          "fields": { "key": "files/0195a1b2-c3d4-7000-8000-000000000902", "Content-Type": "application/pdf", "Policy": "<base64>", "X-Amz-Signature": "<assinatura>" },
+          "expiresAt": "2026-03-10T14:35:00.000Z"
+        },
+        "expiresAt": "2026-03-10T14:35:00.000Z"
+      }
+    }
+    ```
+  * `422 Unprocessable Entity`: Arquivo ainda não está no S3 (`FILE_UPLOAD_NOT_UPLOADED`), tipo ou tamanho diferente do permitido (`FILE_UPLOAD_INVALID_CONTENT`) ou reserva de outra finalidade (`FILE_UPLOAD_PURPOSE_MISMATCH`).
+    ```json
+    {
+      "title": "File not uploaded",
+      "details": "The file has not been uploaded to storage yet. Finish the upload and try again.",
+      "code": "FILE_UPLOAD_NOT_UPLOADED",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9129"
     }
     ```
   * `409 Conflict`: Aula cancelada (`CANCELED`) não aceita anexos ou o arquivo já está vinculado à aula.
@@ -1105,8 +1158,9 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9125"
     }
     ```
+* **Fluxo do upload (ADR-025):** na tela da aula, o frontend reserva o `fileId` em `POST /api/v1/files/upload-requests` com `purpose = LESSON_MATERIAL`, envia o arquivo **direto** ao S3 e chama esta rota. Não existe listagem de arquivos para escolher.
 * **Efeitos no Domínio:**
-  * Executa `lesson.addFile(fileId)`, disponibilizando o download via URL pré-assinada para os alunos ativos da turma.
+  * Na mesma transação: `FileUploadFacade.consumeUpload` (confere dono, validade e o objeto no S3 e marca `ATTACHED`) e `lesson.addFile(fileId)`, disponibilizando o download via URL pré-assinada para os alunos ativos da turma.
 
 ---
 
@@ -1174,7 +1228,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `lesson.removeFile(fileId)`.
+  * Na mesma transação: `lesson.removeFile(fileId)` e `FileUploadFacade.releaseFile` (`RELEASED`). O job de limpeza apaga o objeto no S3 em seguida.
 
 ---
 
@@ -1711,6 +1765,7 @@
 
 ### 3. Solicitar Justificativa de Falta
 * **Route Path:** `POST /api/v1/attendances/:attendanceId/justifications`
+* **Documento comprobatório (ADR-025):** opcional. Quando houver, o frontend reserva o `fileId` em `POST /api/v1/files/upload-requests` com `purpose = ABSENCE_JUSTIFICATION`, envia o arquivo direto ao S3 e manda o `fileId` aqui. O service consome a reserva na mesma transação da justificativa, com os mesmos erros de arquivo de "Anexar Material de Apoio na Aula" (`404 FILE_UPLOAD_NOT_FOUND`, `409 FILE_UPLOAD_ALREADY_USED`, `410 FILE_UPLOAD_EXPIRED` com `newUpload`, `422 FILE_UPLOAD_NOT_UPLOADED`, `422 FILE_UPLOAD_INVALID_CONTENT`, `422 FILE_UPLOAD_PURPOSE_MISMATCH`).
 * **Permissões (RBAC):** `STUDENT` (própria falta), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
@@ -2631,7 +2686,7 @@
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:** *(Vazio)*
 * **Respostas:**
-  * `204 No Content`: Cookie de sessão expirado/limpo (`Max-Age=0`) e token invalidado.
+  * `204 No Content`: Cookie de sessão expirado/limpo (`Max-Age=0`). Não há revogação no servidor: o token deixa de ser enviado pelo navegador (ADR-012).
   * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
     ```json
     {
@@ -2653,7 +2708,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Revoga a sessão corrente do usuário e limpa o cookie `HttpOnly` no cabeçalho `Set-Cookie`.
+  * Limpa o cookie `HttpOnly` no cabeçalho `Set-Cookie`. Sessão stateless: não há estado de servidor a revogar (ADR-012).
 
 ---
 
@@ -2804,7 +2859,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9413"
     }
     ```
-  * `409 Conflict`: Novo e-mail já está em uso por outro usuário.
+  * `409 Conflict`: Novo e-mail já está em uso por outro usuário (`IAM_EMAIL_ALREADY_IN_USE`) ou a conta está `INACTIVE` (`IAM_USER_INACTIVE`, ADR-019).
     ```json
     {
       "title": "Email already in use",
@@ -2883,7 +2938,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9423"
     }
     ```
-  * `409 Conflict`: Tentativa de inativar a própria conta autenticada ou estado já aplicado.
+  * `409 Conflict`: Tentativa de inativar a própria conta autenticada (`IAM_SELF_INACTIVATION_FORBIDDEN`) ou estado já aplicado (`IAM_INVALID_STATUS_TRANSITION`).
     ```json
     {
       "title": "Self inactivation forbidden",
@@ -3278,7 +3333,7 @@
 * **Permissões (RBAC):** `STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Query Params (`GET /api/v1/courses`):** `status`, `search`, `page` (default `1`), `limit` (default `20`, max `100`)
 * **Respostas:**
-  * `200 OK`: Lista paginada de cursos ou detalhamento completo da matriz curricular de um curso.
+  * `200 OK`: `GET /api/v1/courses` responde `{ "data": [<curso>], "meta": { "page", "limit", "total" } }` (ADR-020); `GET /api/v1/courses/:courseId` responde o objeto do curso com a matriz curricular, como no exemplo abaixo.
     ```json
     {
       "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
@@ -3649,7 +3704,7 @@
 * **Permissões (RBAC):** `STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Query Params (`GET /api/v1/classroom-groups`):** `courseId`, `academicTerm`, `status`, `teacherId`, `page` (default `1`), `limit` (default `20`, max `100`)
 * **Respostas:**
-  * `200 OK`: Lista paginada de turmas ou detalhamento de uma turma específica com suas disciplinas ofertadas, horários e vagas disponíveis.
+  * `200 OK`: `GET /api/v1/classroom-groups` responde `{ "data": [<turma>], "meta": { "page", "limit", "total" } }` (ADR-020); `GET /api/v1/classroom-groups/:classroomGroupId` responde o objeto da turma com disciplinas ofertadas, horários e vagas disponíveis, como no exemplo abaixo.
     ```json
     {
       "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
@@ -3720,6 +3775,113 @@
     ```
 * **Efeitos no Domínio:**
   * Operação somente leitura.
+
+---
+
+## Infraestrutura: Upload de Arquivos
+
+Arquivos nunca passam pelo backend (ADR-025). O backend reserva o `fileId` e entrega um formulário pré-assinado; o frontend envia o arquivo direto ao S3; a rota de negócio (anexar material, solicitar justificativa) confere e vincula o arquivo.
+
+O `uploadUrl` aponta para o bucket do ambiente: em desenvolvimento, o MinIO do `docker-compose.yaml` (`http://localhost:9000/<bucket>`); em produção, o Amazon S3. O CORS do bucket libera só `POST` e só a origem do frontend (a mesma de `CORS_ORIGINS`); detalhes no 01, Seção 4.8, e ADR-026.
+
+### 1. Reservar Upload de Arquivo
+* **Route Path:** `POST /api/v1/files/upload-requests`
+* **Permissões (RBAC):** `LESSON_MATERIAL`: `TEACHER`, `COORDINATOR`. `ABSENCE_JUSTIFICATION`: `STUDENT`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`.
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:**
+  ```json
+  {
+    "purpose": "LESSON_MATERIAL",
+    "fileName": "lista-exercicios-condicionais.pdf",
+    "contentType": "application/pdf",
+    "sizeBytes": 482113
+  }
+  ```
+* **Limites por finalidade:** `LESSON_MATERIAL` aceita PDF, DOCX, PPTX, XLSX, JPG e PNG até 25 MB (`26214400` bytes); `ABSENCE_JUSTIFICATION` aceita PDF, JPG e PNG até 10 MB (`10485760` bytes). A extensão de `fileName` precisa corresponder ao `contentType`.
+* **Respostas:**
+  * `201 Created`: Reserva criada (`PENDING`), válida por 15 minutos. O frontend faz um *POST* `multipart/form-data` em `upload.url` com todos os `upload.fields` e, por último, o campo `file`.
+    ```json
+    {
+      "fileId": "0195a1b2-c3d4-7000-8000-000000000901",
+      "upload": {
+        "url": "https://singular-files.s3.sa-east-1.amazonaws.com/",
+        "fields": {
+          "key": "files/0195a1b2-c3d4-7000-8000-000000000901",
+          "Content-Type": "application/pdf",
+          "x-amz-meta-original-file-name": "lista-exercicios-condicionais.pdf",
+          "Policy": "<base64>",
+          "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+          "X-Amz-Credential": "<credencial>",
+          "X-Amz-Date": "20260310T142000Z",
+          "X-Amz-Signature": "<assinatura>"
+        },
+        "expiresAt": "2026-03-10T14:35:00.000Z"
+      },
+      "expiresAt": "2026-03-10T14:35:00.000Z"
+    }
+    ```
+  * `200 OK`: Replay da mesma `X-Idempotency-Key` com os mesmos dados; devolve a mesma reserva com um formulário novo.
+  * `400 Bad Request`: Corpo inválido (`purpose` fora do enum, `fileName` vazio ou com mais de 255 caracteres, `sizeBytes` não inteiro ou menor que `1`).
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9701",
+      "validation": [
+        {
+          "field": "sizeBytes",
+          "message": "Size must be greater than or equal to 1"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9702"
+    }
+    ```
+  * `403 Forbidden`: Perfil não pode reservar para a finalidade informada.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to upload files for this purpose.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9703"
+    }
+    ```
+  * `422 Unprocessable Entity`: Tipo ou extensão não aceitos (`FILE_UPLOAD_TYPE_NOT_ALLOWED`), tamanho acima do limite (`FILE_UPLOAD_TOO_LARGE`) ou `X-Idempotency-Key` já usada com outros dados (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`).
+    ```json
+    {
+      "title": "File too large",
+      "details": "The file exceeds the maximum size allowed for this purpose (26214400 bytes).",
+      "code": "FILE_UPLOAD_TOO_LARGE",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9704"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade do *Object Storage* ao assinar o formulário.
+    ```json
+    {
+      "title": "Service unavailable",
+      "details": "The service is temporarily unable to process the request.",
+      "code": "SERVICE_UNAVAILABLE",
+      "status": 503,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9705"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Grava a reserva em `file_uploads` (`PENDING`, `expires_at = NOW() + 15 min`) e assina o formulário com `ObjectStorageFacade.createUploadForm` (chave `files/<fileId>`, `Content-Type` exato e `content-length-range` até o limite da finalidade).
+  * O envio ao S3 é feito pelo frontend; o backend só confere o arquivo quando a rota de negócio consome a reserva.
+  * Reservas não usadas são apagadas pelo job de limpeza (Seção 4.8.5 do `01`).
 
 ---
 

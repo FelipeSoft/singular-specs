@@ -67,26 +67,19 @@ Este documento deve ser seguido à risca durante a implementação e revisão de
 
 5. **Isolamento Estrito entre Bounded Contexts:** Nenhum teste ou implementação pode importar repositório interno de outro *Bounded Context* contornando sua *Facade* pública ou *QueryFacade* interna correspondente.
 
-6. **Critério de Aceite de Execução:** Nenhuma *feature* ou refatoração de costura entre *Bounded Contexts* é considerada pronta enquanto os cenários de falha/borda associados a ela não estiverem passando de forma determinística.
+6. **Fitness Test de Arquitetura (ADR-021):** O teste `src/modules/identity-access-management/module-boundaries.test.ts` do repositório `singular/core` verifica, para todos os módulos, as fronteiras de import e a estrutura de pastas permitida. Ele deve passar em todo PR; não o desative nem o enfraqueça para fazer código novo passar.
+
+7. **Critério de Aceite de Execução:** Nenhuma *feature* ou refatoração de costura entre *Bounded Contexts* é considerada pronta enquanto os cenários de falha/borda associados a ela não estiverem passando de forma determinística.
 
 ## 1.3 Matriz de Rastreabilidade de Costuras via Facades (BC ↔ BC)
 
-Para que seja possível verificar a integridade das costuras entre os *Bounded Contexts* apenas inspecionando os cenários de teste, cada *Facade* e cada par consumidor/produtor está mapeado diretamente aos cenários de integração e E2E:
+A matriz canônica fica no `01-technical-spec.md`, **Seção 7.2.1**: uma linha por método de *Facade* usado por outro contexto, com os consumidores e os testes deste documento que verificam a costura. Não mantenha uma segunda cópia aqui; o `tools/specs-check.mjs` confere que todo teste citado lá existe nesta seção 3.
 
-| Consumidor (`Bounded Context` / `Service`) | *Facade* Consumida (`BC` Produtor) | Métodos / Contratos Envolvidos | Cenários que Verificam a Costura | 
-| ----- | ----- | ----- | ----- | 
-| `Enrollments` (`CreateEnrollmentService`, `AddEnrollmentSubjectService`, `RemoveEnrollmentSubjectService`, `ActivateEnrollmentService`, `LockEnrollmentService`, `ReactivateEnrollmentService`, `CancelEnrollmentService`) | `AcademicCatalogFacade` (`Academic Catalog`) | `validateEnrollmentSelection`, `reserveClassroomSeat`, `releaseClassroomSeat`, `getTermMinimumRequirements` | `IT-FAC-01`, `IT-FAC-02`, `IT-FAC-06`, `IT-FAC-07`, `E2E-02`, `E2E-03`, `CONC-01` | 
-| `Enrollments` (`CreateEnrollmentService`, `GetEnrollmentService`) | `PeopleManagementFacade` (`People Management`) | `validateMemberForEnrollment`, `validateStudentMembership` | `IT-FAC-08`, `IT-SEC-02`, `E2E-02` | 
-| `Enrollments` (`ConcludeEnrollmentService`) | `LessonsFacade` (`Lessons`) & `AttendanceTrackingFacade` (`Attendance Tracking`) | `hasScheduledLessonsForEnrollment`, `evaluateEnrollmentAttendanceClosure` | `IT-FAC-09`, `IT-FAC-10` | 
-| `Lessons` (`ScheduleLessonService`, `ListTaughtLessonsHistoryService`) | `AcademicCatalogFacade` (`Academic Catalog`) & `PeopleManagementFacade` (`People Management`) | `validateClassroomAndSubjectForLesson`, `validateTeacherForAssignment` | `IT-FAC-11`, `CONC-04` | 
-| `Lessons` (`MarkLessonAsTaughtService`, `CancelLessonService`) | `EnrollmentsFacade` (`Enrollments`) & `AttendanceTrackingFacade` (`Attendance Tracking`) | `listActiveStudentsForClassroomSubject`, `initializeLessonAttendance`, `cancelLessonAttendancePendencies` | `IT-FAC-03`, `IT-FAC-12`, `E2E-01` | 
-| `Lessons` (`GetLessonDetailsService`, `ListTaughtLessonsHistoryService`) | `EnrollmentsFacade` (`Enrollments`) & `LessonsFacade` (`Lessons`) | `validateActiveStudentEnrollment`, `validateStudentLessonAccess` | `IT-FAC-13`, `IT-SEC-02` | 
-| `Attendance Tracking` (`RecordAttendanceService`, `UpdateAttendanceService`, `RequestAbsenceJustificationService`) | `LessonsFacade` (`Lessons`) & `EnrollmentsFacade` (`Enrollments`) | `validateLessonForAttendance`, `validateActiveStudentEnrollment` | `IT-FAC-14`, `IT-FAC-15`, `E2E-01` | 
-| `Attendance Tracking` (`ApproveAbsenceJustificationService`, `RejectAbsenceJustificationService`, `GetStudentAttendanceSummaryService`) | `AcademicCatalogFacade` (`Academic Catalog`) & `EnrollmentsFacade` (`Enrollments`) | `getAttendanceMinimumThreshold`, `validateActiveStudentEnrollment` | `IT-FAC-04`, `IT-FAC-16`, `E2E-01` | 
-| `People Management` (`RegisterMemberService`, `LinkUserToMemberService`, `UpdateMemberDetailsService`, `InactivateMemberService`, `ReactivateMemberService`) | `IamFacade` (`Identity & Access Management`) & `LessonsFacade` (`Lessons`) | `validateUserForMemberLink`, `syncMemberEmail`, `revokeUserAccessForMember`, `restoreUserAccessForMember`, `hasScheduledLessonsForTeacher` | `IT-FAC-05`, `IT-FAC-17`, `IT-FAC-18` | 
-| `Identity & Access Management` (`AuthenticateUserService`) | `PeopleManagementFacade` (`People Management`) & `TokenSignerFacade` (`IAM`) | `findMemberByUserId`, `signAccessToken` | `IT-FAC-19`, `IT-SEC-03` | 
-| `Academic Catalog` (`RemoveCourseSubjectService`, `CloseClassroomGroupService`, `CancelClassroomGroupService`) | `LessonsFacade` (`Lessons`) & `EnrollmentsFacade` (`Enrollments`) | `hasLessonsForSubjectInCourse`, `hasActiveEnrollmentsForClassroom`, `areAllScheduledLessonsCompletedForClassroom` | `IT-FAC-20`, `IT-FAC-21` | 
-| `Reports` (`RequestReportService`, `ProcessReportJobService`, `DownloadReportService`, `ExpireReportService`) | `PeopleManagementFacade`, `AcademicCatalogFacade`, `EnrollmentsFacade` & `ObjectStorageFacade` | `validateRequesterScope`, `validateTeacherScope`, `getEnrollmentSnapshotsForReport`, `getMembersForReport` | `IT-FAC-22`, `IT-FAC-23`, `IT-REP-01`, `IT-REP-02`, `IT-REP-03`, `E2E-04` | 
+Regras para os testes de costura (`IT-FAC-*`):
+
+1. Durante o desenvolvimento, o consumidor testa contra o *stub* estrito de `src/test-support/stub-<provedor>-facade.ts` (regra 2 da Seção 1.2).
+2. Para considerar a costura pronta, os `IT-FAC-*` da linha da matriz rodam com a *Facade* **real** dos dois lados (ADR-023, Seção 7.2.3 do `01`).
+3. Toda linha nova na matriz exige ao menos um `IT-FAC-*` cobrindo caminho feliz, caminho negativo e ausência de efeito colateral.
 
 # 2. Testes Unitários (Camada de Domínio)
 
@@ -143,6 +136,9 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 * **UT-IAM-02 — Verificação de senha (`verifyPassword`):** Deve retornar `true` para senha correta e `false` para senha incorreta ou vazia.
 
 * **UT-IAM-03 — Atualização de credenciais (`updateAuthenticationPair`):** Deve atualizar e-mail e/ou gerar novo hash `Argon2id`, rejeitando chamada com ambos os parâmetros nulos ou vazios.
+* **UT-IAM-04 — Hierarquia de perfis (`UserAccessPolicy`, ADR-014):** `COORDINATOR` gerencia qualquer conta; `ADMINISTRATIVE_STAFF` gerencia qualquer conta exceto `COORDINATOR` (`403`); `STUDENT`/`TEACHER` só alteram as próprias credenciais; listagem permitida apenas a `ADMINISTRATIVE_STAFF` e `COORDINATOR`, ambos vendo contas `COORDINATOR`.
+
+* **UT-IAM-05 — Credenciais de conta inativa (ADR-019):** `UpdateCredentialsService` deve recusar conta `INACTIVE` com `409 IAM_USER_INACTIVE` sem alterar hash, e-mail ou auditoria.
 
 ## 2.6 Bounded Context: Academic Catalog
 
@@ -166,7 +162,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-DB-01 — Round-trip de agregados:** Persistir `Enrollment`, `Course` (com `subjects`), `ClassroomGroup` (com `offerings`), `Lesson`, `Attendance`, `AbsenceJustification`, `Member`, `User` e `Report` via repositórios Drizzle no PostgreSQL e reidratar via `.with()`, garantindo igualdade total dos snapshots e preservação de `version`, `sortKey`, `fileIds` e `parameters`.
 
-* **IT-DB-02 — Restrições de unicidade no PostgreSQL:** Validar rejeição de duplicidade para `users.email`, `members.cpf`, `members.cnpj`, `members.user_id`, `attendances(lesson_id, member_id)` e `classroom_subject_offerings(classroom_group_id, schedule_slot)`.
+* **IT-DB-02 — Restrições de unicidade no PostgreSQL:** Validar rejeição de duplicidade para `users.email`, `members.cpf`, `members.cnpj`, `members.user_id`, `attendances(lesson_id, member_id)` e `classroom_subject_offerings(classroom_group_id, schedule_slot)`, e que o repositório identifica a violação pelo **nome** da constraint (`uq_<tabela>_<coluna>`, ADR-015).
 
 ## 3.2 Comunicação entre Bounded Contexts via Facades (Todas as Costuras)
 
@@ -176,7 +172,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-FAC-03 — Aula ministrada gerando lista de chamada via `EnrollmentsFacade` + `AttendanceTrackingFacade`:** Ao chamar `MarkLessonAsTaughtService`, validar que `listActiveStudentsForClassroomSubject` retorna apenas alunos com matrícula `ACTIVE` na turma e disciplina (excluindo alunos `PENDING`, `LOCKED`, `CANCELED` ou de outra disciplina) e que `initializeLessonAttendance` cria registros `Attendance` (`PENDING`) apenas para eles.
 
-* **IT-FAC-04 — Aprovação de justificativa abonando falta e limiar mínimo via `AcademicCatalogFacade`:** Ao chamar `ApproveAbsenceJustificationService`, validar atualização atômica de `absence_justifications.status = 'APPROVED'`, `attendances.status = 'EXCUSED_ABSENCE'`, recálculo de percentual e consulta via `getAttendanceMinimumThreshold`.
+* **IT-FAC-04 — Aprovação de justificativa abonando falta e limiar mínimo via `AcademicCatalogFacade`:** Ao chamar `ApproveAbsenceJustificationService`, validar atualização atômica de `absence_justifications.status = 'APPROVED'`, `attendances.status = 'EXCUSED_ABSENCE'`, recálculo do percentual via `LessonsFacade.listTaughtLessonIdsForClassroomSubject` + `AttendanceQueryFacade.calculateAttendancePercentage`.
 
 * **IT-FAC-05 — Inativação e reativação de membro integradas ao `IamFacade` e `LessonsFacade`:** Ao chamar `InactivateMemberService` para professor com aula `SCHEDULED` futura sem substituto, validar bloqueio via `hasScheduledLessonsForTeacher` (`422 MEMBER_BLOCKING_FUTURE_LESSONS`) sem alterar `Member` nem `User`; quando sem bloqueio e com `userId` vinculado, validar revogação via `revokeUserAccessForMember` (`users.status = 'INACTIVE'`). Testar também `ReactivateMemberService` + `restoreUserAccessForMember`.
 
@@ -190,7 +186,7 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-FAC-10 — Reativação de matrícula `LOCKED` e disponibilidade de vaga via `AcademicCatalogFacade`:** Em `ReactivateEnrollmentService`, testar sucesso em turma `OPEN` ou `IN_PROGRESS` com `availableSeats > 0` (`enrolled_count + 1`, `version + 1`) e falha quando a turma está `CLOSED`/`CANCELED` ou sem vagas (`422`).
 
-* **IT-FAC-11 — Agendamento de aula validando catálogo, professor, conflito e expediente via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado, há conflito de horário para turma ou docente (`409 LESSON_SCHEDULE_CONFLICT`) ou o horário viola o expediente escolar (`422 LESSON_INVALID_TIME_RANGE`); testar sucesso dentro da janela operacional sem conflitos.
+* **IT-FAC-11 — Agendamento de aula validando catálogo, professor, conflito e expediente via `AcademicCatalogFacade` + `PeopleManagementFacade` + `LessonsQueryFacade`:** Em `ScheduleLessonService`, testar falha quando turma está `CLOSED`/`CANCELED`, disciplina não pertence à oferta, professor está `INACTIVE`/não é `TEACHER`/não está alocado, há conflito de horário para turma ou docente (`409 LESSON_SCHEDULE_CONFLICT`) ou o horário viola o expediente escolar (`422 LESSON_OUTSIDE_OPERATING_HOURS`); testar também `endTime <= startTime` (`422 LESSON_INVALID_TIME_RANGE`); testar sucesso dentro da janela operacional sem conflitos.
 
 * **IT-FAC-12 — Cancelamento de aula removendo pendência de chamada via `AttendanceTrackingFacade`:** Em `CancelLessonService`, validar transição para `CANCELED`, exigência de motivo (`reason`) e chamada a `cancelLessonAttendancePendencies` sem deixar chamadas `PENDING` órfãs.
 
@@ -208,13 +204,27 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-FAC-19 — Autenticação e emissão de Cookie `HttpOnly` via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService` e `POST /api/v1/auth/login`, testar sucesso com definição de Cookie `HttpOnly` (validando flag `Secure` por ambiente) e vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado), além de falha `401 INVALID_CREDENTIALS` para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
 
-* **IT-FAC-20 — Remoção de disciplina e encerramento/cancelamento de turma via `LessonsFacade` + `EnrollmentsFacade`:** Em `RemoveCourseSubjectService`, testar bloqueio (`422 ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando `hasLessonsForSubjectInCourse` ou `hasActiveEnrollmentsForClassroom` retornam vínculos ativos; em `CloseClassroomGroupService`, testar bloqueio quando restam aulas `SCHEDULED` ou matrículas `ACTIVE`; em `CancelClassroomGroupService`, testar bloqueio quando há matrículas `ACTIVE` ou status diferente de `OPEN`.
+* **IT-FAC-20 — Remoção de disciplina e encerramento/cancelamento de turma via `LessonsFacade` + `EnrollmentsFacade`:** Em `RemoveCourseSubjectService`, testar bloqueio (`422 ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando `hasLessonsForSubjectInCourse` ou `hasActiveEnrollmentsForSubject` retornam vínculos ativos (incluindo matrícula `PENDING` com a disciplina); em `CloseClassroomGroupService`, testar bloqueio quando restam aulas `SCHEDULED` ou matrículas `ACTIVE`; em `CancelClassroomGroupService`, testar bloqueio quando há matrículas `ACTIVE` ou status diferente de `OPEN`.
 
 * **IT-FAC-21 — Validação de escopo de docente em consultas e relatórios via `AcademicCatalogFacade`:** Em `validateTeacherScope`, testar que um `TEACHER` só obtém autorização para `classroomGroupId` e `subjectId` onde possui alocação ativa, sendo bloqueado (`403 Forbidden`) em turmas/disciplinas de outros docentes.
 
 * **IT-FAC-22 — Solicitação e download de relatório via `PeopleManagementFacade` + `AcademicCatalogFacade` + `ObjectStorageFacade`:** Em `RequestReportService`, testar bloqueio de solicitante `INACTIVE` ou sem perfil permitido (`validateRequesterScope`), bloqueio de `TEACHER` fora do seu escopo (`validateTeacherScope`), validação de parâmetros inválidos (`422`) e, em `DownloadReportService`, bloqueio para terceiro não autorizado (`403`) ou relatório não `COMPLETED` (`409`) / expirado (`410 Gone`).
 
 * **IT-FAC-23 — Extração e geração de relatório em lotes via `ReportsDataExtractorFacade` + `ReportRendererFacade` + `ObjectStorageFacade`:** Em `ProcessReportJobService` e `CompleteOrFailReportService`, validar extração em lotes de 250 linhas, upload do arquivo CSV/PDF ao S3, transição para `COMPLETED` com `fileUrl`/`fileSizeBytes`/`expiresAt` e, em caso de erro de renderização/upload, transição para `FAILED` com `errorMessage` preenchido.
+
+* **IT-FAC-24 — Extração de dados de relatório nos contextos provedores via `ReportsDataExtractorFacade`:** Para cada `ReportType`, validar que o extrator chama só a fonte prevista (`getEnrollmentSnapshotsForReport`, `getLessonsForReport` + `getAttendanceRecordsForReport`, `getClassroomOccupancyForReport`) e `getMembersForReport` com `requestedByMemberId`; testar em cada método de provedor `offset`/`limit` nos limites (`limit` `1`, `250` e `251` → rejeitado), `totalCount` independente do lote, ordenação estável entre lotes (sem repetir nem pular linhas), filtros combinados, aulas removidas (`deleted_at`) fora do resultado e mascaramento LGPD de `cpf`/`cnpj` conforme o perfil do solicitante.
+
+* **IT-FAC-25 — Percentual de frequência com aulas obtidas em `LessonsFacade`:** Em `ApproveAbsenceJustificationService`, `RejectAbsenceJustificationService` e `GetStudentAttendanceSummaryService`, validar que `validateLessonForAttendance` devolve `classroomGroupId`/`subjectId` da aula, que `listTaughtLessonIdsForClassroomSubject` devolve só aulas `TAUGHT` não removidas da mesma turma e disciplina e que `calculateAttendancePercentage` ignora registros `PENDING`, conta `PARTIAL_ABSENCE` como meia presença e devolve `100` sem registros apurados; testar aula de outra disciplina e aula `CANCELED` fora do cálculo.
+
+* **IT-FAC-26 — Contrato do `ObjectStorageFacade` (stub e implementação real):** Rodar o mesmo conjunto de casos contra o *stub* e contra o S3 local (MinIO do `docker-compose.yaml`, bucket de teste, ADR-026): `getObjectMetadata` de chave inexistente → `null`; `putObject` + `getObject` devolvem o mesmo conteúdo e `sizeBytes`; `createDownloadUrl` rejeita `expiresInSeconds` fora de `60..3600`; `deleteObject` de chave inexistente → `deleted: false`; indisponibilidade → `DependencyUnavailableError` (`503 SERVICE_UNAVAILABLE`) e estouro de tempo → `DependencyTimeoutError` (`504 GATEWAY_TIMEOUT`). Em `AttachLessonMaterialService`, validar que `consumeUpload` e `lesson.addFile` acontecem na mesma transação (falha em um desfaz o outro); em `RemoveLessonMaterialService`, que o arquivo vira `RELEASED` junto com `lesson.removeFile`; em `GetLessonDetailsService`, a URL pré-assinada da chave `files/<fileId>` e que ela não aparece em log.
+
+## 3.2.1 Upload de Arquivos (ADR-025)
+
+* **IT-FILE-01 — Reserva de upload:** Em `POST /api/v1/files/upload-requests`, testar `201` com `fileId`, formulário pré-assinado (chave `files/<fileId>`, `Content-Type` exato, `content-length-range` até o limite) e `expires_at = created_at + 15 min`; replay da mesma chave → `200` com a mesma reserva; chave reutilizada com outros dados → `422 FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`; `STUDENT` reservando `LESSON_MATERIAL` e `TEACHER` reservando `ABSENCE_JUSTIFICATION` → `403`; limites exatos (`26214400` e `26214401` bytes para material, `10485760` e `10485761` para justificativa) e extensão divergente do `contentType` → `422`. Garantir que nenhum byte do arquivo passa pelo backend (a rota não aceita `multipart/form-data`).
+
+* **IT-FILE-02 — Consumo da reserva ao salvar:** Via `FileUploadFacade.consumeUpload`, testar na ordem: reserva inexistente → `404 FILE_UPLOAD_NOT_FOUND`; outro usuário → `403`; finalidade diferente → `422 FILE_UPLOAD_PURPOSE_MISMATCH`; reserva já `ATTACHED` → `409 FILE_UPLOAD_ALREADY_USED`; sem objeto e reserva válida → `422 FILE_UPLOAD_NOT_UPLOADED`; sem objeto e reserva vencida → `410 FILE_UPLOAD_EXPIRED` com `newUpload` válido e a reserva antiga apagada; objeto enviado dentro do prazo e consumo depois do vencimento → sucesso; objeto com tipo ou tamanho fora do permitido → `422 FILE_UPLOAD_INVALID_CONTENT`. Em toda falha, a aula ou justificativa não muda e a reserva continua como estava.
+
+* **IT-FILE-03 — Job de limpeza:** Com o relógio controlado, validar que `purgeExpiredUploads` apaga objeto e registro de reservas `PENDING` vencidas, de envios não consumidos há mais de 24 horas e de arquivos `RELEASED`; mantém reservas válidas e arquivos `ATTACHED`; e, se o S3 falhar, mantém o registro para a próxima rodada (`failedCount`).
 
 ## 3.3 Segurança, RBAC, Ownership e LGPD
 
@@ -224,6 +234,8 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 
 * **IT-SEC-03 — Redaction de dados sensíveis nos logs (LGPD):** Capturar a saída JSON do logger **Pino** durante login, criação de usuário, cadastro de membro e geração de URLs pré-assinadas e verificar que `password`, `plainPassword`, `currentPassword`, `newPassword`, `passwordHash`, `authorization`, `cookie`, `set-cookie`, `cpf`, `cnpj` e URLs pré-assinadas estão mascarados (`[Redacted]`).
 
+* **IT-IAM-01 — Listagem paginada de usuários (`GET /api/v1/users`, ADR-020):** Validar padrões `page=1`/`limit=20`, `meta` com `total` filtrado, ordenação `createdAt` decrescente com desempate por `userId`, filtros `role`/`status`/`search` (sem diferenciar maiúsculas, tratando `%` e `_` literalmente), `page` além do total (`200` com `data: []`), limites `limit=100` (aceito), `limit=101`, `limit=0`, `page=0`, valores não inteiros (`400` com `validation[]`), ausência de `passwordHash` nos itens, `401` sem cookie e `403` para `STUDENT`/`TEACHER`.
+
 ## 3.4 Idempotência e Trilha de Auditoria (ADR-009)
 
 * **IT-IDEMP-01 — Retentativa de criação com mesma `X-Idempotency-Key`:** Enviar duas requisições `POST /api/v1/enrollments` idênticas com o mesmo cabeçalho `X-Idempotency-Key`; validar que apenas uma linha é inserida no PostgreSQL, que a vaga é abatida apenas uma vez e que a segunda chamada retorna o mesmo `enrollmentId`. Repetir o teste para criação de `Lesson`, `Member`, `User`, `Course`, `ClassroomGroup` e `Report`.
@@ -231,6 +243,8 @@ Para que seja possível verificar a integridade das costuras entre os *Bounded C
 * **IT-IDEMP-02 — Retentativa de transição de estado:** Enviar duas requisições idênticas de mudança de estado (ex.: cancelamento/trancamento de matrícula ou solicitação de justificativa) com a mesma `X-Idempotency-Key`; validar unicidade na tabela de eventos/auditoria, ausência de efeito colateral duplicado e preservação de `actor_id` e `correlation_id`.
 
 * **IT-IDEMP-03 — Chave `X-Idempotency-Key` inválida ou ausente:** Rejeitar requisições mutáveis (`POST`, `PUT`, `PATCH`, `DELETE`) sem cabeçalho `X-Idempotency-Key` ou com valor fora do formato `UUIDv4` (`400 Bad Request`) antes de mutar qualquer estado no banco.
+
+* **IT-IDEMP-04 — Reuso indevido da chave (ADR-015):** A mesma `X-Idempotency-Key` usada em outra operação (outro alvo ou outro tipo de evento) deve responder `422 <BC>_IDEMPOTENCY_KEY_CONFLICT` sem efeito colateral; o replay legítimo (mesmo alvo e mesmo tipo) responde como a operação original (ex.: `204`, nunca `409`).
 
 ## 3.5 Fila e Checkpoints de Relatórios no PostgreSQL (ADR-006)
 
