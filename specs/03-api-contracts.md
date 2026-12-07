@@ -2908,6 +2908,83 @@
 
 ---
 
+### 6. Consultar Usuários (Paginada)
+* **Route Path:** `GET /api/v1/users`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR` (ambos enxergam todas as contas, inclusive `COORDINATOR`; consultar não é gerenciar)
+* **Query Params:** `role`, `status`, `search` (trecho do e-mail, sem diferenciar maiúsculas/minúsculas), `page` (default `1`), `limit` (default `20`, max `100`)
+* **Ordenação:** `createdAt` decrescente, com `userId` decrescente como desempate.
+* **Respostas:**
+  * `200 OK`: Lista paginada de contas de acesso (sem expor `passwordHash` nem `memberId`). `page` além do total devolve `data` vazio com o `total` real.
+    ```json
+    {
+      "data": [
+        {
+          "userId": "0195a1b2-c3d4-7000-8000-000000000805",
+          "email": "novo.professor@sanquim.edu.br",
+          "role": "TEACHER",
+          "status": "ACTIVE",
+          "createdAt": "2026-12-05T16:00:00.000Z",
+          "updatedAt": "2026-12-05T16:00:00.000Z"
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
+  * `400 Bad Request`: Parâmetros de paginação ou filtro inválidos (`page`/`limit` não inteiros ou fora da faixa, `role`/`status` fora do enum, `search` acima de 255 caracteres).
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9430",
+      "validation": [
+        {
+          "field": "limit",
+          "message": "Limit must not exceed 100"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9431"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão para consultar contas de usuário.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view user accounts.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9432"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9433"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Somente leitura; não altera estado nem registra auditoria.
+
+---
+
 ## Bounded Context: Academic Catalog
 
 ### 1. Criar Curso
