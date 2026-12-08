@@ -942,6 +942,8 @@ classDiagram
 
     class InactivateUserService {
         -UserRepository userRepository
+        -PeopleManagementFacade peopleManagement
+        -LessonsFacade lessons
         +execute(input) any
     }
 
@@ -1030,6 +1032,8 @@ classDiagram
     UpdateCredentialsService --> IamQueryFacade : queries
     UpdateCredentialsService --> UserRepository : persists
     InactivateUserService --> UserRepository : persists
+    InactivateUserService --> PeopleManagementFacade : finds member
+    InactivateUserService --> LessonsFacade : checks lessons
     ActivateUserService --> UserRepository : persists
     CreateUserService ..> IamDomainError : throws
     UpdateCredentialsService ..> IamDomainError : throws

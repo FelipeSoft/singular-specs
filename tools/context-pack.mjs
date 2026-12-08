@@ -148,7 +148,14 @@ const REF = {
   3: ['facades/iam-facade.ts', 'facades/iam-query-facade.ts', 'facades/index.ts', '../../test-support/stub-people-management-facade.ts', '../../shared/transaction-context.ts'],
   4: ['models/services/create-user.service.ts', 'models/services/list-users.service.ts', 'models/services/index.ts', 'controllers/iam.controller.ts', 'controllers/iam-schemas.ts', 'views/iam-views.ts', '../../shared/http/problem.ts', '../../shared/http/auth.ts', '../../shared/http/idempotency.ts', '../../shared/http/pagination.ts', '../../app.ts', '../../bootstrap.ts', '../../test-support/http-harness.ts'],
 };
-const FOLDERS = { 1: ['models/domain'], 2: ['models/repositories'], 3: ['facades'], 4: ['models/services', 'controllers', 'views'], 5: [] };
+const FOLDERS = {
+  0: [],
+  1: ['models/domain'],
+  2: ['models/repositories'],
+  3: ['facades'],
+  4: ['models/services', 'controllers', 'views'],
+  5: [],
+};
 const fence = (path, body) => `### \`${path}\`\n\n\`\`\`ts\n${body.trimEnd()}\n\`\`\`\n`;
 const listFiles = (dir) =>
   existsSync(dir) ? readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? listFiles(join(dir, n)) : [join(dir, n)])) : [];
@@ -168,7 +175,9 @@ if (!existsSync(join(code, 'src'))) {
     add('Arquivos de referência (módulo IAM): copie o formato', REF[step].map((p) => join(iamDir, p)).filter(existsSync).map((f) => fence(rel(f), read(f))).join('\n'));
   }
   if (bc !== 'identity-access-management') {
-    const mine = existing.filter((f) => FOLDERS[step].some((d) => relative(bcDir, f).split(sep).join('/').startsWith(`${d}/`)));
+    const mine = existing.filter((f) =>
+      (FOLDERS[step] ?? []).some((d) => relative(bcDir, f).split(sep).join('/').startsWith(`${d}/`)),
+    );
     if (mine.length) add(`Conteúdo atual dos arquivos de ${name} neste passo`, mine.map((f) => fence(rel(f), read(f))).join('\n'));
   }
 }

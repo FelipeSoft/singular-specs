@@ -336,6 +336,18 @@ Uma tela só para pessoa (`Member`) e conta de acesso (`User`), em `/usuarios` (
 * `ADMINISTRATIVE_STAFF` não vê "Criar conta" nem ações de conta em pessoas com vínculo `COORDINATOR` (ADR-014).
 * Pessoa com conta mostra "Com conta" e as ações de credenciais e de acesso. A coluna **não** mostra se a conta está ativa ou inativa (rodada 3): o status exibido na linha é o da pessoa (`status` do membro), e a tela não consulta `GET /api/v1/users`.
 
+**Modo provisório do recorte de IAM (Felipe, 2026-12-08):** enquanto o People Management não existe no `core`, `/usuarios` trabalha só com contas, tudo gravando no banco:
+
+| Ação | Rota | Observação |
+| :--- | :--- | :--- |
+| Listar contas (filtros `role`, `status`, `search` por e-mail) | `GET /api/v1/users` | Colunas: e-mail (com "(você)" na própria conta), perfil, acesso (Ativa/Inativa), criada em, ações. Filtros na URL: `busca`, `perfil`, `status` |
+| Criar conta | `POST /api/v1/users` | Botão "Criar conta" no cabeçalho da página; diálogo com e-mail, perfil e senha inicial com confirmação. `ADMINISTRATIVE_STAFF` não vê o perfil Coordenador (ADR-014) |
+| Redefinir credenciais | `PATCH /api/v1/users/:userId/credentials` | Ícone `KeyRound` |
+| Revogar / reabilitar acesso | `PATCH /api/v1/users/:userId/inactivate` e `PATCH /api/v1/users/:userId/activate` | Mostra só a ação que cabe ao estado atual. Professor com aulas futuras recebe `422 IAM_USER_BLOCKING_FUTURE_LESSONS` (ADR-033) |
+
+* A própria conta e, para `ADMINISTRATIVE_STAFF`, as contas `COORDINATOR` aparecem sem ações. A própria senha se troca em Minha conta.
+* Quando o People Management existir, a tela volta à forma descrita acima (pessoas, coluna "Conta" e "Criar conta" na linha com `link-user`).
+
 **Minha conta (`/configuracoes`):** troca a própria senha (`PATCH /api/v1/users/:userId/credentials`) e, para `STUDENT`/`TEACHER`, edita contato e endereço do próprio cadastro (`PUT /api/v1/members/:memberId`, sem `fullName`).
 
 ### 5.5.6 Sessão (`03`, "Identity & Access Management")
@@ -637,6 +649,7 @@ Selos neutros por padrão (rodada 4); só os estados que pedem atenção usam to
 | Caixa de Entrada (rodada 3) | Tela `/solicitacoes` com abas Trancamentos e Justificativas de falta, montada a partir das listagens de cada contexto | Seção 5.5.8 |
 | ID nas tabelas (rodada 3) | Escondido em todas as telas | Seção 5.4 |
 | Indicadores (rodada 4) | Matrículas ativas contam matrículas `ACTIVE`; aulas canceladas do mês corrente ("este mês"); indicadores do professor do Figma saem e entram cartões por perfil | Seção 5.3 |
+| Gestão de Usuários no recorte de IAM (2026-12-08) | Enquanto não há People Management, `/usuarios` lista contas (`GET /api/v1/users`) e faz criar conta, credenciais e acesso | Seção 5.5.5, `01` ADR-033 |
 | Registro de Matrículas (rodada 4) | O Figma se ajusta à API: filtros aluno, turma, situação e pedido de trancamento | Seção 5.5.1 |
 | Materiais e sala (rodada 4) | Nova rota `GET /api/v1/lessons/:lessonId` com URLs de todos os anexos; sala na aula, editável no `PUT` | Seção 5.5.2, `01` 4.2.11 e ADR-031, `02` `lessons.room`, `03` Lessons 9, `IT-LES-01`, `IT-FAC-28` |
 | Trancamento (rodada 4) | Aluno pode desistir do pedido pendente; o pedido vira estado na própria matrícula (colunas `lock_request_*` de `enrollments`), sem tabela própria | Seção 5.5.1, `01` 4.1.21 a 4.1.26, 6.7 e ADR-030, `02`, `03` Enrollments 9 a 12, `UT-ENR-07`, `IT-ENR-01` |

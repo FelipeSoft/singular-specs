@@ -938,6 +938,9 @@ flowchart TD
     Op{"Operação:\ninativar ou ativar?"}
     CheckSelf{"targetUserId === actorUserId\n(auto-inativação)?"}
     ErrSelf["Erro 409: Operador não pode\ninativar a própria conta"]
+    CheckTeacher{"Alvo TEACHER com membro\nvinculado? (findMemberByUserId)"}
+    CheckLessons{"Aulas SCHEDULED futuras\nsem substituto?\n(LessonsFacade, ADR-033)"}
+    ErrLessons["Erro 422: IAM_USER_BLOCKING_FUTURE_LESSONS"]
 
     SetInactive["Transitar User: ACTIVE -> INACTIVE\ne atualizar updatedAt"]
     SetActive["Transitar User: INACTIVE -> ACTIVE\ne atualizar updatedAt"]
@@ -950,7 +953,11 @@ flowchart TD
     CheckExists -- "Sim" --> Op
     Op -- "Inativar" --> CheckSelf
     CheckSelf -- "Sim" --> ErrSelf --> EndFail
-    CheckSelf -- "Não" --> SetInactive --> PersistAudit --> EndOk
+    CheckSelf -- "Não" --> CheckTeacher
+    CheckTeacher -- "Não" --> SetInactive
+    CheckTeacher -- "Sim" --> CheckLessons
+    CheckLessons -- "Sim" --> ErrLessons --> EndFail
+    CheckLessons -- "Não" --> SetInactive --> PersistAudit --> EndOk
     Op -- "Ativar" --> SetActive --> PersistAudit --> EndOk
 ```
 

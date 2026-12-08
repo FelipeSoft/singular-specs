@@ -238,6 +238,7 @@
     - [ADR-030: Trancamento Pedido pelo Aluno Passa por Aprovação (Caixa de Entrada)](#adr-030-trancamento-pedido-pelo-aluno-passa-por-aprovação-caixa-de-entrada)
     - [ADR-031: Sala na Aula e Detalhe da Aula com URLs dos Materiais](#adr-031-sala-na-aula-e-detalhe-da-aula-com-urls-dos-materiais)
     - [ADR-032: Testes E2E do Frontend com Playwright](#adr-032-testes-e2e-do-frontend-com-playwright)
+    - [ADR-033: Revogar Acesso de Professor Consulta Aulas Futuras](#adr-033-revogar-acesso-de-professor-consulta-aulas-futuras)
 
 # 1. Contexto
 
@@ -3487,12 +3488,17 @@ Data e hora da atualização.
 
 #### Atributos
 
-* Nenhum atributo externo obrigatório além da dependência interna do agregado/repositório.
+* `- userRepository: UserRepository`
+Persistência da conta e da trilha `iam_audit_events`.
+* `- peopleManagement: PeopleManagementFacade`
+Acha o membro da conta (`findMemberByUserId`) quando o alvo é `TEACHER` (ADR-033).
+* `- lessons: LessonsFacade`
+Consulta `hasScheduledLessonsForTeacher` do membro professor (ADR-033). Até o BC Lessons existir, a composição injeta um *stub* que responde como a *Facade* real (sem aulas agendadas, sem bloqueio), trocado pela real em `server.ts` (ADR-023).
 
 #### Métodos
 
 * `+ execute(input: InactivateUserInput): Promise<InactivateUserOutput>`
-Valida existência do usuário alvo e impede auto-inativação da própria conta ativa, transitando o status para `INACTIVE` e atualizando `updatedAt`.
+Valida existência do usuário alvo e impede auto-inativação da própria conta ativa. Se o alvo é `TEACHER` e tem membro vinculado, consulta as aulas `SCHEDULED` futuras do membro: com bloqueio, recusa com `422 IAM_USER_BLOCKING_FUTURE_LESSONS` sem alterar a conta nem gravar auditoria (ADR-033). Conta sem membro vinculado, outros perfis e *replay* não consultam Lessons. Depois transita o status para `INACTIVE` e atualiza `updatedAt`.
 
 #### InactivateUserInput `«DTO»`
 
@@ -3831,6 +3837,8 @@ Cria erro `403` (`FORBIDDEN`) quando a hierarquia de perfis (ADR-014) não permi
 Cria erro `400` (`VALIDATION_ERROR`) para violações detectadas no domínio (e-mail inválido, senha fora da política).
 * `+ static userInactive(userId: string): IamDomainError`
 Cria erro `409` (`IAM_USER_INACTIVE`) quando há tentativa de alterar credenciais de uma conta `INACTIVE` (ADR-019).
+* `+ static blockingFutureLessons(userId: string): IamDomainError`
+Cria erro `422` (`IAM_USER_BLOCKING_FUTURE_LESSONS`) quando a conta de professor a inativar tem membro com aulas `SCHEDULED` futuras sem substituto (ADR-033).
 * `+ static idempotencyKeyConflict(idempotencyKey: string): IamDomainError`
 Cria erro `422` (`IAM_IDEMPOTENCY_KEY_CONFLICT`) quando a `X-Idempotency-Key` já foi consumida por outra operação (outro usuário ou outro tipo de evento) (ADR-015).
 * `+ static userNotFound(userId: string): IamDomainError`
@@ -6612,7 +6620,7 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 |  | `EnrollmentsFacade.hasActiveEnrollmentsForSubject` | Academic Catalog: `RemoveCourseSubjectService` | `IT-FAC-20` |
 |  | `EnrollmentsFacade.getEnrollmentSnapshotsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
 | Lessons | `LessonsFacade.hasScheduledLessonsForEnrollment` | Enrollments: `ConcludeEnrollmentService` | `IT-FAC-09` |
-|  | `LessonsFacade.hasScheduledLessonsForTeacher` | People Management: `InactivateMemberService` | `IT-FAC-05` |
+|  | `LessonsFacade.hasScheduledLessonsForTeacher` | People Management: `InactivateMemberService`; IAM: `InactivateUserService` (ADR-033) | `IT-FAC-05`, `IT-FAC-29` |
 |  | `LessonsFacade.hasLessonsForSubjectInCourse` | Academic Catalog: `RemoveCourseSubjectService` | `IT-FAC-20` |
 |  | `LessonsFacade.areAllScheduledLessonsCompletedForClassroom` | Academic Catalog: `CloseClassroomGroupService` | `IT-FAC-20` |
 |  | `LessonsFacade.validateLessonForAttendance` | Attendance Tracking: `RecordAttendanceService`, `UpdateAttendanceService`, `RequestAbsenceJustificationService`, `ApproveAbsenceJustificationService`, `RejectAbsenceJustificationService` | `IT-FAC-14`, `IT-FAC-15`, `IT-FAC-25` |
@@ -6626,7 +6634,7 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 | People Management | `PeopleManagementFacade.validateMemberForEnrollment` | Enrollments: `CreateEnrollmentService` | `IT-FAC-08`, `E2E-02` |
 |  | `PeopleManagementFacade.validateStudentMembership` | Enrollments: `GetEnrollmentService` | `IT-SEC-02` |
 |  | `PeopleManagementFacade.validateTeacherForAssignment` | Lessons: `ScheduleLessonService`<br>Academic Catalog: `OfferClassroomSubjectService`, `AssignClassroomTeacherService` | `IT-FAC-11` |
-|  | `PeopleManagementFacade.findMemberByUserId` | IAM: `AuthenticateUserService`, `GetCurrentUserService` | `IT-FAC-19`, `IT-IAM-02` |
+|  | `PeopleManagementFacade.findMemberByUserId` | IAM: `AuthenticateUserService`, `GetCurrentUserService`, `InactivateUserService` | `IT-FAC-19`, `IT-IAM-02`, `IT-FAC-29` |
 |  | `PeopleManagementFacade.validateRequesterScope` | Reports: `RequestReportService` | `IT-FAC-22` |
 |  | `PeopleManagementFacade.getMembersForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
 |  | `PeopleManagementFacade.getMemberContacts` | Enrollments: `ListEnrollmentsService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`, `ListAbsenceJustificationsService` | `IT-FAC-27` |
@@ -6872,3 +6880,8 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 * **Contexto:** Os fluxos críticos do SPA (login por perfil, matrícula, chamada, justificativa, trancamento, Caixa de Entrada, upload) eram verificados só manualmente.
 * **Decisão:** Testes E2E de navegador com Playwright (`@playwright/test`, dependência só de desenvolvimento em `singular/web`), cenários `E2E-WEB-*` no `04`, Seção 6. Rodam contra o backend real (`singular/core`) com banco efêmero e MinIO do `docker-compose.yaml`, usando dados semeados por perfil. Seletores por papel e rótulo acessível (`getByRole`, `getByLabel`), nunca por classe CSS.
 * **Consequências:** O ADR-027 continua valendo para dependências de produção; Playwright fica só em `devDependencies`. A suíte roda no CI depois dos testes de API e com `--trace off` por padrão (trace só ao depurar).
+
+### ADR-033: Revogar Acesso de Professor Consulta Aulas Futuras
+* **Contexto:** `PATCH /api/v1/users/:userId/inactivate` revoga só o acesso, sem passar por `InactivateMemberService`. Um professor podia perder o acesso com aulas `SCHEDULED` futuras, que o `InactivateMemberService` bloqueia. No recorte de IAM, o BC Lessons ainda não existe.
+* **Decisão:** `InactivateUserService` recebe `PeopleManagementFacade` e `LessonsFacade` (contrato `src/modules/lessons/facades/teacher-schedule-contract.ts`). Conta `TEACHER` com membro vinculado e aulas bloqueantes recebe `422 IAM_USER_BLOCKING_FUTURE_LESSONS`, sem alterar a conta nem a auditoria. Até Lessons existir, `server.ts` injeta um *stub* que responde como a *Facade* real (`hasBlockingScheduledLessons: false`); os testes usam o *stub* estrito `test-support/stub-lessons-teacher-schedule.ts`, que aceita aulas semeadas e falha injetada.
+* **Consequências:** A troca pela `LessonsFacade` real acontece só em `server.ts` (ADR-023). A revogação pedida pelo People Management (`revokeUserAccessForMember`) repete a consulta, com a mesma resposta. Falha da *Facade* de Lessons vira `500` e a conta continua ativa.

@@ -3574,8 +3574,18 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9425"
     }
     ```
+  * `422 Unprocessable Entity` (só `inactivate`): conta `TEACHER` cujo membro tem aulas `SCHEDULED` futuras sem substituto (ADR-033).
+    ```json
+    {
+      "title": "Blocking future lessons",
+      "details": "The teacher has future SCHEDULED lessons without a replacement assigned.",
+      "code": "IAM_USER_BLOCKING_FUTURE_LESSONS",
+      "status": 422,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9426"
+    }
+    ```
 * **Efeitos no Domínio:**
-  * Bloqueia ou libera a emissão de novos tokens JWT para o usuário e registra auditoria.
+  * Bloqueia ou libera a emissão de novos tokens JWT para o usuário e registra auditoria. Na inativação de `TEACHER`, consulta `LessonsFacade.hasScheduledLessonsForTeacher` antes (ADR-033).
 
 ---
 
