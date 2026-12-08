@@ -351,7 +351,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 Playwright contra o `singular/web` servido pelo Vite e o `singular/core` real, com banco efêmero e MinIO do `docker-compose.yaml` (ADR-032). Cada cenário começa de um banco semeado com uma conta por perfil, um curso, uma turma `OPEN` com vaga, uma disciplina ofertada e um aluno sem matrícula. Seletores só por papel e rótulo acessível (`getByRole`, `getByLabel`), o que também verifica a acessibilidade da Seção 10.3 do `05`. Telas e rotas citadas estão no `05`.
 
-* **E2E-WEB-01 — Login, sessão restaurada e menu por perfil:** Para cada perfil, entrar com e-mail e senha, conferir o nome no cabeçalho e só os itens de menu da Seção 5.2 do `05`; recarregar a página e continuar logado (`GET /api/v1/auth/me`); abrir pela URL uma rota de outro perfil e ser levado à Página Inicial; credencial errada mostra "E-mail ou senha incorretos, ou conta inativa"; "Sair" volta ao login e recarregar não restaura a sessão.
+* **E2E-WEB-01 — Login, sessão restaurada e menu por perfil:** Para cada perfil, entrar com e-mail e senha, conferir o nome no cabeçalho e só os itens de menu da Seção 5.2 do `05`; recarregar a página e continuar logado (`GET /api/v1/auth/me`); abrir pela URL uma rota de outro perfil e ver a página "Sem permissão" (Seção 4 do `05`); credencial errada mostra "E-mail ou senha incorretos, ou conta inativa"; "Sair" volta ao login e recarregar não restaura a sessão.
 
 * **E2E-WEB-02 — Página Inicial por perfil:** Indicadores e atalhos do perfil (`05` Seção 5.3) com os números do banco semeado; "Aulas canceladas (este mês)" conta só o mês corrente; clicar no indicador de pendências da secretaria abre a aba certa da Caixa de Entrada.
 

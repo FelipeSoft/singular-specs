@@ -76,6 +76,8 @@ singular/web/src/
 │   ├── client.ts             # Instância axios: baseURL, credenciais, X-Idempotency-Key, erros (Seção 6)
 │   ├── error-messages.ts     # Mapper code → mensagem pt-BR (Seção 7)
 │   ├── upload.ts             # Fluxo de upload direto ao S3 (Seção 8)
+│   ├── pagination.ts         # Esquema zod de { data, meta } (ADR-020)
+│   ├── useIdempotencyKey.ts  # Uma chave por intenção do usuário (Seção 6.1)
 │   └── <contexto>.ts         # Funções e esquemas zod por contexto: enrollments, lessons, attendance,
 │                             # academic-catalog, people, users, reports, auth
 ├── inbox/                    # Registro de tipos da Caixa de Entrada (request-types.ts, Seção 5.5.8)
