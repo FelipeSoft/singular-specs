@@ -22,6 +22,7 @@ Abra o agente na pasta de trabalho (que contém as duas) ou anexe as duas pastas
 2. `singular-specs/specs/02-database-schema.md`: DDL. O `database-schema.sql` é cópia gerada dele.
 3. `singular-specs/specs/03-api-contracts.md`: rotas, payloads, códigos HTTP e de erro.
 4. `singular-specs/specs/04-test-scenarios.md`: cenários de teste obrigatórios.
+   * `singular-specs/specs/05-frontend-spec.md`: telas, navegação, consumo da API e design system do `singular/web`. Nunca contradiz o `01` a `04`; se a tela precisar de algo que a API não tem, o `03` muda primeiro.
 5. `singular/core`: a estrutura de código oficial (ADR-021). O módulo `identity-access-management` é a **implementação de referência** a ser copiada.
 
 Se dois documentos se contradizem, ou se falta algo, **pare e pergunte**. Não escolha sozinho e não invente.
@@ -53,6 +54,8 @@ Antes de criar qualquer arquivo:
 | Arquivos no S3 (relatórios, URLs de download) | `ObjectStorageFacade` (contrato no 01, Seção 4.8.1) | `core/src/shared/storage/` (ADR-024) |
 | S3 em desenvolvimento e testes | MinIO do `docker-compose.yaml` do `singular` (`http://localhost:9000`, *path-style*), configurado pelas variáveis `S3_*`. CORS do bucket: só `POST`, só a origem do frontend (01, Seção 4.8) | ADR-026 |
 | Upload de material de aula ou documento de justificativa | `FileUploadFacade.consumeUpload` / `releaseFile` (01, Seção 4.8.5). O arquivo vai do frontend direto ao S3; nunca receba arquivo no backend nem crie listagem de arquivos | `core/src/shared/storage/` (ADR-025) |
+| Nome, e-mail e telefone do aluno numa listagem de outro contexto | `PeopleManagementFacade.getMemberContacts` (01, Seção 4.4.14), uma chamada por página com os IDs distintos; nunca *join* com `members` nem busca por linha | ADR-029 |
+| Pedido do aluno que precisa de aprovação (trancamento, justificativa) | Estado do pedido no próprio contexto (o trancamento fica nas colunas `lock_request_*` de `enrollments`), filtro na listagem do contexto e rotas `approve`/`reject`; a Caixa de Entrada do frontend tem um registro de tipos que aponta essas listagens (05, Seção 5.5.8), sem rota agregadora no backend | ADR-030 |
 | Banco PostgreSQL efêmero nos testes | `createTestDatabase` | `core/src/test-support/test-database.ts` |
 | Testes HTTP (login, cookie, `inject`) | `createHttpHarness` | `core/src/test-support/http-harness.ts` |
 | Quem chama quem entre contextos | Matriz de costuras | `specs/01-technical-spec.md`, Seção 7.2.1 |

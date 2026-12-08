@@ -131,16 +131,11 @@ flowchart TD
 ```mermaid
 %%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
 flowchart TD
-    Start(["Início: Trancar Matrícula\n(STUDENT titular / STAFF / COORDINATOR)"])
+    Start(["Início: Trancar Matrícula\n(ADMINISTRATIVE_STAFF / COORDINATOR)"])
+    CheckRole{"Perfil ADMINISTRATIVE_STAFF\nou COORDINATOR?"}
+    ErrRole["Erro 403 FORBIDDEN\n(o aluno usa Solicitar Trancamento, ADR-030)"]
     CheckState{"Enrollment está\nestritamente em ACTIVE?"}
     ErrState["Erro 409: Transição inválida\n(esperado estado ACTIVE)"]
-
-    CheckReason{"Motivo (reason) informado\ne não vazio?"}
-    ErrReason["Erro 400: Motivo do trancamento\né obrigatório"]
-
-    IsStudent{"Ator possui perfil\nSTUDENT?"}
-    CheckOwner{"actorMemberId ===\nenrollment.studentId?"}
-    ErrOwner["Erro 403: STUDENT só pode trancar\na própria matrícula"]
 
     LockState["Transitar Enrollment:\nACTIVE -> LOCKED e gravar statusReason"]
     ReleaseSeat["Liberar vaga na ClassroomGroup\n(enrolledCount - 1, version + 1)"]
@@ -148,16 +143,87 @@ flowchart TD
     EndOk(["Fim: Matrícula LOCKED (204)"])
     EndFail(["Fim: Operação rejeitada"])
 
-    Start --> CheckState
+    Start --> CheckRole
+    CheckRole -- "Não" --> ErrRole --> EndFail
+    CheckRole -- "Sim" --> CheckState
     CheckState -- "Não" --> ErrState --> EndFail
-    CheckState -- "Sim" --> CheckReason
-    CheckReason -- "Não" --> ErrReason --> EndFail
-    CheckReason -- "Sim" --> IsStudent
-    IsStudent -- "Sim" --> CheckOwner
-    CheckOwner -- "Não" --> ErrOwner --> EndFail
-    CheckOwner -- "Sim" --> LockState
-    IsStudent -- "Não" --> LockState
+    CheckState -- "Sim" --> LockState
     LockState --> ReleaseSeat --> PersistAudit --> EndOk
+```
+
+### 1.4.1 Operação: Solicitar ou Desistir do Trancamento (`Enrollment.requestLock` / `cancelLockRequest`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Pedido de Trancamento\n(STUDENT titular)"])
+    Replay{"X-Idempotency-Key já\nem enrollment_events?"}
+    ReturnOld(["Fim: 200 com o estado atual"])
+    Find{"Matrícula existe?"}
+    Err404["Erro 404 ENROLLMENT_NOT_FOUND"]
+    Owner{"Perfil STUDENT e\nactorMemberId === studentId?"}
+    Err403["Erro 403 FORBIDDEN"]
+    Action{"Pedir ou desistir?"}
+    CheckReason{"reason com 3 a 500\ncaracteres?"}
+    ErrReason["Erro 400 VALIDATION_ERROR"]
+    Active{"Matrícula ACTIVE?"}
+    ErrState["Erro 409 ENROLLMENT_INVALID_STATE_TRANSITION"]
+    Pending{"lockRequest.status\n= PENDING?"}
+    ErrPending["Erro 409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING"]
+    Request["lockRequest = PENDING (motivo, requestedAt)\ne gravar EnrollmentLockRequested"]
+    HasPending{"lockRequest.status\n= PENDING?"}
+    ErrNotPending["Erro 409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING"]
+    Cancel["lockRequest = CANCELED\ne gravar EnrollmentLockRequestCanceled"]
+    EndOk(["Fim: 200 (matrícula ACTIVE, vaga intacta)"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> Replay
+    Replay -- "Sim" --> ReturnOld
+    Replay -- "Não" --> Find
+    Find -- "Não" --> Err404 --> EndFail
+    Find -- "Sim" --> Owner
+    Owner -- "Não" --> Err403 --> EndFail
+    Owner -- "Sim" --> Action
+    Action -- "Pedir" --> CheckReason
+    CheckReason -- "Não" --> ErrReason --> EndFail
+    CheckReason -- "Sim" --> Active
+    Active -- "Não" --> ErrState --> EndFail
+    Active -- "Sim" --> Pending
+    Pending -- "Sim" --> ErrPending --> EndFail
+    Pending -- "Não" --> Request --> EndOk
+    Action -- "Desistir" --> HasPending
+    HasPending -- "Não" --> ErrNotPending --> EndFail
+    HasPending -- "Sim" --> Cancel --> EndOk
+```
+
+### 1.4.2 Operação: Aprovar ou Reprovar Pedido de Trancamento (`ApproveEnrollmentLockRequestService` / `RejectEnrollmentLockRequestService`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Decidir Pedido\n(ADMINISTRATIVE_STAFF / COORDINATOR, Caixa de Entrada)"])
+    Find{"Matrícula existe?"}
+    Err404["Erro 404 ENROLLMENT_NOT_FOUND"]
+    IsPending{"lockRequest.status = PENDING?\n(implica matrícula ACTIVE)"}
+    Err409["Erro 409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING"]
+    Decision{"Aprovar ou reprovar?"}
+    HasResponse{"response com 3 a 500\ncaracteres?"}
+    Err400["Erro 400 VALIDATION_ERROR"]
+    Reject["lockRequest = REJECTED com parecer\ne gravar EnrollmentLockRequestRejected"]
+    Tx["Transação única: lockRequest = APPROVED,\nEnrollment ACTIVE -> LOCKED, releaseClassroomSeat,\neventos EnrollmentLockRequestApproved e EnrollmentLocked"]
+    EndApproved(["Fim: 200 (matrícula LOCKED)"])
+    EndRejected(["Fim: 200 (matrícula ACTIVE)"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> Find
+    Find -- "Não" --> Err404 --> EndFail
+    Find -- "Sim" --> IsPending
+    IsPending -- "Não" --> Err409 --> EndFail
+    IsPending -- "Sim" --> Decision
+    Decision -- "Reprovar" --> HasResponse
+    HasResponse -- "Não" --> Err400 --> EndFail
+    HasResponse -- "Sim" --> Reject --> EndRejected
+    Decision -- "Aprovar" --> Tx --> EndApproved
 ```
 
 ### 1.5 Operação: Reativar Matrícula (`Enrollment.reactivate` / `ReactivateEnrollmentService`)
@@ -581,6 +647,37 @@ flowchart TD
     CheckResponse -- "Sim" --> RejectJust --> KeepAtt --> PersistAudit --> EndOk
 ```
 
+### 3.6 Operação: Consultar Justificativas de Falta (`ListAbsenceJustificationsService` / `GET /api/v1/absence-justifications`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Consultar Justificativas"])
+    CheckAuth{"Cookie válido e perfil\nADMINISTRATIVE_STAFF, COORDINATOR\nou STUDENT?"}
+    ErrAuth["Erro 401 / 403"]
+    CheckQuery{"page, limit, status, memberId\ne lessonId válidos? (ADR-020)"}
+    ErrQuery["Erro 400 VALIDATION_ERROR\n(validation[])"]
+    IsStudent{"Perfil STUDENT?"}
+    OtherMember{"memberId informado é\nde outro aluno?"}
+    Err403["Erro 403 FORBIDDEN"]
+    Force["memberId = memberId do ator"]
+    FindPage["findJustificationPage: filtros + ordem createdAt desc,\nabsenceJustificationId desc + total filtrado"]
+    EndOk(["Fim: 200 { data, meta }"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> CheckAuth
+    CheckAuth -- "Não" --> ErrAuth --> EndFail
+    CheckAuth -- "Sim" --> CheckQuery
+    CheckQuery -- "Não" --> ErrQuery --> EndFail
+    CheckQuery -- "Sim" --> IsStudent
+    Contacts["getMemberContacts com os memberId\ndistintos da página (ADR-029) e anexar student"]
+    IsStudent -- "Não" --> FindPage
+    IsStudent -- "Sim" --> OtherMember
+    OtherMember -- "Sim" --> Err403 --> EndFail
+    OtherMember -- "Não" --> Force --> FindPage
+    FindPage --> Contacts --> EndOk
+```
+
 ## 4. Bounded Context: People Management
 
 ### 4.1 Operação: Cadastrar Membro (`Member.create` / `RegisterMemberService`)
@@ -876,6 +973,27 @@ flowchart TD
     CheckAuth -- "Sim" --> CheckQuery
     CheckQuery -- "Não" --> ErrQuery --> EndFail
     CheckQuery -- "Sim" --> FindPage --> EndOk
+```
+
+### 5.6 Operação: Restaurar Sessão do SPA (`GetCurrentUserService` / `GET /api/v1/auth/me`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Frontend carrega ou recarrega a página"])
+    CheckCookie{"Cookie HttpOnly presente\ne JWT válido em memória?"}
+    Err401["Erro 401 UNAUTHORIZED"]
+    FindUser["UserRepository.findById(userId do token)"]
+    Exists{"Conta existe?"}
+    Build["Montar user: userId, memberId e role do token,\nemail da conta, fullName via findMemberByUserId,\nexpiresAt = exp do token"]
+    EndOk(["Fim: 200 { expiresAt, user }"])
+    EndFail(["Fim: Frontend vai para o login"])
+
+    Start --> CheckCookie
+    CheckCookie -- "Não" --> Err401 --> EndFail
+    CheckCookie -- "Sim" --> FindUser --> Exists
+    Exists -- "Não" --> Err401
+    Exists -- "Sim" --> Build --> EndOk
 ```
 
 ## 6. Bounded Context: Academic Catalog
@@ -1197,6 +1315,37 @@ flowchart TD
     Start --> CheckExpiredCond
     CheckExpiredCond -- "Não" --> Skip
     CheckExpiredCond -- "Sim" --> DeleteS3 --> SetExpired --> PersistAudit --> EndOk
+```
+
+### 7.6 Operação: Consultar Relatórios (`ListReportsService` / `GET /api/v1/reports`)
+
+```mermaid
+%%{init: { 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 65, 'curve': 'step' } }}%%
+flowchart TD
+    Start(["Início: Consultar Relatórios"])
+    CheckAuth{"Cookie válido e perfil\nCOORDINATOR, ADMINISTRATIVE_STAFF\nou TEACHER?"}
+    ErrAuth["Erro 401 / 403"]
+    CheckQuery{"page, limit, status, type\ne format válidos? (ADR-020)"}
+    ErrQuery["Erro 400 VALIDATION_ERROR\n(validation[])"]
+    Scope{"Perfil COORDINATOR?"}
+    All["Sem filtro de solicitante"]
+    HasMember{"Ator tem memberId?"}
+    Empty(["Fim: 200 com data vazio e total 0"])
+    Own["requestedById = memberId do ator"]
+    FindPage["findPage: filtros + ordem createdAt desc,\nreportId desc + total filtrado"]
+    EndOk(["Fim: 200 { data, meta }\nsem downloadUrl"])
+    EndFail(["Fim: Operação rejeitada"])
+
+    Start --> CheckAuth
+    CheckAuth -- "Não" --> ErrAuth --> EndFail
+    CheckAuth -- "Sim" --> CheckQuery
+    CheckQuery -- "Não" --> ErrQuery --> EndFail
+    CheckQuery -- "Sim" --> Scope
+    Scope -- "Sim" --> All --> FindPage
+    Scope -- "Não" --> HasMember
+    HasMember -- "Não" --> Empty
+    HasMember -- "Sim" --> Own --> FindPage
+    FindPage --> EndOk
 ```
 
 ## 8. Infraestrutura: Upload de Arquivos

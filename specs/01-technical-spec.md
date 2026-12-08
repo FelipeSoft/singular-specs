@@ -37,6 +37,13 @@
     - [4.1.17 EnrollmentsQueryFacade «Facade»](#4117-enrollmentsqueryfacade-facade)
     - [4.1.18 EnrollmentsFacade «Facade»](#4118-enrollmentsfacade-facade)
     - [4.1.19 EnrollmentsDomainError «DomainError»](#4119-enrollmentsdomainerror-domainerror)
+    - [4.1.20 ListEnrollmentsService «Application Service»](#4120-listenrollmentsservice-application-service)
+    - [4.1.21 EnrollmentLockRequest «Value Object»](#4121-enrollmentlockrequest-value-object)
+    - [4.1.22 EnrollmentLockRequestStatus «Enum»](#4122-enrollmentlockrequeststatus-enum)
+    - [4.1.23 RequestEnrollmentLockService «Application Service»](#4123-requestenrollmentlockservice-application-service)
+    - [4.1.24 CancelEnrollmentLockRequestService «Application Service»](#4124-cancelenrollmentlockrequestservice-application-service)
+    - [4.1.25 ApproveEnrollmentLockRequestService «Application Service»](#4125-approveenrollmentlockrequestservice-application-service)
+    - [4.1.26 RejectEnrollmentLockRequestService «Application Service»](#4126-rejectenrollmentlockrequestservice-application-service)
   - [4.2 Bounded Context: Lessons](#42-bounded-context-lessons)
     - [4.2.1 Lesson «Aggregate Root»](#421-lesson-aggregate-root)
     - [4.2.2 LessonProps «Snapshot»](#422-lessonprops-snapshot)
@@ -74,6 +81,7 @@
     - [4.3.15 AttendanceTrackingFacade «Facade»](#4315-attendancetrackingfacade-facade)
     - [4.3.16 AttendanceTrackingDomainError «DomainError»](#4316-attendancetrackingdomainerror-domainerror)
     - [4.3.17 AttendanceQueryFacade «Facade»](#4317-attendancequeryfacade-facade)
+    - [4.3.18 ListAbsenceJustificationsService «Application Service»](#4318-listabsencejustificationsservice-application-service)
   - [4.4 Bounded Context: People Management](#44-bounded-context-people-management)
     - [4.4.1 Member «Aggregate Root»](#441-member-aggregate-root)
     - [4.4.2 MemberProps «Snapshot»](#442-memberprops-snapshot)
@@ -111,6 +119,7 @@
     - [4.5.17 ListUsersService «Application Service»](#4517-listusersservice-application-service)
     - [4.5.18 AccessTokenVerifier «Infrastructure Adapter»](#4518-accesstokenverifier-infrastructure-adapter)
     - [4.5.19 UserAccessPolicy «Domain Policy»](#4519-useraccesspolicy-domain-policy)
+    - [4.5.20 GetCurrentUserService «Application Service»](#4520-getcurrentuserservice-application-service)
   - [4.6 Bounded Context: Academic Catalog](#46-bounded-context-academic-catalog)
     - [4.6.1 Course «Aggregate Root»](#461-course-aggregate-root)
     - [4.6.2 CourseProps «Snapshot»](#462-courseprops-snapshot)
@@ -163,6 +172,7 @@
     - [4.7.16 ReportsQueryFacade «Facade»](#4716-reportsqueryfacade-facade)
     - [4.7.17 ReportsDataExtractorFacade «Facade»](#4717-reportsdataextractorfacade-facade)
     - [4.7.18 ReportRendererFacade «Facade»](#4718-reportrendererfacade-facade)
+    - [4.7.19 ListReportsService «Application Service»](#4719-listreportsservice-application-service)
   - [4.8 Infraestrutura Compartilhada](#48-infraestrutura-compartilhada)
     - [4.8.1 ObjectStorageFacade «Facade»](#481-objectstoragefacade-facade)
     - [4.8.2 FileUploadPurpose «Enum»](#482-fileuploadpurpose-enum)
@@ -186,6 +196,7 @@
   - [6.4 Ciclo de Vida da Justificativa de Falta (AbsenceJustificationStatus)](#64-ciclo-de-vida-da-justificativa-de-falta-absencejustificationstatus)
   - [6.5 Ciclo de Vida da Turma (ClassroomGroupStatus)](#65-ciclo-de-vida-da-turma-classroomgroupstatus)
   - [6.6 Ciclo de Vida do Relatório (ReportStatus)](#66-ciclo-de-vida-do-relatório-reportstatus)
+  - [6.7 Ciclo de Vida do Pedido de Trancamento (EnrollmentLockRequestStatus)](#67-ciclo-de-vida-do-pedido-de-trancamento-enrollmentlockrequeststatus)
 - [7. Desenho Arquitetural](#7-desenho-arquitetural)
   - [7.1 Visão Macro (System Design e Topologia)](#71-visão-macro-system-design-e-topologia)
   - [7.2 Visão Micro (Arquitetura Interna e Bounded Contexts)](#72-visão-micro-arquitetura-interna-e-bounded-contexts)
@@ -221,6 +232,12 @@
     - [ADR-024: `ObjectStorageFacade` como Porta Compartilhada em `src/shared/storage/`](#adr-024-objectstoragefacade-como-porta-compartilhada-em-srcsharedstorage)
     - [ADR-025: Upload Direto ao S3 com Reserva de `fileId`](#adr-025-upload-direto-ao-s3-com-reserva-de-fileid)
     - [ADR-026: MinIO em Desenvolvimento e CORS do Bucket só para *POST*](#adr-026-minio-em-desenvolvimento-e-cors-do-bucket-só-para-post)
+    - [ADR-027: Stack e Estrutura de Pastas do Frontend (`singular/web`)](#adr-027-stack-e-estrutura-de-pastas-do-frontend-singularweb)
+    - [ADR-028: Rota `GET /api/v1/auth/me` para Restaurar a Sessão do SPA](#adr-028-rota-get-apiv1authme-para-restaurar-a-sessão-do-spa)
+    - [ADR-029: Contato do Aluno nas Listagens via `PeopleManagementFacade.getMemberContacts`](#adr-029-contato-do-aluno-nas-listagens-via-peoplemanagementfacadegetmembercontacts)
+    - [ADR-030: Trancamento Pedido pelo Aluno Passa por Aprovação (Caixa de Entrada)](#adr-030-trancamento-pedido-pelo-aluno-passa-por-aprovação-caixa-de-entrada)
+    - [ADR-031: Sala na Aula e Detalhe da Aula com URLs dos Materiais](#adr-031-sala-na-aula-e-detalhe-da-aula-com-urls-dos-materiais)
+    - [ADR-032: Testes E2E do Frontend com Playwright](#adr-032-testes-e2e-do-frontend-com-playwright)
 
 # 1. Contexto
 
@@ -246,7 +263,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 * **Funcionário da Secretaria (`ADMINISTRATIVE_STAFF`):** Cadastra/edita usuários, realiza e atualiza matrículas, apoia chamadas, gerencia trancamentos, valida justificativas de ausência e gera relatórios administrativos.
 * **Coordenador Pedagógico (`COORDINATOR`):** Supervisiona cursos e turmas, cancela matrículas (parcial ou total), planeja/cancela aulas, autoriza alterações especiais e acompanha indicadores de frequência.
 * **Professor (`TEACHER`):** Visualiza suas turmas, registra planos de aula, marca aulas como ministradas ou canceladas, adiciona conteúdos/anexos e lança a frequência diária.
-* **Aluno (`STUDENT`):** Consulta suas matrículas e disciplinas ativas, acessa planos de aula e materiais, acompanha sua frequência e envia justificativas de ausência com documentos comprobatórios.
+* **Aluno (`STUDENT`):** Consulta suas matrículas e disciplinas ativas, acessa planos de aula e materiais, acompanha sua frequência, envia justificativas de ausência com documentos comprobatórios e solicita o trancamento da própria matrícula (a secretaria ou a coordenação aprova, ADR-030).
 
 > Os perfis do sistema são **somente** `STUDENT`, `TEACHER`, `COORDINATOR` e `ADMINISTRATIVE_STAFF` (enum `user_role`). Não existe perfil `SECRETARY` nem `ADMIN`.
 
@@ -257,7 +274,9 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 - **Matricular Aluno:** O sistema deve permitir ao funcionário da secretaria realizar a matrícula de um aluno em disciplinas disponíveis, validando pré-requisitos, choques de horário e disponibilidade de vagas.
 - **Atualizar Matrícula:** O sistema deve permitir que o funcionário atualize a matrícula do aluno, adicionando ou removendo disciplinas, conforme regras de período e limites de créditos.
 - **Cancelar Matrícula:** O sistema deve permitir que o coordenador cancele totalmente ou parcialmente a matrícula de um aluno, liberando as vagas nas turmas e registrando o motivo no histórico.
-- **Trancar Matrícula:** O sistema deve permitir ao aluno ou funcionário trancar a matrícula do curso, liberando as vagas/vínculos ativos da turma atual e alterando o status acadêmico para trancada (`LOCKED`) sem apagar o histórico.
+- **Trancar Matrícula:** O sistema deve permitir ao funcionário da secretaria ou ao coordenador trancar a matrícula do curso, liberando as vagas/vínculos ativos da turma atual e alterando o status acadêmico para trancada (`LOCKED`) sem apagar o histórico.
+- **Solicitar Trancamento:** O sistema deve permitir ao aluno pedir o trancamento da própria matrícula ativa, informando o motivo, e desistir do pedido enquanto ele estiver pendente. O pedido fica pendente na caixa de entrada da secretaria e da coordenação, que o aprova (a matrícula é trancada nesse momento) ou o reprova com parecer. O estado do pedido fica na própria matrícula, e só pode haver um pedido pendente por matrícula (ADR-030).
+- **Identificar o Aluno nas Listagens:** As listagens de matrículas, frequência, justificativas de falta e solicitações de trancamento devem mostrar nome completo, e-mail e telefone do aluno, para diferenciar alunos com nomes parecidos (ADR-029).
 - **Consultar Matrícula:** O sistema deve permitir a consulta às matrículas ativas ou históricas de um aluno, exibindo dados conforme o perfil de acesso do usuário.
 
 ## 2.2 Gestão de Aulas
@@ -298,6 +317,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 3.4 Usabilidade e Interoperabilidade
 
 * **Exportação de Relatórios e Retenção:** A exportação de históricos de aulas ministradas e relatórios de frequência deve ser processada de forma assíncrona caso o volume de registros ultrapasse **1.000 linhas**, processando em lotes e notificando o usuário quando o arquivo (CSV/PDF) estiver disponível para download, com retenção/TTL padrão de **7 dias** no armazenamento de objetos (S3) e *presigned URL* de curta duração (**15 minutos**), configuráveis via ambiente.
+* **Acompanhamento de Relatórios no Frontend (*polling*):** Enquanto houver relatório `PENDING` ou `PROCESSING` e a aba do navegador estiver visível, o frontend consulta `GET /api/v1/reports/:reportId` a cada **15 segundos**. O *polling* pausa quando a aba fica oculta (Page Visibility API), retoma com uma consulta imediata quando ela volta a ficar visível e para quando o relatório chega a `COMPLETED`, `FAILED` ou `EXPIRED`. A lista de relatórios do usuário vem de `GET /api/v1/reports` (`05-frontend-spec.md`, Seção 9).
 * **Rastreabilidade de Erros:** Todas as violações de regras de negócio, conflitos de concorrência ou transições inválidas de estado devem retornar mensagens padronizadas e legíveis, acompanhadas de um código de correlação (`correlationId`) para suporte técnico.
 
 ## 3.5 Premissas Operacionais e Parâmetros Configuráveis
@@ -330,15 +350,23 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `+ activate(): void`  
   Realiza a ativação da matrícula.
 * `+ cancel(reason: string): void`  
-  Encerra definitivamente o ciclo de vida da matrícula, exigindo o registro do motivo do cancelamento.
+  Encerra definitivamente o ciclo de vida da matrícula, exigindo o registro do motivo do cancelamento. Pedido de trancamento `PENDING` passa a `CANCELED` (o mesmo vale para `complete` e `fail`).
 * `+ lock(reason?: string): void`  
-  Realiza o trancamento temporário da matrícula, registrando motivo opcional.
+  Realiza o trancamento temporário da matrícula, registrando motivo opcional. Se houver pedido de trancamento `PENDING`, ele passa a `APPROVED` junto (ADR-030).
 * `+ reactivate(): void`  
   Realiza a reativação da matrícula após um período de trancamento.
 * `+ complete(): void`  
   Encerra o ciclo de vida da matrícula por conclusão e aprovação.
 * `+ fail(): void`  
   Encerra o ciclo de vida da matrícula devido a reprovação por nota ou frequência.
+* `+ requestLock(reason: string, requestedAt: datetime): void`  
+  Abre um pedido de trancamento do aluno (`lockRequest.status = PENDING`). Exige matrícula `ACTIVE` e nenhum pedido `PENDING`; um pedido anterior `REJECTED`, `CANCELED` ou `APPROVED` (matrícula reativada depois) é substituído. Emite `EnrollmentLockRequested`.
+* `+ cancelLockRequest(actorMemberId: string): void`  
+  O aluno desiste do pedido `PENDING` (`CANCELED`). Emite `EnrollmentLockRequestCanceled`.
+* `+ approveLockRequest(decidedById: string, response?: string | null): void`
+  `PENDING` → `APPROVED` e tranca a matrícula com `statusReason` = motivo do pedido (mesmo efeito de `lock`). Emite `EnrollmentLockRequestApproved` e `EnrollmentLocked`.
+* `+ rejectLockRequest(decidedById: string, response: string): void`
+  `PENDING` → `REJECTED` com parecer obrigatório; a matrícula continua `ACTIVE`. Emite `EnrollmentLockRequestRejected`.
 * `+ get enrollmentId(): string`  
   Retorna o identificador único da matrícula.
 * `+ get status(): EnrollmentStatus`  
@@ -355,6 +383,8 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
   Retorna a chave de ordenação (semestre/período) da matrícula.
 * `+ get statusReason(): string | null`  
   Retorna o motivo registrado no último cancelamento ou trancamento, quando aplicável.
+* `+ get lockRequest(): EnrollmentLockRequest | null`  
+  Retorna o último pedido de trancamento do aluno, ou `null` se nunca houve.
 * `+ get createdAt(): datetime`  
   Retorna a data e hora de criação da matrícula.
 * `+ get updatedAt(): datetime`  
@@ -380,6 +410,8 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
   Chave de ordenação cronológica do período (ex.: terceiro semestre, logo `sortKey = 3`).
 * `+ statusReason: string | null`  
   Motivo obrigatório em caso de cancelamento (`CANCELED`) ou opcional em caso de trancamento (`LOCKED`).
+* `+ lockRequest: EnrollmentLockRequest | null`  
+  Último pedido de trancamento do aluno (colunas `lock_request_*` da tabela `enrollments`, ADR-030), ou `null`.
 * `+ createdAt: datetime`  
   Data e hora de criação da matrícula.
 * `+ updatedAt: datetime`  
@@ -405,7 +437,7 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `ACTIVE`  
   Matrícula confirmada e vigente; o aluno está regularmente inscrito e apto a cursar.
 * `LOCKED`  
-  Matrícula trancada temporariamente pelo aluno ou pela instituição, mantendo o vínculo sem cursar o período atual.
+  Matrícula trancada temporariamente pela secretaria ou coordenação (por iniciativa própria ou aprovando a solicitação do aluno, ADR-030), mantendo o vínculo sem cursar o período atual.
 * `CANCELED`  
   Matrícula cancelada definitivamente antes ou durante o período letivo, liberando a vaga na turma.
 * `COMPLETED`  
@@ -420,6 +452,7 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `EnrollmentLocked` — Disparado no trancamento (`LOCKED`), contendo `statusReason`.
 * `EnrollmentCanceled` — Disparado no cancelamento (`CANCELED`), contendo `statusReason` para liberação de vaga na `ClassroomGroup`.
 * `EnrollmentCompleted` / `EnrollmentFailed` — Disparados no encerramento letivo.
+* `EnrollmentLockRequested` / `EnrollmentLockRequestCanceled` / `EnrollmentLockRequestApproved` / `EnrollmentLockRequestRejected` — Ciclo do pedido de trancamento (ADR-030), gravados em `enrollment_events` com o estado da matrícula em `new_status` e o motivo ou parecer em `status_reason`. A aprovação também grava `EnrollmentLocked`.
 
 ### 4.1.6 CreateEnrollmentService `«Application Service»`
 
@@ -570,7 +603,7 @@ Contrato para liberar a vaga ocupada pelo aluno na `ClassroomGroup` (`enrolledCo
 #### Métodos
 
 * `+ execute(input: LockEnrollmentInput): Promise<LockEnrollmentOutput>`
-Tranca uma matrícula `ACTIVE` (respeitando titularidade quando acionado por `STUDENT`), registra `statusReason` opcional e libera a vaga na turma.
+Tranca uma matrícula `ACTIVE` por ação direta de `ADMINISTRATIVE_STAFF` ou `COORDINATOR`, registra `statusReason` opcional e libera a vaga na turma. `STUDENT` recebe `403 FORBIDDEN`: o aluno pede o trancamento pelo `RequestEnrollmentLockService` (ADR-030).
 
 #### LockEnrollmentInput `«DTO»`
 
@@ -581,9 +614,9 @@ Identificador da matrícula a ser trancada.
 * `+ actorUserId: string`
 Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
-Perfil do ator (`STUDENT`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-Identificador do `Member` associado ao ator (obrigatório para validar titularidade quando `actorRole === STUDENT`).
+Identificador do `Member` associado ao ator (auditoria).
 * `+ reason?: string | null`
 Motivo opcional do trancamento.
 * `+ correlationId: string`
@@ -739,6 +772,8 @@ Retorna os identificadores das disciplinas (`subjectIds`) de matrículas conclu�
 Lista de forma paginada as matrículas ativas e históricas de um aluno.
 * `+ findActiveByClassroomAndSubject(classroomGroupId: string, subjectId: string): Promise<Enrollment[]>`
 Retorna todas as matrículas em estado `ACTIVE` vinculadas a uma turma e disciplina específicas (ex.: geração de chamada e validação de encerramento).
+* `+ findPage(criteria: EnrollmentPageCriteria): Promise<EnrollmentPage>`
+Página de matrículas filtrada por `studentId`, `classroomGroupId`, `status`, `sortKey` e `lockRequestStatus`, ordenada por `createdAt` decrescente com `enrollmentId` decrescente como desempate (com `lockRequestStatus`, por `lockRequest.requestedAt` decrescente), com o `total` filtrado (ADR-020). Usado no `ListEnrollmentsService`.
 * `+ create(enrollment: Enrollment, auditMetadata: EnrollmentAuditMetadata): Promise<Enrollment>`
 Persiste o snapshot inicial da matrícula (`toSnapshot()`) junto com `idempotencyKey` e o registro imutável de auditoria (`EnrollmentCreated`).
 * `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
@@ -765,6 +800,8 @@ Consulta os identificadores de disciplinas vinculadas a registros da tabela `enr
 Executa consulta paginada (`LIMIT` / `OFFSET`) ordenada por `sort_key` e reidrata cada registro via `Enrollment.with(snapshot)`.
 * `+ findActiveByClassroomAndSubject(classroomGroupId: string, subjectId: string): Promise<Enrollment[]>`
 Consulta matrículas com `status = 'ACTIVE'` filtrando por `classroom_group_id` e presença de `subjectId`, reidratando os agregados.
+* `+ findPage(criteria: EnrollmentPageCriteria): Promise<EnrollmentPage>`
+Executa `SELECT` com os filtros informados, `ORDER BY created_at DESC, enrollment_id DESC`, `LIMIT`/`OFFSET` e um `COUNT(*)` com os mesmos filtros (índices `idx_enrollments_student_sort_key`, `idx_enrollments_classroom_status`, `idx_enrollments_created_at` e, com `lockRequestStatus`, `idx_enrollments_lock_request` ordenando por `lock_requested_at DESC, enrollment_id DESC`), reidratando cada linha via `Enrollment.with(snapshot)`.
 * `+ create(enrollment: Enrollment, auditMetadata: EnrollmentAuditMetadata): Promise<Enrollment>`
 Executa `INSERT` atômico do `enrollment.toSnapshot()` (com `idempotency_key` única; em caso de violação `23505`, recupera e retorna o registro original) e insere o registro *append-only* na tabela `enrollment_events`.
 * `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
@@ -951,6 +988,200 @@ Cria erro `422` (`ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE`) quando o curso es
 Cria erro `422` (`ENROLLMENT_SUBJECTS_VALIDATION_FAILED`) quando a seleção de disciplinas falha por oferta inválida, pré-requisito não atendido, conflito de horário (`scheduleSlot`) ou violação da quantidade mínima de disciplinas/créditos.
 * `+ static closurePrerequisitesNotMet(reasons: string[]): EnrollmentsDomainError`
 Cria erro `422` (`ENROLLMENT_CLOSURE_PREREQUISITES_NOT_MET`) quando o encerramento/consolidação da matrícula esbarra em pendências acadêmicas ou de frequência (como aulas `SCHEDULED` ou chamadas `PENDING`).
+* `+ static lockRequestAlreadyPending(enrollmentId: string): EnrollmentsDomainError`
+Cria erro `409` (`ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING`) quando a matrícula já tem um pedido de trancamento `PENDING` (ADR-030).
+* `+ static lockRequestNotPending(enrollmentId: string, currentStatus: string | null): EnrollmentsDomainError`
+Cria erro `409` (`ENROLLMENT_LOCK_REQUEST_NOT_PENDING`) ao desistir, aprovar ou reprovar quando a matrícula não tem pedido `PENDING` (nunca houve, ou já foi decidido ou cancelado).
+
+### 4.1.20 ListEnrollmentsService `«Application Service»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Repositório de matrículas com a página filtrada (`findPage`).
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para buscar nome completo, e-mail e telefone dos alunos da página (`getMemberContacts`, ADR-029).
+
+#### Métodos
+
+* `+ execute(input: ListEnrollmentsInput): Promise<ListEnrollmentsOutput>`
+Lista matrículas (`GET /api/v1/enrollments`), inclusive a aba "Trancamentos" da Caixa de Entrada (`lockRequestStatus=PENDING`, ADR-030). `STUDENT` vê só as próprias (o `studentId` é forçado para `actorMemberId`; outro `studentId` responde `403 FORBIDDEN`); `TEACHER`, `ADMINISTRATIVE_STAFF` e `COORDINATOR` veem todas, mas `TEACHER` recebe `lockRequest: null` e não pode filtrar por `lockRequestStatus` (`403 FORBIDDEN`). Depois de ler a página, chama `getMemberContacts` **uma vez** com os `studentId` distintos da página e anexa `student` a cada item (`null` se o membro não for encontrado); página vazia não chama a Facade. Somente leitura.
+
+#### ListEnrollmentsInput `«DTO»`
+
+* `+ page: number`, `+ limit: number`, `+ studentId?: string`, `+ classroomGroupId?: string`, `+ status?: EnrollmentStatus`, `+ sortKey?: number`, `+ lockRequestStatus?: EnrollmentLockRequestStatus`
+* `+ actorUserId: string`, `+ actorMemberId: string | null`, `+ actorRole: UserRole`, `+ correlationId: string`
+
+#### ListEnrollmentsOutput `«DTO»`
+
+* `+ items: Array<EnrollmentProps & { student: MemberContact | null }>`, `+ page: number`, `+ limit: number`, `+ total: number`
+
+#### EnrollmentPageCriteria `«DTO»`
+
+* `+ page: number` (a partir de 1), `+ limit: number` (1 a 100), `+ studentId?: string`, `+ classroomGroupId?: string`, `+ status?: EnrollmentStatus`, `+ sortKey?: number`, `+ lockRequestStatus?: EnrollmentLockRequestStatus`
+
+#### EnrollmentPage `«DTO»`
+
+* `+ items: Enrollment[]`: matrículas da página, na ordem de `findPage`.
+* `+ total: number`: total de matrículas que atendem aos filtros, independente da página.
+
+### 4.1.21 EnrollmentLockRequest `«Value Object»`
+
+Pedido de trancamento feito pelo aluno, guardado na própria matrícula (colunas `lock_request_*` de `enrollments`, ADR-030). Cada matrícula guarda só o último pedido; o histórico completo fica em `enrollment_events`.
+
+#### Atributos
+* `+ status: EnrollmentLockRequestStatus`
+  `PENDING`, `APPROVED`, `REJECTED` ou `CANCELED`.
+* `+ reason: string`  
+  Motivo informado pelo aluno (3 a 500 caracteres após `trim`); vira o `statusReason` da matrícula na aprovação.
+* `+ response: string | null`  
+  Parecer da secretaria ou coordenação (obrigatório na reprovação).
+* `+ requestedAt: datetime`  
+  Data e hora do pedido.
+* `+ decidedAt: datetime | null`  
+  Data e hora da aprovação, reprovação ou desistência.
+* `+ decidedById: string | null`
+  `Member` que decidiu, ou o próprio aluno na desistência.
+
+### 4.1.22 EnrollmentLockRequestStatus `«Enum»`
+#### Valores
+* `PENDING`  
+  Aguardando decisão na Caixa de Entrada da secretaria e da coordenação.
+* `APPROVED`  
+  Aprovado; a matrícula foi trancada na mesma transação (ou trancada direto pela secretaria enquanto o pedido estava pendente).
+* `REJECTED`  
+  Reprovado com parecer; a matrícula não muda.
+* `CANCELED`  
+  O aluno desistiu, ou a matrícula foi cancelada ou encerrada com o pedido pendente.
+
+### 4.1.23 RequestEnrollmentLockService `«Application Service»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Leitura e gravação da matrícula (o pedido faz parte do agregado `Enrollment`).
+
+#### Métodos
+
+* `+ execute(input: RequestEnrollmentLockInput): Promise<EnrollmentLockRequestOutput>`
+Abre o pedido de trancamento do aluno (`POST /api/v1/enrollments/:enrollmentId/lock-request`). Só `STUDENT` titular (`enrollment.studentId === actorMemberId`, senão `403 FORBIDDEN`); matrícula inexistente responde `404 ENROLLMENT_NOT_FOUND`; fora de `ACTIVE`, `409 ENROLLMENT_INVALID_STATE_TRANSITION`; com pedido `PENDING`, `409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING`. Executa `enrollment.requestLock(...)` e grava `EnrollmentLockRequested`. Não altera o estado da matrícula nem a vaga. Retentativa com a mesma `X-Idempotency-Key` (já em `enrollment_events`) devolve o estado atual sem gravar de novo.
+
+#### RequestEnrollmentLockInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
+* `+ enrollmentId: string`
+Matrícula que o aluno quer trancar.
+* `+ reason: string`
+Motivo do pedido (3 a 500 caracteres após `trim`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`).
+* `+ actorMemberId: string | null`
+`Member` do aluno autenticado (titularidade).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### EnrollmentLockRequestOutput `«DTO»`
+
+Saída comum dos quatro services de pedido de trancamento.
+
+* `+ enrollmentId: string`
+Matrícula.
+* `+ status: EnrollmentStatus`
+Estado da matrícula depois da operação (`LOCKED` só na aprovação).
+* `+ statusReason: string | null`
+Motivo registrado na matrícula.
+* `+ lockRequest: EnrollmentLockRequest`
+Pedido depois da operação.
+
+### 4.1.24 CancelEnrollmentLockRequestService `«Application Service»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Leitura e gravação da matrícula.
+
+#### Métodos
+
+* `+ execute(input: CancelEnrollmentLockRequestInput): Promise<EnrollmentLockRequestOutput>`
+O aluno desiste do próprio pedido pendente (`PATCH /api/v1/enrollments/:enrollmentId/lock-request/cancel`). Só `STUDENT` titular (`403 FORBIDDEN`); sem pedido `PENDING`, `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`. Executa `enrollment.cancelLockRequest(actorMemberId)` e grava `EnrollmentLockRequestCanceled`. A matrícula continua `ACTIVE` e o aluno pode pedir de novo depois.
+
+#### CancelEnrollmentLockRequestInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
+* `+ enrollmentId: string`
+Matrícula do pedido.
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`STUDENT`).
+* `+ actorMemberId: string | null`
+`Member` do aluno autenticado (titularidade e `decidedById`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.1.25 ApproveEnrollmentLockRequestService `«Application Service»`
+
+#### Atributos
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Contrato para liberar a vaga do aluno na `ClassroomGroup` (`releaseClassroomSeat`), como no `LockEnrollmentService`.
+* `- enrollmentRepository: EnrollmentRepository`
+Leitura e gravação da matrícula.
+
+#### Métodos
+
+* `+ execute(input: ApproveEnrollmentLockRequestInput): Promise<EnrollmentLockRequestOutput>`
+Aprova o pedido (`PATCH /api/v1/enrollments/:enrollmentId/lock-request/approve`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`). Numa única transação (ADR-016): `enrollment.approveLockRequest(...)` (pedido `APPROVED` e matrícula `ACTIVE` → `LOCKED`), `AcademicCatalogFacade.releaseClassroomSeat` e os eventos `EnrollmentLockRequestApproved` e `EnrollmentLocked`; falha em qualquer passo desfaz todos. Matrícula inexistente: `404 ENROLLMENT_NOT_FOUND`; sem pedido `PENDING`: `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`; conflito de versão na vaga: `409 ENROLLMENT_OPTIMISTIC_LOCK_CONFLICT`. Como pedido `PENDING` só existe em matrícula `ACTIVE` (Seção 6.7), não há aprovação de matrícula já trancada ou cancelada.
+
+#### ApproveEnrollmentLockRequestInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
+* `+ enrollmentId: string`
+Matrícula do pedido.
+* `+ response?: string | null`
+Parecer opcional (3 a 500 caracteres quando enviado).
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+`Member` que decide (`decidedById` e auditoria).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+### 4.1.26 RejectEnrollmentLockRequestService `«Application Service»`
+
+#### Atributos
+
+* `- enrollmentRepository: EnrollmentRepository`
+Leitura e gravação da matrícula.
+
+#### Métodos
+
+* `+ execute(input: RejectEnrollmentLockRequestInput): Promise<EnrollmentLockRequestOutput>`
+Reprova o pedido com parecer obrigatório (`PATCH /api/v1/enrollments/:enrollmentId/lock-request/reject`, `ADMINISTRATIVE_STAFF` ou `COORDINATOR`). A matrícula e a vaga não mudam. Matrícula inexistente: `404 ENROLLMENT_NOT_FOUND`; sem pedido `PENDING`: `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`.
+
+#### RejectEnrollmentLockRequestInput `«DTO»`
+
+* `+ idempotencyKey: string`
+Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key` (ADR-013).
+* `+ enrollmentId: string`
+Matrícula do pedido.
+* `+ response: string`
+Parecer obrigatório (3 a 500 caracteres após `trim`).
+* `+ actorUserId: string`
+Identificador do usuário autenticado.
+* `+ actorRole: UserRole`
+Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
+* `+ actorMemberId: string | null`
+`Member` que decide (`decidedById` e auditoria).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
 
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
@@ -971,6 +1202,8 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Anexa um arquivo (`fileId`) na aula (pode ser anexado mais de um arquivo na aula) que serve como material de aula.
 * `+ removeFile(fileId: string): void`  
   Remove um arquivo dos anexos.
+* `+ updateDetails(input: { content?: string; scheduledFor?: date; startTime?: time; endTime?: time; lessonDurationMinutes?: int; room?: string | null }): void`  
+  Atualiza o plano da aula enquanto ela estiver `SCHEDULED`, inclusive a sala (`room`, ADR-031).
 * `+ cancel(): void`  
   Marca a aula como cancelada no banco de dados, saindo do status `SCHEDULED` para o `CANCELED`.
 * `+ get lessonId(): string`  
@@ -993,6 +1226,8 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Retorna o horário de término da aula.
 * `+ get lessonDurationMinutes(): int`  
   Retorna a duração total da aula em minutos.
+* `+ get room(): string | null`  
+  Retorna a sala da aula.
 * `+ get fileIds(): string[]`  
   Retorna os identificadores dos arquivos anexados na aula (materiais).
 * `+ get createdAt(): datetime`  
@@ -1022,7 +1257,9 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Horário de término da aula.
 * `+ lessonDurationMinutes: int`  
   Duração da aula.
-* `+ fileIds: string[]`  
+* `+ room: string | null`  
+  Sala onde a aula acontece (ex.: `Laboratório 9`), até 60 caracteres; pode mudar a cada aula (ADR-031).
+* `+ fileIds: string[]`
   Identificadores dos arquivos anexados na aula.
 * `+ createdAt: datetime`  
   Data e hora de criação da aula.
@@ -1047,6 +1284,8 @@ Contexto delimitado responsável pelo planejamento, execução, cancelamento e r
   Horário de término da aula.
 * `+ lessonDurationMinutes: int`  
   Duração da aula.
+* `+ room: string | null`  
+  Sala onde a aula acontece (ex.: `Laboratório 9`), até 60 caracteres; pode mudar a cada aula (ADR-031).
 
 ### 4.2.4 LessonStatus `«Enum»`
 #### Valores
@@ -1098,6 +1337,8 @@ Horário de início da aula.
 Horário de término da aula.
 * `+ lessonDurationMinutes: int`
 Duração total da aula em minutos.
+* `+ room?: string | null`
+Sala da aula (opcional, até 60 caracteres; ADR-031).
 
 #### ScheduleLessonOutput `«DTO»`
 * `+ lessonId: string`
@@ -1112,7 +1353,7 @@ Estado resultante da aula (`SCHEDULED`).
 Contrato interno/de leitura para verificar sobreposição de horário da turma ou do docente quando data/horário forem alterados.
 #### Métodos
 * `+ execute(input: UpdateLessonInput): Promise<UpdateLessonOutput>`
-Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`) de uma aula estritamente `SCHEDULED`, revalidando intervalo de horário (`endTime > startTime`) e conflitos de horário se necessário.
+Atualiza os dados permitidos (`content`, `scheduledFor`, `startTime`, `endTime`, `lessonDurationMinutes`, `room`) de uma aula estritamente `SCHEDULED`, revalidando intervalo de horário (`endTime > startTime`) e conflitos de horário se necessário.
 
 #### UpdateLessonInput `«DTO»`
 * `+ idempotencyKey: string`
@@ -1137,6 +1378,8 @@ Novo horário de início.
 Novo horário de término.
 * `+ lessonDurationMinutes?: int`
 Nova duração em minutos.
+* `+ room?: string | null`
+Nova sala; `null` limpa, ausente mantém (ADR-031). Trocar só a sala não revalida conflito de horário.
 
 #### UpdateLessonOutput `«DTO»`
 * `+ lessonId: string`
@@ -1286,10 +1529,12 @@ Justificativa registrada, quando informada.
 Contrato para verificar se o aluno (`STUDENT`) possui matrícula `ACTIVE` na turma da aula e gerar/autorizar acesso aos materiais anexados.
 * `- storageFacade: ObjectStorageFacade`
 Contrato para fornecer URLs pré-assinadas dos materiais anexados conforme permissão do perfil.
+* `- fileUploadFacade: FileUploadFacade`
+Contrato para ler nome, tipo e tamanho dos arquivos anexados (`findAttachedFiles`).
 
 #### Métodos
 * `+ execute(input: GetLessonDetailsInput): Promise<GetLessonDetailsOutput>`
-Retorna os detalhes de uma aula agendada, ministrada ou cancelada aplicando as regras de visibilidade e acesso a materiais conforme o perfil autenticado.
+Retorna os detalhes de uma aula agendada, ministrada ou cancelada (`GET /api/v1/lessons/:lessonId`, ADR-031) com um item por arquivo anexado. Acesso: `STUDENT` com matrícula `ACTIVE` na turma (`EnrollmentsFacade.validateActiveStudentEnrollment`), `TEACHER` titular da aula, `ADMINISTRATIVE_STAFF` e `COORDINATOR`; os demais recebem `403 FORBIDDEN`. Aula inexistente ou removida: `404 LESSON_NOT_FOUND`. Chama `findAttachedFiles` uma vez com os `fileIds` da aula e `createDownloadUrl` para cada arquivo (900 segundos, chave `files/<fileId>`). Arquivo que não aparece em `findAttachedFiles` (liberado entre a leitura e a consulta) fica de fora. Somente leitura.
 
 #### GetLessonDetailsInput `«DTO»`
 * `+ lessonId: string`
@@ -1306,8 +1551,8 @@ Identificador de correlação da requisição.
 #### GetLessonDetailsOutput `«DTO»`
 * `+ lesson: LessonProps`
 Snapshot da aula consultada.
-* `+ materialDownloadUrls: Array<{ fileId: string; url: string }>`
-URLs pré-assinadas para download dos materiais quando o ator for autorizado.
+* `+ materials: Array<{ fileId: string; fileName: string; contentType: string; sizeBytes: number; downloadUrl: string; expiresAt: datetime }>`
+Um item por arquivo anexado, na ordem de `fileIds`, com a URL pré-assinada de leitura e o fim da validade dela. Aula sem anexos devolve lista vazia.
 
 ### 4.2.12 ListTaughtLessonsHistoryService `«Application Service»`
 
@@ -2051,11 +2296,13 @@ Contrato para validar matrículas ativas/históricas e escopo de acesso.
 Contrato para obter as aulas `TAUGHT` de cada turma/disciplina consultada, base do cálculo do percentual.
 * `- attendanceQueryFacade: AttendanceQueryFacade`
 Contrato interno/de leitura para calcular o percentual de frequência a partir das aulas obtidas.
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para buscar nome completo, e-mail e telefone dos alunos da página (`getMemberContacts`, ADR-029).
 
 #### Métodos
 
 * `+ execute(input: GetStudentAttendanceSummaryInput): Promise<GetStudentAttendanceSummaryOutput>`
-Consulta o histórico e o percentual acumulado de frequência por aluno ou por turma aplicando isolamento de acesso (`STUDENT` acessa apenas os próprios dados) e sinalizando alertas de risco de reprovação por falta.
+Consulta o histórico e o percentual acumulado de frequência por aluno ou por turma aplicando isolamento de acesso (`STUDENT` acessa apenas os próprios dados) e sinalizando alertas de risco de reprovação por falta. Anexa `student` a cada registro com uma chamada a `getMemberContacts` por página (`memberId` distintos; página vazia não chama).
 
 #### GetStudentAttendanceSummaryInput `«DTO»`
 
@@ -2080,8 +2327,8 @@ Tamanho da página.
 
 #### GetStudentAttendanceSummaryOutput `«DTO»`
 
-* `+ items: Array<{ attendance: AttendanceProps; attendancePercentage: number; dropoutRiskAlert: boolean }>`
-Lista paginada com os registros de frequência, percentual acumulado e alerta de risco de reprovação por falta.
+* `+ items: Array<{ attendance: AttendanceProps; student: MemberContact | null; attendancePercentage: number; dropoutRiskAlert: boolean }>`
+Lista paginada com os registros de frequência, o contato do aluno, o percentual acumulado e o alerta de risco de reprovação por falta.
 * `+ totalItems: number`
 Total de registros encontrados no filtro.
 
@@ -2237,6 +2484,8 @@ Repositório interno de justificativas de falta (`AbsenceJustification`).
 Retorna a justificativa já criada com a `idempotencyKey` informada (replay no `RequestAbsenceJustificationService`), ou `null`.
 * `+ findJustificationForAttendance(input: FindJustificationForAttendanceInput): Promise<AbsenceJustificationProps | null>`
 Retorna a justificativa do registro de frequência (`attendanceId`) cujo status esteja na lista informada, ou `null`. Usado com `['PENDING']` no `UpdateAttendanceService` e com `['PENDING', 'APPROVED']` no `RequestAbsenceJustificationService`.
+* `+ findJustificationPage(input: FindJustificationPageInput): Promise<JustificationPage>`
+Página de justificativas com os dados do registro de frequência (`lessonId`, `memberId`), filtrada por `status`, `memberId` e `lessonId`, ordenada por `createdAt` decrescente com `absenceJustificationId` decrescente como desempate, com o `total` filtrado (ADR-020). Usado no `ListAbsenceJustificationsService`.
 * `+ calculateAttendancePercentage(input: CalculateAttendancePercentageInput): Promise<CalculateAttendancePercentageOutput>`
 Calcula o percentual de frequência do aluno sobre as aulas informadas: `(PRESENT + EXCUSED_ABSENCE + 0,5 × PARTIAL_ABSENCE) / (total − PENDING) × 100`, com duas casas decimais (`100` quando não há registros apurados). Usado no `ApproveAbsenceJustificationService`, no `RejectAbsenceJustificationService` e no `GetStudentAttendanceSummaryService`.
 
@@ -2255,6 +2504,15 @@ Registro de frequência.
 Status procurados (ao menos um).
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+
+#### FindJustificationPageInput `«DTO»`
+
+* `+ page: number` (a partir de 1), `+ limit: number` (1 a 100), `+ status?: AbsenceJustificationStatus`, `+ memberId?: string`, `+ lessonId?: string`, `+ correlationId: string`
+
+#### JustificationPage `«DTO»`
+
+* `+ items: AbsenceJustificationSummary[]`: `absenceJustificationId`, `attendanceId`, `lessonId`, `memberId`, `attendanceStatus`, `status`, `reason`, `response`, `fileId`, `createdAt`, `updatedAt`.
+* `+ total: number`: total de justificativas que atendem aos filtros, independente da página.
 
 #### CalculateAttendancePercentageInput `«DTO»`
 
@@ -2281,6 +2539,29 @@ Registros `EXCUSED_ABSENCE`.
 Registros `PENDING` (fora do cálculo).
 * `+ attendancePercentage: number`
 Percentual calculado (`0` a `100`).
+
+### 4.3.18 ListAbsenceJustificationsService `«Application Service»`
+
+#### Atributos
+
+* `- attendanceQueryFacade: AttendanceQueryFacade`
+Contrato interno de leitura com a página de justificativas.
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para buscar nome completo, e-mail e telefone dos alunos da página (`getMemberContacts`, ADR-029).
+
+#### Métodos
+
+* `+ execute(input: ListAbsenceJustificationsInput): Promise<ListAbsenceJustificationsOutput>`
+Lista justificativas de falta (`GET /api/v1/absence-justifications`) para a fila de avaliação da secretaria e da coordenação e para o histórico do aluno. `ADMINISTRATIVE_STAFF` e `COORDINATOR` veem todas e podem filtrar por `memberId`; `STUDENT` vê só as próprias (o `memberId` é forçado para `actorMemberId`, e um `memberId` diferente responde `403 FORBIDDEN`); `TEACHER` recebe `403 FORBIDDEN`. Anexa `student` a cada item com uma chamada a `getMemberContacts` por página. Somente leitura.
+
+#### ListAbsenceJustificationsInput `«DTO»`
+
+* `+ page: number`, `+ limit: number`, `+ status?: AbsenceJustificationStatus`, `+ memberId?: string`, `+ lessonId?: string`
+* `+ actorUserId: string`, `+ actorMemberId: string | null`, `+ actorRole: UserRole`, `+ correlationId: string`
+
+#### ListAbsenceJustificationsOutput `«DTO»`
+
+* `+ items: Array<AbsenceJustificationSummary & { student: MemberContact | null }>`, `+ page: number`, `+ limit: number`, `+ total: number`
 
 ## 4.4 Bounded Context: People Management
 Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indivíduos vinculados à instituição (alunos, docentes e equipe administrativa).
@@ -2347,6 +2628,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   Identificador único do membro (`UUIDv7`).
 * `+ userId: string | null`  
   Referência opcional ao `User` do Bounded Context de *IAM (Identity & Access Management)* (`null` quando ainda não vinculado).
+* `+ fullName: string`  
+  Nome completo do membro, exibido nas telas (3 a 150 caracteres após `trim`, espaços internos repetidos viram um).
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
@@ -2388,6 +2671,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 #### Atributos
 * `+ userId: string | null`  
   Referência ao `User` do Bounded Context de *IAM (Identity & Access Management)*, se vier vazio não precisa criar um usuário para o membro.
+* `+ fullName: string`  
+  Nome completo do membro, exibido nas telas (3 a 150 caracteres após `trim`, espaços internos repetidos viram um).
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
@@ -2449,7 +2734,7 @@ Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e
 #### Métodos
 
 * `+ execute(input: RegisterMemberInput): Promise<RegisterMemberOutput>`
-Valida idempotência, formato/dígitos de CPF/CNPJ/e-mail, campos obrigatórios de contato/endereço e vínculo opcional com `User` no IAM, criando um `Member` com status `ACTIVE` e identificador `UUIDv7`.
+Valida idempotência, `fullName` (3 a 150 caracteres após `trim`), formato/dígitos de CPF/CNPJ/e-mail, campos obrigatórios de contato/endereço e vínculo opcional com `User` no IAM, criando um `Member` com status `ACTIVE` e identificador `UUIDv7`.
 
 #### RegisterMemberInput `«DTO»`
 
@@ -2457,6 +2742,8 @@ Valida idempotência, formato/dígitos de CPF/CNPJ/e-mail, campos obrigatórios 
 Chave idempotente (`UUIDv4`) recebida via header `X-Idempotency-Key`.
 * `+ userId: string | null`
 Identificador opcional de `User` no IAM a ser associado no cadastro.
+* `+ fullName: string`
+Nome completo do membro (obrigatório).
 * `+ cpf: string`
 CPF do membro.
 * `+ cnpj: string | null`
@@ -2545,7 +2832,7 @@ Contrato para sincronizar alteração de e-mail de contato com o IAM quando apli
 #### Métodos
 
 * `+ execute(input: UpdateMemberDetailsInput): Promise<UpdateMemberDetailsOutput>`
-Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `cpf` ou `memberAffiliationType` por conta própria) e validando unicidade de `email`/`cnpj`.
+Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`/`cnpj`.
 
 #### UpdateMemberDetailsInput `«DTO»`
 
@@ -2563,6 +2850,8 @@ Identificador do `Member` associado ao ator.
 Identificador de correlação da requisição.
 * `+ syncEmailWithIam?: boolean`
 Indica se alteração administrativa de e-mail deve ser sincronizada no IAM.
+* `+ fullName?: string`
+Novo nome completo (só `ADMINISTRATIVE_STAFF` e `COORDINATOR`).
 * `+ cnpj?: string | null`
 Novo CNPJ (quando permitido e alterado).
 * `+ phoneCountryCode?: string`
@@ -2707,6 +2996,8 @@ Busca um membro pelo CNPJ (quando informado) para validar unicidade.
 Busca um membro pelo e-mail para validar unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
 Busca o membro associado a um `userId` do IAM para verificar ausência de vínculo duplicado ou resolver o titular.
+* `+ findManyByIds(memberIds: string[]): Promise<Member[]>`
+Busca vários membros de uma vez (até 100 IDs); IDs inexistentes são ignorados. Usado no `getMemberContacts`.
 * `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
 Persiste o snapshot inicial do membro (`toSnapshot()`) com `idempotencyKey` única e o registro de auditoria correspondente.
 * `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
@@ -2733,6 +3024,8 @@ Consulta a tabela `members` filtrando por `cnpj` quando preenchido.
 Consulta a tabela `members` filtrando por `email` para checagem de unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `user_id` e reidrata via `Member.with(snapshot)` quando encontrado.
+* `+ findManyByIds(memberIds: string[]): Promise<Member[]>`
+Executa `SELECT ... WHERE member_id = ANY($1)` pela chave primária e reidrata cada linha via `Member.with(snapshot)`.
 * `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
 Insere o snapshot do membro (`member.toSnapshot()`) na tabela `members` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento imutável na trilha de auditoria.
 * `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
@@ -2753,11 +3046,13 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 - `+ validateTeacherForAssignment(input: ValidateTeacherForAssignmentInput): Promise<ValidateTeacherForAssignmentOutput>`  
   Valida se o docente (`teacherId`) existe, está com status `ACTIVE` e possui perfil `TEACHER` para alocação em disciplinas, turmas ou aulas.
 - `+ findMemberByUserId(userId: string, correlationId: string): Promise<MemberSummary | null>`  
-  Localiza o resumo do membro (`MemberSummary`: `memberId`, `userId`, `status`, `role`) vinculado a um `userId` autenticado para composição do payload JWT no `AuthenticateUserService`.
+  Localiza o resumo do membro (`MemberSummary`: `memberId`, `userId`, `fullName`, `status`, `role`) vinculado a um `userId` autenticado, para composição do payload JWT no `AuthenticateUserService` e para o nome exibido em `GET /api/v1/auth/me` (`GetCurrentUserService`).
 - `+ validateRequesterScope(input: ValidateRequesterScopeInput): Promise<ValidateRequesterScopeOutput>`  
   Valida se `requestedById` corresponde a um membro `ACTIVE` com perfil autorizado para a operação ou relatório solicitado.
 - `+ getMembersForReport(input: GetMembersForReportInput): Promise<GetMembersForReportOutput>`
   Retorna os dados/snapshots de múltiplos membros por lista de IDs ou filtros de vínculo/status, já aplicando regras de acesso e mascaramento/LGPD para geração de relatórios.
+- `+ getMemberContacts(input: GetMemberContactsInput): Promise<GetMemberContactsOutput>`
+  Devolve nome completo, e-mail e telefone formatado de uma lista de membros, para as listagens de *Enrollments* e *Attendance Tracking* mostrarem quem é cada aluno (ADR-029). Não devolve CPF, CNPJ nem endereço. IDs inexistentes ficam de fora da resposta (sem erro). Somente leitura; o controle de acesso é do service consumidor, que só pede IDs que o ator já pode ver. Não reutiliza o `getMembersForReport`, que é do *worker* de relatórios (sem sessão, devolve `MemberProps` inteiro com mascaramento).
 
 #### MemberSummary `«DTO»`
 
@@ -2767,6 +3062,8 @@ Resumo público do membro devolvido pelas Facades de *People Management* (ADR-01
 Identificador único (`UUIDv7`) do `Member`.
 * `+ userId: string | null`
 Conta de acesso vinculada no *IAM*, ou `null` quando não houver vínculo.
+* `+ fullName: string`
+Nome completo do membro.
 * `+ status: MemberStatus`
 Estado do membro (`ACTIVE`, `INACTIVE`).
 * `+ role: MemberAffiliationType`
@@ -2869,6 +3166,31 @@ Identificador de correlação da requisição.
 Lista de snapshots dos membros encontrados, com campos sensíveis ajustados/mascarados conforme permissão e LGPD.
 * `+ totalCount: number`
 Quantidade total de registros retornados.
+
+#### GetMemberContactsInput `«DTO»`
+
+* `+ memberIds: string[]`
+De 1 a 100 identificadores (`UUIDv7`) de `Member`, sem repetição (o service consumidor manda os IDs distintos da página). Lista vazia ou com mais de 100 é erro de programação (`Error`, não vira resposta HTTP).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetMemberContactsOutput `«DTO»`
+
+* `+ contacts: MemberContact[]`
+Um item por membro encontrado, em qualquer ordem; o consumidor casa por `memberId`.
+
+#### MemberContact `«DTO»`
+
+Contato público do membro para identificação nas listagens (ADR-029).
+
+* `+ memberId: string`
+Identificador do `Member`.
+* `+ fullName: string`
+Nome completo.
+* `+ email: string`
+E-mail de contato do cadastro.
+* `+ phone: string`
+Telefone formatado a partir de `phoneCountryCode`, `phoneAreaCode` e `phoneNumber`: `+55 (19) 9 9999-8888` para número de 9 dígitos, `+55 (19) 9999-8888` para 8 dígitos; outro tamanho sai como `+DDI (DDD) <dígitos>` sem hífen.
 
 ### 4.4.15 PeopleQueryFacade `«Facade»`
 
@@ -3558,6 +3880,48 @@ Verifica, em memória e sem consultar o banco, a assinatura (HS256), `exp`, `iss
 * `+ assertCanList(actorRole: UserRole): void`
 
 Aplica a hierarquia de perfis (ADR-014): `COORDINATOR` gerencia todas as contas; `ADMINISTRATIVE_STAFF` gerencia todas, exceto contas `COORDINATOR`; `STUDENT` e `TEACHER` só alteram as próprias credenciais. Violações lançam `IamDomainError.forbidden` (`403`).
+
+### 4.5.20 GetCurrentUserService `«Application Service»`
+
+#### Atributos
+
+* `- userRepository: UserRepository`
+Repositório interno de contas de usuário, usado para ler o `email` atual da conta.
+* `- peopleManagementFacade: PeopleManagementFacade`
+Contrato para obter o `fullName` do membro vinculado (`findMemberByUserId`), exibido no cabeçalho do frontend.
+
+#### Métodos
+
+* `+ execute(input: GetCurrentUserInput): Promise<GetCurrentUserOutput>`
+Devolve os dados do usuário do token já verificado pelo hook de autenticação (`AccessTokenVerifier`), para o SPA restaurar a sessão depois de recarregar a página (ADR-028). Lê a conta com `UserRepository.findById(actorUserId)`; conta inexistente responde o `401 UNAUTHORIZED` genérico (`HttpProblemError`, sem código de domínio novo). Conta `INACTIVE` continua respondendo até o token expirar, como no ADR-012. `memberId` e `role` vêm do token, que é o que autoriza as rotas; `email` vem do banco; `fullName` vem de `PeopleManagementFacade.findMemberByUserId` (`null` quando a conta não tem membro vinculado). Somente leitura: não grava auditoria nem exige `X-Idempotency-Key`.
+
+#### GetCurrentUserInput `«DTO»`
+
+* `+ actorUserId: string`
+Identificador do usuário do token verificado.
+* `+ actorMemberId: string | null`
+`memberId` do token (ou `null`).
+* `+ actorRole: UserRole`
+Perfil do token.
+* `+ tokenExpiresAt: datetime`
+Instante de expiração do token (*claim* `exp`).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetCurrentUserOutput `«DTO»`
+
+* `+ userId: string`
+Identificador do usuário autenticado.
+* `+ memberId: string | null`
+Identificador do `Member` vinculado, quando existente.
+* `+ email: string`
+E-mail atual da conta.
+* `+ fullName: string | null`
+Nome completo do membro vinculado, ou `null` sem vínculo.
+* `+ role: UserRole`
+Perfil do usuário autenticado.
+* `+ expiresAt: datetime`
+Instante em que a sessão expira (ISO-8601 UTC, ADR-017).
 
 ## 4.6 Bounded Context: Academic Catalog
 Contexto delimitado responsável pela estrutura pedagógica da instituição: cursos, matriz curricular de disciplinas, pré-requisitos, turmas ofertadas, alocação docente e controle de vagas.
@@ -5005,6 +5369,8 @@ Captura de forma exclusiva o próximo job elegível (`PENDING` ou `PROCESSING` r
 Persiste o progresso e o cursor do último lote de 250 registros processado no PostgreSQL para retomada segura em caso de falha/reinício.
 * `+ findExpiredCompletedReports(referenceDate: datetime, limit: number): Promise<Report[]>`
 Lista relatórios com status `COMPLETED` cujo `expiresAt` já foi ultrapassado em relação a `referenceDate` para a rotina noturna às 02h00.
+* `+ findPage(criteria: ReportPageCriteria): Promise<ReportPage>`
+Página de relatórios filtrada por solicitante (`requestedById`, ausente = todos), `status`, `type` e `format`, ordenada por `createdAt` decrescente com `reportId` decrescente como desempate, com o `total` filtrado (ADR-020).
 * `+ create(report: Report, idempotencyKey: string, auditMetadata: ReportAuditMetadata): Promise<Report>`
 Persiste a solicitação inicial do relatório (`toSnapshot()`, status `PENDING`) com `idempotencyKey` única e registra o evento de auditoria.
 * `+ save(report: Report, auditMetadata?: ReportAuditMetadata): Promise<void>`
@@ -5029,6 +5395,8 @@ Executa transação com `SELECT ... FOR UPDATE SKIP LOCKED` em `report_jobs` par
 Atualiza `last_processed_cursor`, `processed_rows` e `updated_at` em `report_jobs` após cada lote de 250 registros.
 * `+ findExpiredCompletedReports(referenceDate: datetime, limit: number): Promise<Report[]>`
 Consulta `report_jobs` com `status = 'COMPLETED'` e `expires_at <= referenceDate` limitado por `limit`, reidratando via `Report.with(snapshot)`.
+* `+ findPage(criteria: ReportPageCriteria): Promise<ReportPage>`
+Consulta `report_jobs` com os filtros recebidos usando `idx_report_jobs_requested_by` (com solicitante) ou `idx_report_jobs_created_at` (sem solicitante), mais um `COUNT(*)` com os mesmos filtros para o `total`.
 * `+ create(report: Report, idempotencyKey: string, auditMetadata: ReportAuditMetadata): Promise<Report>`
 Insere o snapshot do relatório (`report.toSnapshot()`) em `report_jobs` (tratando violação `23505` de `idempotency_key` retornando o registro existente) e registra o evento de auditoria.
 * `+ save(report: Report, auditMetadata?: ReportAuditMetadata): Promise<void>`
@@ -5206,6 +5574,36 @@ Nome do arquivo (`<type>-<reportId>.csv` ou `.pdf`).
 Conteúdo binário.
 * `+ sizeBytes: number`
 Tamanho em bytes.
+
+### 4.7.19 ListReportsService `«Application Service»`
+
+#### Atributos
+
+* `- reportRepository: ReportRepository`
+Repositório interno de relatórios.
+
+#### Métodos
+
+* `+ execute(input: ListReportsInput): Promise<ListReportsOutput>`
+Lista os relatórios visíveis ao ator (`GET /api/v1/reports`). `COORDINATOR` vê todos; `ADMINISTRATIVE_STAFF` e `TEACHER` veem só os que solicitaram (`requestedById = actorMemberId`); ator sem `memberId` recebe página vazia (`total = 0`); `STUDENT` recebe `403 FORBIDDEN`. Mesma regra de acesso de `GET /api/v1/reports/:reportId`. Não gera URL de download: o arquivo continua saindo só por `DownloadReportService`.
+
+#### ReportPageCriteria `«DTO»`
+
+* `+ page: number` (a partir de 1), `+ limit: number` (1 a 100), `+ requestedById?: string`, `+ status?: ReportStatus`, `+ type?: ReportType`, `+ format?: ReportFormat`
+
+#### ReportPage `«DTO»`
+
+* `+ items: ReportSummary[]`: `reportId`, `type`, `format`, `status`, `progressPercentage`, `parameters`, `fileSizeBytes`, `errorMessage`, `requestedById`, `createdAt`, `completedAt`, `expiresAt` (sem `fileUrl` nem `lastProcessedCursor`).
+* `+ total: number`: total de relatórios que atendem aos filtros, independente da página.
+
+#### ListReportsInput `«DTO»`
+
+* `+ page: number`, `+ limit: number`, `+ status?: ReportStatus`, `+ type?: ReportType`, `+ format?: ReportFormat`
+* `+ actorUserId: string`, `+ actorMemberId: string | null`, `+ actorRole: UserRole`, `+ correlationId: string`
+
+#### ListReportsOutput `«DTO»`
+
+* `+ items: ReportSummary[]`, `+ page: number`, `+ limit: number`, `+ total: number`
 
 ## 4.8 Infraestrutura Compartilhada
 
@@ -5445,6 +5843,8 @@ Valida perfil × finalidade, `contentType`, extensão e tamanho declarado (Seç�
 Na ordem: reserva inexistente → `404 FILE_UPLOAD_NOT_FOUND`; outro dono → `403 FORBIDDEN`; outra finalidade → `422 FILE_UPLOAD_PURPOSE_MISMATCH`; já `ATTACHED` ou `RELEASED` → `409 FILE_UPLOAD_ALREADY_USED`. Depois confere o objeto (`getObjectMetadata`): sem objeto e reserva vencida → apaga a reserva e lança `410 FILE_UPLOAD_EXPIRED` com uma reserva nova (mesma finalidade, nome, tipo e tamanho); sem objeto e reserva válida → `422 FILE_UPLOAD_NOT_UPLOADED`; objeto com tipo diferente ou tamanho acima do limite → `422 FILE_UPLOAD_INVALID_CONTENT`. Se o objeto chegou dentro do prazo, o consumo vale mesmo que a reserva tenha vencido depois. No sucesso, grava `ATTACHED`, `sizeBytes`, `attachedAt` e `expiresAt = null` na transação recebida (ADR-016).
 * `+ releaseFile(input: ReleaseFileInput): Promise<ReleaseFileOutput>`
 Marca um arquivo `ATTACHED` como `RELEASED` na transação recebida. Arquivo inexistente ou já `RELEASED` não é erro (`released: false`).
+* `+ findAttachedFiles(input: FindAttachedFilesInput): Promise<FindAttachedFilesOutput>`
+Devolve nome original, tipo e tamanho dos arquivos `ATTACHED` da lista (até 100 IDs), para o detalhe da aula mostrar os materiais (ADR-031). IDs inexistentes ou não `ATTACHED` ficam de fora, sem erro. Somente leitura.
 * `+ purgeExpiredUploads(input: PurgeExpiredUploadsInput): Promise<PurgeExpiredUploadsOutput>`
 Executado pelo job de limpeza a cada 5 minutos, em lotes. Apaga o objeto no S3 (`deleteObject`) e depois o registro (`DELETE`) de: reservas `PENDING` vencidas; reservas `PENDING` cujo arquivo chegou mas não foram consumidas em 24 horas; arquivos `RELEASED`. Falha no S3 mantém o registro para a próxima rodada.
 
@@ -5518,6 +5918,18 @@ Transação do contexto consumidor (ADR-016).
 * `+ released: boolean`
 `true` se o arquivo estava `ATTACHED` e passou a `RELEASED`.
 
+#### FindAttachedFilesInput `«DTO»`
+
+* `+ fileIds: string[]`
+De 1 a 100 identificadores de arquivo.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### FindAttachedFilesOutput `«DTO»`
+
+* `+ files: ConsumedFile[]`
+Um item por arquivo `ATTACHED` encontrado (`fileId`, `objectKey`, `originalFileName`, `contentType`, `sizeBytes`), em qualquer ordem.
+
 #### PurgeExpiredUploadsInput `«DTO»`
 
 * `+ now: datetime`
@@ -5546,6 +5958,8 @@ Busca a reserva criada com a chave.
 Grava a mudança de status.
 * `+ delete(fileId: string, transaction?: TransactionContext): Promise<void>`
 Apaga o registro.
+* `+ findManyByIds(fileIds: string[]): Promise<FileUploadProps[]>`
+Busca vários registros pela chave primária (usado em `findAttachedFiles`).
 * `+ findPurgeable(now: datetime, limit: number): Promise<FileUploadProps[]>`
 Lista os registros que o job deve apagar (regras de `purgeExpiredUploads`).
 
@@ -5614,14 +6028,33 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
   * Caso a matrícula já esteja `ACTIVE`, os registros futuros de frequência (`Attendance`) do aluno são ajustados para refletir apenas as aulas das disciplinas vigentes.
 
 ### Operação: Trancar Matrícula (`Enrollment.lock`)
-* **Atores Autorizados:** `STUDENT` (apenas a própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR` (direto ou aprovando a solicitação do aluno, ADR-030)
 * **Pré-condições (Restrições):**
   * A matrícula deve estar no estado `ACTIVE`.
-  * Se acionada por `STUDENT`, o `memberId` autenticado deve ser o titular (`studentId`) da matrícula.
 * **Pós-condições (Garantias):**
   * O status da matrícula transita para `LOCKED` e `statusReason` armazena o motivo opcional informado.
   * A vaga ocupada pelo aluno na `ClassroomGroup` é liberada (`enrolledCount - 1`, `version + 1`).
   * O evento `EnrollmentLocked` é registrado na trilha de auditoria.
+
+### Operação: Solicitar ou Desistir do Trancamento (`Enrollment.requestLock` / `cancelLockRequest`)
+* **Atores Autorizados:** `STUDENT` (apenas a própria matrícula)
+* **Pré-condições (Restrições):**
+  * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
+  * O `memberId` autenticado deve ser o titular (`studentId`) da matrícula.
+  * Pedir: matrícula `ACTIVE`, sem pedido `PENDING`, `reason` com 3 a 500 caracteres após `trim`.
+  * Desistir: existe pedido `PENDING`.
+* **Pós-condições (Garantias):**
+  * Pedir: `lockRequest` da matrícula passa a `PENDING` com motivo e data; grava `EnrollmentLockRequested`. A matrícula e a vaga não mudam.
+  * Desistir: `lockRequest` passa a `CANCELED`; grava `EnrollmentLockRequestCanceled`.
+
+### Operação: Aprovar ou Reprovar Pedido de Trancamento (`Enrollment.approveLockRequest` / `rejectLockRequest`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * A matrícula tem pedido `PENDING` (o que garante que ela está `ACTIVE`).
+  * Na reprovação, `response` é obrigatório.
+* **Pós-condições (Garantias):**
+  * Aprovação: pedido `APPROVED`, matrícula `LOCKED` com `statusReason = reason` do pedido e vaga liberada, tudo na mesma transação, com `EnrollmentLockRequestApproved` e `EnrollmentLocked` na auditoria.
+  * Reprovação: pedido `REJECTED` com o parecer e `EnrollmentLockRequestRejected` na auditoria; a matrícula continua `ACTIVE`.
 
 ### Operação: Reativar Matrícula (`Enrollment.reactivate`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
@@ -6057,6 +6490,22 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
   * `PENDING` → `COMPLETED` ou `PENDING` → `EXPIRED` (deve passar por `PROCESSING` e `COMPLETED`).
   * `EXPIRED` → qualquer outro estado (arquivo expirado é definitivo; exige nova solicitação de relatório).
 
+## 6.7 Ciclo de Vida do Pedido de Trancamento (EnrollmentLockRequestStatus)
+
+O pedido fica na própria matrícula (`Enrollment.lockRequest`, ADR-030); `null` significa que o aluno nunca pediu.
+
+* **Estados Válidos:** `PENDING`, `APPROVED`, `REJECTED`, `CANCELED`.
+* **Estado Inicial:** `PENDING` (ao pedir).
+* **Estados Terminais:** `APPROVED`, `REJECTED`, `CANCELED`. Um novo pedido, com a matrícula `ACTIVE`, substitui o terminal anterior.
+* **Transições Permitidas:**
+  * `PENDING` → `APPROVED`: Aprovação pela secretaria ou coordenação (tranca a matrícula e libera a vaga na mesma transação), ou trancamento direto (`PATCH .../lock`) enquanto o pedido estava pendente.
+  * `PENDING` → `REJECTED`: Reprovação com parecer (`response`); a matrícula continua `ACTIVE`.
+  * `PENDING` → `CANCELED`: Desistência do aluno, ou cancelamento/encerramento da matrícula (`cancel`, `complete`, `fail`) com o pedido pendente.
+* **Invariante:** pedido `PENDING` só existe em matrícula `ACTIVE` (`chk_enrollments_lock_request_pending_active` no `02`).
+* **Transições Proibidas (Inválidas):**
+  * Qualquer decisão ou desistência sem pedido `PENDING` (`409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`).
+  * Novo pedido com outro `PENDING` aberto (`409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING`) ou com a matrícula fora de `ACTIVE`.
+
 ---
 # 7. Desenho Arquitetural
 
@@ -6145,9 +6594,9 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 
 | Consumidor ↓ / Provedor → | Enrollments | Lessons | Attendance Tracking | People Management | IAM | Academic Catalog | Infra (S3 e uploads) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Enrollments** | · | 1 | 1 | 2 | · | 4 | · |
-| **Lessons** | 2 | · | 2 | 1 | · | 2 | 3 |
-| **Attendance Tracking** | 1 | 2 | · | · | · | 2 | 1 |
+| **Enrollments** | · | 1 | 1 | 3 | · | 4 | · |
+| **Lessons** | 2 | · | 2 | 1 | · | 2 | 4 |
+| **Attendance Tracking** | 1 | 2 | · | 1 | · | 2 | 1 |
 | **People Management** | · | 1 | · | · | 4 | · | · |
 | **IAM** | · | · | · | 1 | · | · | · |
 | **Academic Catalog** | 2 | 2 | · | 1 | · | · | · |
@@ -6177,16 +6626,17 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 | People Management | `PeopleManagementFacade.validateMemberForEnrollment` | Enrollments: `CreateEnrollmentService` | `IT-FAC-08`, `E2E-02` |
 |  | `PeopleManagementFacade.validateStudentMembership` | Enrollments: `GetEnrollmentService` | `IT-SEC-02` |
 |  | `PeopleManagementFacade.validateTeacherForAssignment` | Lessons: `ScheduleLessonService`<br>Academic Catalog: `OfferClassroomSubjectService`, `AssignClassroomTeacherService` | `IT-FAC-11` |
-|  | `PeopleManagementFacade.findMemberByUserId` | IAM: `AuthenticateUserService` | `IT-FAC-19` |
+|  | `PeopleManagementFacade.findMemberByUserId` | IAM: `AuthenticateUserService`, `GetCurrentUserService` | `IT-FAC-19`, `IT-IAM-02` |
 |  | `PeopleManagementFacade.validateRequesterScope` | Reports: `RequestReportService` | `IT-FAC-22` |
 |  | `PeopleManagementFacade.getMembersForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
+|  | `PeopleManagementFacade.getMemberContacts` | Enrollments: `ListEnrollmentsService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`, `ListAbsenceJustificationsService` | `IT-FAC-27` |
 | IAM | `IamFacade.validateUserForMemberLink` | People Management: `RegisterMemberService`, `LinkUserToMemberService` | `IT-FAC-17` |
 |  | `IamFacade.syncMemberEmail` | People Management: `UpdateMemberDetailsService` | `IT-FAC-18` |
 |  | `IamFacade.revokeUserAccessForMember` | People Management: `InactivateMemberService` | `IT-FAC-05` |
 |  | `IamFacade.restoreUserAccessForMember` | People Management: `ReactivateMemberService` | `IT-FAC-05` |
 | Academic Catalog | `AcademicCatalogFacade.validateEnrollmentSelection` | Enrollments: `CreateEnrollmentService`, `AddEnrollmentSubjectService` | `IT-FAC-06`, `E2E-02` |
 |  | `AcademicCatalogFacade.reserveClassroomSeat` | Enrollments: `ActivateEnrollmentService`, `ReactivateEnrollmentService` | `IT-FAC-01`, `IT-FAC-10`, `CONC-01` |
-|  | `AcademicCatalogFacade.releaseClassroomSeat` | Enrollments: `LockEnrollmentService`, `CancelEnrollmentService` | `IT-FAC-02`, `E2E-03` |
+|  | `AcademicCatalogFacade.releaseClassroomSeat` | Enrollments: `LockEnrollmentService`, `CancelEnrollmentService`, `ApproveEnrollmentLockRequestService` | `IT-FAC-02`, `IT-ENR-01`, `E2E-03` |
 |  | `AcademicCatalogFacade.getTermMinimumRequirements` | Enrollments: `RemoveEnrollmentSubjectService` | `IT-FAC-07` |
 |  | `AcademicCatalogFacade.validateClassroomAndSubjectForLesson` | Lessons: `ScheduleLessonService` | `IT-FAC-11`, `CONC-04` |
 |  | `AcademicCatalogFacade.getAttendanceMinimumThreshold` | Attendance Tracking: `GetStudentAttendanceSummaryService` | `IT-FAC-16` |
@@ -6195,12 +6645,13 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 | Infraestrutura (S3) | `FileUploadFacade.reserveUpload` | — (rota `POST /api/v1/files/upload-requests`, Seção 4.8.5) | `IT-FILE-01` |
 | | `FileUploadFacade.consumeUpload` | Lessons: `AttachLessonMaterialService`<br>Attendance Tracking: `RequestAbsenceJustificationService` | `IT-FILE-02`, `IT-FAC-15`, `IT-FAC-26` |
 | | `FileUploadFacade.releaseFile` | Lessons: `RemoveLessonMaterialService` | `IT-FAC-26` |
+| | `FileUploadFacade.findAttachedFiles` | Lessons: `GetLessonDetailsService` | `IT-FAC-28`, `IT-LES-01` |
 | | `FileUploadFacade.purgeExpiredUploads` | — (job de limpeza a cada 5 minutos) | `IT-FILE-03` |
 | | `ObjectStorageFacade.createUploadForm` | Infraestrutura: `FileUploadFacade` | `IT-FILE-01` |
 | | `ObjectStorageFacade.getObjectMetadata` | Infraestrutura: `FileUploadFacade`<br>Reports: `CompleteOrFailReportService` | `IT-FILE-02`, `IT-FAC-23` |
 | | `ObjectStorageFacade.putObject` | Reports: `ProcessReportJobService` | `IT-FAC-23`, `IT-REP-02` |
 | | `ObjectStorageFacade.getObject` | Reports: `ProcessReportJobService` | `IT-FAC-23`, `IT-REP-02` |
-| | `ObjectStorageFacade.createDownloadUrl` | Lessons: `GetLessonDetailsService`<br>Reports: `DownloadReportService` | `IT-FAC-22`, `IT-FAC-26`, `IT-SEC-03` |
+| | `ObjectStorageFacade.createDownloadUrl` | Lessons: `GetLessonDetailsService`<br>Reports: `DownloadReportService` | `IT-FAC-22`, `IT-FAC-26`, `IT-LES-01`, `IT-SEC-03` |
 | | `ObjectStorageFacade.deleteObject` | Infraestrutura: `FileUploadFacade`<br>Reports: `ProcessReportJobService`, `ExpireReportService` | `IT-FILE-03`, `IT-REP-03` |
 
 **Onde está cada contrato e cada *stub*:**
@@ -6349,7 +6800,7 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 
 ### ADR-018: `MemberSummary` com Perfil Único (antiga B7)
 * **Contexto:** O 01 citava `MemberSummary` sem defini-lo e mencionava "`role`/`roles`".
-* **Decisão:** `MemberSummary` = `{ memberId, userId, status, role }`, com um único `role` (`MemberAffiliationType`), definido na Seção 4.4.
+* **Decisão:** `MemberSummary` = `{ memberId, userId, fullName, status, role }`, com um único `role` (`MemberAffiliationType`), definido na Seção 4.4. (`fullName` incluído em 2026-12-07 para o nome exibido no frontend, ADR-028.)
 * **Consequências:** Enquanto *People Management* não existir, consumidores usam um *stub* tipado com essa forma (`src/test-support/stub-people-management-facade.ts`).
 
 ### ADR-019: Credenciais de Conta Inativa São Imutáveis (antiga B3)
@@ -6391,3 +6842,33 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 * **Contexto:** O upload vai do navegador direto ao bucket (ADR-025), então o bucket precisa aceitar chamadas da origem do frontend, e o desenvolvimento local precisa de um S3 sem conta na AWS.
 * **Decisão:** Em desenvolvimento e nos testes de integração, o *Object Storage* é o MinIO do `docker-compose.yaml` na raiz do repositório `singular` (`http://localhost:9000`, *path-style*). Em produção, Amazon S3. O código usa só a API S3, configurada por `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_TEST_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` e `S3_FORCE_PATH_STYLE`. O CORS do bucket libera apenas `POST` e apenas a origem do frontend (o mesmo valor de `CORS_ORIGINS` do backend); regra completa na Seção 4.8.
 * **Consequências:** O `docker-compose.yaml` define `MINIO_API_CORS_ALLOW_ORIGIN` com a origem do frontend. O MinIO comunitário não tem CORS por bucket, então em desenvolvimento só a origem é restrita; a restrição de método vale no S3 de produção, e a política assinada do formulário continua limitando chave, tipo, tamanho e validade em qualquer ambiente. Mudar a origem do frontend exige mudar `CORS_ORIGINS` e o CORS do bucket juntos.
+
+### ADR-027: Stack e Estrutura de Pastas do Frontend (`singular/web`)
+* **Contexto:** O ADR-001 escolheu React para o SPA, mas não fixava *build*, estilo, bibliotecas permitidas nem estrutura de pastas, e o `singular/web` já tinha dependências instaladas sem decisão registrada.
+* **Decisão:** React + Vite + TypeScript estrito. Estilo com **Tailwind CSS** (tokens da paleta em `@theme`) e ícones **lucide-react**; roteamento com **react-router**, HTTP com **axios** e validação com **zod**. Nenhuma biblioteca de componentes ou de UI (nada de MUI, Chakra, Ant, shadcn, Radix, Headless UI): o design system é próprio, em `src/design-system/`. Gerenciamento de formulário e cache de requisições sem biblioteca (sai `react-hook-form`, `@hookform/resolvers` e `@tanstack/react-query`). A estrutura de pastas é a da Seção 3 do `05-frontend-spec.md`. Mensagens de erro em `pt-BR` saem de um *mapper* `code → mensagem` no frontend; a API continua em inglês.
+* **Consequências:** Adicionar dependência no `singular/web` exige pedido explícito, como no backend. Todo componente usa só os tokens da paleta (`05`, Seção 11). Código de erro novo no `01` exige entrada nova no *mapper* do frontend.
+
+### ADR-028: Rota `GET /api/v1/auth/me` para Restaurar a Sessão do SPA
+* **Contexto:** O cookie de sessão é `HttpOnly` (ADR-012), então o SPA não lê o token. Depois de recarregar a página, ele não sabia quem estava logado nem qual menu mostrar, e mudar a resposta do login não resolvia.
+* **Decisão:** `GET /api/v1/auth/me` devolve `{ expiresAt, user: { userId, memberId, fullName, email, role } }` a partir do token verificado em memória, lendo o `email` da conta e o `fullName` do membro por `PeopleManagementFacade.findMemberByUserId` (`GetCurrentUserService`, Seção 4.5.20). O contrato do login não muda. Sem cookie válido, `401 UNAUTHORIZED`.
+* **Consequências:** O frontend chama `/auth/me` ao iniciar e trata `401` como "não logado". Inativação e troca de senha continuam valendo só no próximo login (ADR-012): `/auth/me` responde `200` até o token expirar.
+
+### ADR-029: Contato do Aluno nas Listagens via `PeopleManagementFacade.getMemberContacts`
+* **Contexto:** As listagens de matrículas (inclusive pedidos de trancamento), frequência e justificativas devolviam só `studentId`/`memberId`. A tela precisa de nome, e-mail e telefone para diferenciar alunos, e o único método em lote (`getMembersForReport`) é do *worker* de relatórios: não tem sessão, devolve o `MemberProps` inteiro com mascaramento e mudar o retorno dele afetaria o relatório.
+* **Decisão:** Nova costura `PeopleManagementFacade.getMemberContacts({ memberIds, correlationId })` (Seção 4.4.14), com até 100 IDs, devolvendo `MemberContact` (`memberId`, `fullName`, `email`, `phone` formatado como `+55 (19) 9 9999-8888`). Consumidores: `ListEnrollmentsService` (que também serve a aba de trancamentos da Caixa de Entrada), `GetStudentAttendanceSummaryService` e `ListAbsenceJustificationsService`, que chamam uma vez por página e devolvem `student` em cada item da API. O frontend não busca nomes em outra rota.
+* **Consequências:** Uma consulta extra por página (pela chave primária de `members`). Membro não encontrado vira `student: null` e não derruba a listagem. Nenhum dado sensível (CPF, CNPJ, endereço) sai por essa costura. Teste de costura `IT-FAC-27`.
+
+### ADR-030: Trancamento Pedido pelo Aluno Passa por Aprovação (Caixa de Entrada)
+* **Contexto:** O aluno podia trancar a própria matrícula direto (`PATCH /api/v1/enrollments/:enrollmentId/lock`), mas a instituição quer que o pedido seja avaliado, como já acontece com a justificativa de falta. A Caixa de Entrada precisa aceitar vários tipos de solicitação.
+* **Decisão:** O pedido de trancamento é um estado da própria matrícula: colunas `lock_request_status`, `lock_request_reason`, `lock_request_response`, `lock_requested_at`, `lock_request_decided_at` e `lock_request_decided_by_id` em `enrollments` (valor `EnrollmentLockRequest`, Seção 4.1.21; ciclo na Seção 6.7), sem tabela própria. Rotas: `POST /api/v1/enrollments/:enrollmentId/lock-request` e `PATCH .../lock-request/cancel` (aluno titular), `PATCH .../lock-request/approve` e `.../reject` (secretaria e coordenação). A fila é `GET /api/v1/enrollments?lockRequestStatus=PENDING`. A aprovação tranca a matrícula e libera a vaga na mesma transação. `STUDENT` deixa de acessar `PATCH .../lock`. A Caixa de Entrada é uma tela do frontend com um registro de tipos de solicitação (`05` Seção 5.5.8): cada tipo aponta a listagem e as rotas de decisão do próprio contexto; não há rota agregadora entre contextos no backend.
+* **Consequências:** A matrícula guarda só o último pedido; o histórico fica em `enrollment_events` (eventos `EnrollmentLockRequested`, `...Canceled`, `...Approved`, `...Rejected`). Um pedido por matrícula por vez sai de graça (uma linha por matrícula), e a regra "pendente só em matrícula ativa" é um `CHECK` no banco. Trancamento direto com pedido pendente aprova o pedido; cancelamento ou encerramento o cancela. Se um dia o pedido precisar de anexos ou de vários pedidos simultâneos, ele vira tabela própria. Um novo tipo de solicitação entra como listagem do próprio contexto e uma entrada nova no registro da Caixa de Entrada.
+
+### ADR-031: Sala na Aula e Detalhe da Aula com URLs dos Materiais
+* **Contexto:** A tela "Materiais Didáticos" precisa baixar os arquivos da aula (pode haver vários), e o `03` não tinha rota de detalhe. O modelo também mostra a sala ("Laboratório 9"), que não existia em nenhum spec.
+* **Decisão:** A sala é da aula (`lessons.room`, opcional, até 60 caracteres), porque muda ao longo do período; é informada ao agendar e pode ser trocada em `PUT /api/v1/lessons/:lessonId` enquanto a aula está `SCHEDULED`. Nova rota `GET /api/v1/lessons/:lessonId` (`GetLessonDetailsService`) devolve a aula e `materials`, um item por arquivo com nome, tipo, tamanho e URL pré-assinada de 15 minutos. Nome, tipo e tamanho vêm da nova costura `FileUploadFacade.findAttachedFiles`.
+* **Consequências:** Cada abertura do detalhe gera URLs novas; o frontend pede de novo em vez de guardar URL vencida. A listagem `GET /api/v1/lessons` continua sem URLs (só `fileIds`), para não assinar arquivos que ninguém vai baixar. Trocar só a sala não revalida conflito de horário: duas aulas podem ter a mesma sala no mesmo horário, e isso não é validado nesta versão.
+
+### ADR-032: Testes E2E do Frontend com Playwright
+* **Contexto:** Os fluxos críticos do SPA (login por perfil, matrícula, chamada, justificativa, trancamento, Caixa de Entrada, upload) eram verificados só manualmente.
+* **Decisão:** Testes E2E de navegador com Playwright (`@playwright/test`, dependência só de desenvolvimento em `singular/web`), cenários `E2E-WEB-*` no `04`, Seção 6. Rodam contra o backend real (`singular/core`) com banco efêmero e MinIO do `docker-compose.yaml`, usando dados semeados por perfil. Seletores por papel e rótulo acessível (`getByRole`, `getByLabel`), nunca por classe CSS.
+* **Consequências:** O ADR-027 continua valendo para dependências de produção; Playwright fica só em `devDependencies`. A suíte roda no CI depois dos testes de API e com `--trace off` por padrão (trace só ao depurar).

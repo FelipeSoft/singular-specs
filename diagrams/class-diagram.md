@@ -33,6 +33,7 @@ classDiagram
         +string[] subjectIds
         +number sortKey
         +string statusReason
+        +EnrollmentLockRequest lockRequest
         +datetime createdAt
         +datetime updatedAt
     }
@@ -60,6 +61,10 @@ classDiagram
         +reactivate() void
         +complete() void
         +fail() void
+        +requestLock(reason, requestedAt) void
+        +cancelLockRequest(actorMemberId) void
+        +approveLockRequest(decidedById, response) void
+        +rejectLockRequest(decidedById, response) void
         +toSnapshot() EnrollmentProps
     }
 
@@ -70,6 +75,7 @@ classDiagram
         +findCompletedSubjectIdsByStudent(studentId) string[]
         +findManyByStudentId(studentId, page, pageSize) any
         +findActiveByClassroomAndSubject(classroomGroupId, subjectId) Enrollment[]
+        +findPage(criteria) EnrollmentPage
         +create(enrollment, auditMetadata) Enrollment
         +save(enrollment, auditMetadata) void
     }
@@ -82,6 +88,7 @@ classDiagram
         +findCompletedSubjectIdsByStudent(studentId) string[]
         +findManyByStudentId(studentId, page, pageSize) any
         +findActiveByClassroomAndSubject(classroomGroupId, subjectId) Enrollment[]
+        +findPage(criteria) EnrollmentPage
         +create(enrollment, auditMetadata) Enrollment
         +save(enrollment, auditMetadata) void
     }
@@ -173,6 +180,52 @@ classDiagram
         +classroomOrCourseUnavailable(classroomGroupId) EnrollmentsDomainError
         +subjectsValidationFailed(reasons) EnrollmentsDomainError
         +closurePrerequisitesNotMet(reasons) EnrollmentsDomainError
+        +lockRequestAlreadyPending(enrollmentId) EnrollmentsDomainError
+        +lockRequestNotPending(enrollmentId, currentStatus) EnrollmentsDomainError
+    }
+
+    class ListEnrollmentsService {
+        -EnrollmentRepository enrollmentRepository
+        -any peopleManagementFacade
+        +execute(input) ListEnrollmentsOutput
+    }
+
+    class EnrollmentLockRequestStatus {
+        PENDING
+        APPROVED
+        REJECTED
+        CANCELED
+    }
+
+    class EnrollmentLockRequest {
+        <<value object>>
+        +EnrollmentLockRequestStatus status
+        +string reason
+        +string response
+        +datetime requestedAt
+        +datetime decidedAt
+        +string decidedById
+    }
+
+    class RequestEnrollmentLockService {
+        -EnrollmentRepository enrollmentRepository
+        +execute(input) EnrollmentLockRequestOutput
+    }
+
+    class CancelEnrollmentLockRequestService {
+        -EnrollmentRepository enrollmentRepository
+        +execute(input) EnrollmentLockRequestOutput
+    }
+
+    class ApproveEnrollmentLockRequestService {
+        -any academicCatalogFacade
+        -EnrollmentRepository enrollmentRepository
+        +execute(input) EnrollmentLockRequestOutput
+    }
+
+    class RejectEnrollmentLockRequestService {
+        -EnrollmentRepository enrollmentRepository
+        +execute(input) EnrollmentLockRequestOutput
     }
 
     Enrollment --> EnrollmentProps : composes
@@ -202,6 +255,17 @@ classDiagram
     CancelEnrollmentService ..> EnrollmentsDomainError : throws
     ConcludeEnrollmentService ..> EnrollmentsDomainError : throws
     GetEnrollmentService ..> EnrollmentsDomainError : throws
+    ListEnrollmentsService --> EnrollmentRepository : reads
+    EnrollmentProps --> EnrollmentLockRequest : lockRequest
+    EnrollmentLockRequest --> EnrollmentLockRequestStatus : uses
+    RequestEnrollmentLockService --> EnrollmentRepository : persists
+    CancelEnrollmentLockRequestService --> EnrollmentRepository : persists
+    ApproveEnrollmentLockRequestService --> EnrollmentRepository : persists
+    RejectEnrollmentLockRequestService --> EnrollmentRepository : persists
+    RequestEnrollmentLockService ..> EnrollmentsDomainError : throws
+    CancelEnrollmentLockRequestService ..> EnrollmentsDomainError : throws
+    ApproveEnrollmentLockRequestService ..> EnrollmentsDomainError : throws
+    RejectEnrollmentLockRequestService ..> EnrollmentsDomainError : throws
 ```
 
 ## 2. Bounded Context: Lessons
@@ -227,6 +291,7 @@ classDiagram
         +time startTime
         +time endTime
         +int lessonDurationMinutes
+        +string room
         +string[] fileIds
         +datetime createdAt
         +datetime updatedAt
@@ -241,6 +306,7 @@ classDiagram
         +time startTime
         +time endTime
         +int lessonDurationMinutes
+        +string room
     }
 
     class Lesson {
@@ -250,6 +316,7 @@ classDiagram
         +teach(content, referenceDate) void
         +addFile(fileId) void
         +removeFile(fileId) void
+        +updateDetails(input) void
         +cancel(reason) void
         +toSnapshot() LessonProps
     }
@@ -319,8 +386,9 @@ classDiagram
     class GetLessonDetailsService {
         -any enrollmentsFacade
         -any storageFacade
+        -any fileUploadFacade
         -LessonRepository lessonRepository
-        +execute(input) any
+        +execute(input) GetLessonDetailsOutput
     }
 
     class ListTaughtLessonsHistoryService {
@@ -522,6 +590,7 @@ classDiagram
         -any enrollmentsFacade
         -any lessonsFacade
         -any attendanceQueryFacade
+        -any peopleManagementFacade
         -AttendanceRepository attendanceRepository
         +execute(input) any
     }
@@ -539,7 +608,14 @@ classDiagram
         -AbsenceJustificationRepository absenceJustificationRepository
         +findJustificationByIdempotencyKey(input) AbsenceJustificationProps
         +findJustificationForAttendance(input) AbsenceJustificationProps
+        +findJustificationPage(input) JustificationPage
         +calculateAttendancePercentage(input) any
+    }
+
+    class ListAbsenceJustificationsService {
+        -AttendanceQueryFacade attendanceQueryFacade
+        -any peopleManagementFacade
+        +execute(input) ListAbsenceJustificationsOutput
     }
 
     class AttendanceTrackingDomainError {
@@ -604,6 +680,7 @@ classDiagram
     class MemberProps {
         +string memberId
         +string userId
+        +string fullName
         +string cpf
         +string cnpj
         +string phoneCountryCode
@@ -626,6 +703,7 @@ classDiagram
 
     class CreateMemberInput {
         +string userId
+        +string fullName
         +string cpf
         +string cnpj
         +string phoneCountryCode
@@ -660,6 +738,7 @@ classDiagram
         +findByCnpj(cnpj) Member
         +findByEmail(email) Member
         +findByUserId(userId) Member
+        +findManyByIds(memberIds) Member[]
         +create(member, idempotencyKey, auditMetadata) Member
         +save(member, auditMetadata) void
     }
@@ -672,6 +751,7 @@ classDiagram
         +findByCnpj(cnpj) Member
         +findByEmail(email) Member
         +findByUserId(userId) Member
+        +findManyByIds(memberIds) Member[]
         +create(member, idempotencyKey, auditMetadata) Member
         +save(member, auditMetadata) void
     }
@@ -723,6 +803,7 @@ classDiagram
         +findMemberByUserId(userId, correlationId) any
         +validateRequesterScope(input) any
         +getMembersForReport(input) any
+        +getMemberContacts(input) GetMemberContactsOutput
     }
 
     class PeopleQueryFacade {
@@ -874,6 +955,12 @@ classDiagram
         +execute(input) ListUsersOutput
     }
 
+    class GetCurrentUserService {
+        -UserRepository userRepository
+        -any peopleManagementFacade
+        +execute(input) GetCurrentUserOutput
+    }
+
     class UserAccessPolicy {
         +assertCanCreate(actorRole, targetRole) void
         +assertCanChangeStatus(actorRole, targetRole) void
@@ -950,6 +1037,7 @@ classDiagram
     ActivateUserService ..> IamDomainError : throws
     ListUsersService --> UserRepository : reads page
     ListUsersService ..> UserAccessPolicy : checks
+    GetCurrentUserService --> UserRepository : reads
     CreateUserService ..> UserAccessPolicy : checks
     UpdateCredentialsService ..> UserAccessPolicy : checks
     InactivateUserService ..> UserAccessPolicy : checks
@@ -1243,6 +1331,7 @@ classDiagram
         +claimNextPendingJob(workerId) Report
         +updateCheckpoint(reportId, lastProcessedCursor, processedRows) void
         +findExpiredCompletedReports(referenceDate, limit) Report[]
+        +findPage(criteria) ReportPage
         +create(report, idempotencyKey, auditMetadata) Report
         +save(report, auditMetadata) void
     }
@@ -1254,6 +1343,7 @@ classDiagram
         +claimNextPendingJob(workerId) Report
         +updateCheckpoint(reportId, lastProcessedCursor, processedRows) void
         +findExpiredCompletedReports(referenceDate, limit) Report[]
+        +findPage(criteria) ReportPage
         +create(report, idempotencyKey, auditMetadata) Report
         +save(report, auditMetadata) void
     }
@@ -1285,6 +1375,11 @@ classDiagram
         -any storageFacade
         -ReportRepository reportRepository
         +execute(input) any
+    }
+
+    class ListReportsService {
+        -ReportRepository reportRepository
+        +execute(input) ListReportsOutput
     }
 
     class ExpireReportService {
@@ -1338,6 +1433,7 @@ classDiagram
     ProcessReportJobService --> ReportRepository : persists
     CompleteOrFailReportService --> ReportRepository : persists
     DownloadReportService --> ReportRepository : reads
+    ListReportsService --> ReportRepository : reads page
     ExpireReportService --> ReportRepository : persists
     RequestReportService --> ReportsQueryFacade : queries
     RequestReportService --> ReportRendererFacade : renders
@@ -1384,6 +1480,7 @@ classDiagram
         +reserveUpload(input) any
         +consumeUpload(input) ConsumedFile
         +releaseFile(input) any
+        +findAttachedFiles(input) FindAttachedFilesOutput
         +purgeExpiredUploads(input) any
     }
 
@@ -1425,6 +1522,7 @@ classDiagram
     FileUploadProps --> FileUploadPurpose : uses
     FileUploadProps --> FileUploadStatus : uses
     AttachLessonMaterialService --> FileUploadFacade : consumeUpload
+    GetLessonDetailsService --> FileUploadFacade : findAttachedFiles
     RemoveLessonMaterialService --> FileUploadFacade : releaseFile
     RequestAbsenceJustificationService --> FileUploadFacade : consumeUpload
     GetLessonDetailsService --> ObjectStorageFacade : createDownloadUrl

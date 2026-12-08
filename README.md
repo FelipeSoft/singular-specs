@@ -48,6 +48,7 @@ O `AGENTS.md` já diz ao agente qual é a estrutura oficial, o que reutilizar, o
 | [`specs/02-database-schema.md`](specs/02-database-schema.md) | DDL do PostgreSQL. |
 | [`specs/03-api-contracts.md`](specs/03-api-contracts.md) | Endpoints REST, payloads, erros e padrões globais (cookie, idempotência, paginação). |
 | [`specs/04-test-scenarios.md`](specs/04-test-scenarios.md) | Cenários de teste obrigatórios (`UT-*`, `IT-*`, `E2E-*`, `CONC-*`, `PERF-*`). |
+| [`specs/05-frontend-spec.md`](specs/05-frontend-spec.md) | Frontend (`singular/web`): guias de navegação por perfil, consumo da API, upload, design system e paleta de cores. Rascunho com pendências. |
 | [`database-schema.sql`](database-schema.sql) | Cópia gerada do SQL do `02` (não edite à mão). |
 | [`diagrams/`](diagrams/) | Diagramas Mermaid (mapa de costuras entre contextos, casos de uso, classes, ER, atividades). |
 | [`ai-guidelines/`](ai-guidelines/) | Fluxo para LLM via navegador e template de PR do repositório de código. |
@@ -83,4 +84,4 @@ O módulo `identity-access-management` já está implementado e é o **modelo** 
 node tools/specs-check.mjs --fix
 ```
 
-Ele regenera o `database-schema.sql` e acusa códigos de erro sem definição ou com status errado, Facades sem contrato, divergências entre a matriz de costuras e os contratos, IDs de teste inexistentes, constraints `UNIQUE` sem nome e perfis inválidos. Atualize também os diagramas afetados.
+Ele regenera o `database-schema.sql` e acusa códigos de erro sem definição ou com status errado, Facades sem contrato, divergências entre a matriz de costuras e os contratos, IDs de teste inexistentes, rotas e códigos citados no `05` que não existem no `03`/`01`, constraints `UNIQUE` sem nome e perfis inválidos. Atualize também os diagramas afetados.

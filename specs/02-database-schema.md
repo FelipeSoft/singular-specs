@@ -64,6 +64,13 @@ CREATE TYPE enrollment_status AS ENUM (
     'FAILED'
 );
 
+CREATE TYPE enrollment_lock_request_status AS ENUM (
+    'PENDING',
+    'APPROVED',
+    'REJECTED',
+    'CANCELED'
+);
+
 -- Lessons
 CREATE TYPE lesson_status AS ENUM (
     'SCHEDULED',
@@ -164,6 +171,7 @@ CREATE INDEX idx_iam_audit_events_user_id ON iam_audit_events (user_id, occurred
 CREATE TABLE members (
     member_id               UUID PRIMARY KEY, -- UUIDv7
     user_id                 UUID, -- Referência lógica ao BC IAM (sem FK cruzada)
+    full_name               VARCHAR(150) NOT NULL, -- Nome completo exibido nas telas
     cpf                     VARCHAR(11) NOT NULL, -- Normalizado sem máscara (11 dígitos)
     cnpj                    VARCHAR(14), -- Normalizado sem máscara (14 dígitos)
     phone_country_code      VARCHAR(5) NOT NULL,
@@ -311,16 +319,41 @@ CREATE TABLE enrollments (
     subject_ids         UUID[] NOT NULL DEFAULT '{}' CHECK (cardinality(subject_ids) > 0), -- Disciplinas cursadas na matrícula
     sort_key            INTEGER NOT NULL CHECK (sort_key >= 1),
     status_reason       TEXT,
+    -- Último pedido de trancamento do aluno (ADR-030); NULL = nunca pediu. Histórico em enrollment_events.
+    lock_request_status        enrollment_lock_request_status,
+    lock_request_reason        TEXT,
+    lock_request_response      TEXT, -- Parecer da secretaria/coordenação (obrigatório em REJECTED)
+    lock_requested_at          TIMESTAMPTZ,
+    lock_request_decided_at    TIMESTAMPTZ,
+    lock_request_decided_by_id UUID, -- Member que decidiu (ou o aluno, ao desistir)
     idempotency_key     UUID, -- ADR-009
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_enrollments_idempotency_key UNIQUE (idempotency_key)
+    CONSTRAINT uq_enrollments_idempotency_key UNIQUE (idempotency_key),
+    CONSTRAINT chk_enrollments_lock_request_fields CHECK (
+        (lock_request_status IS NULL) = (lock_requested_at IS NULL)
+        AND (lock_request_status IS NULL) = (lock_request_reason IS NULL)
+    ),
+    CONSTRAINT chk_enrollments_lock_request_decision CHECK (
+        lock_request_status IS NULL OR (lock_request_status = 'PENDING') = (lock_request_decided_at IS NULL)
+    ),
+    CONSTRAINT chk_enrollments_lock_request_reject_response CHECK (
+        lock_request_status IS DISTINCT FROM 'REJECTED' OR lock_request_response IS NOT NULL
+    ),
+    CONSTRAINT chk_enrollments_lock_request_pending_active CHECK (
+        lock_request_status IS DISTINCT FROM 'PENDING' OR status = 'ACTIVE'
+    )
 );
 
 -- Índices compostos para consultas paginadas e filtros frequentes
 CREATE INDEX idx_enrollments_student_sort_key ON enrollments (student_id, sort_key);
 CREATE INDEX idx_enrollments_classroom_status ON enrollments (classroom_group_id, status);
+-- Ordem da listagem GET /api/v1/enrollments (ADR-020)
+CREATE INDEX idx_enrollments_created_at ON enrollments (created_at DESC, enrollment_id DESC);
+-- Aba "Trancamentos" da Caixa de Entrada e filtro lockRequestStatus (ADR-030)
+CREATE INDEX idx_enrollments_lock_request ON enrollments (lock_request_status, lock_requested_at DESC, enrollment_id DESC)
+    WHERE lock_request_status IS NOT NULL;
 
 -- Impede matrícula duplicada ativa ou pendente para o mesmo aluno na mesma turma e período (sort_key)
 CREATE UNIQUE INDEX uq_enrollments_active_or_pending_per_term
@@ -331,7 +364,7 @@ CREATE UNIQUE INDEX uq_enrollments_active_or_pending_per_term
 CREATE TABLE enrollment_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7
     enrollment_id   UUID NOT NULL REFERENCES enrollments(enrollment_id) ON DELETE RESTRICT,
-    event_type      VARCHAR(60) NOT NULL, -- EnrollmentCreated, EnrollmentActivated, EnrollmentLocked, etc.
+    event_type      VARCHAR(60) NOT NULL, -- EnrollmentCreated, EnrollmentActivated, EnrollmentLocked, EnrollmentLockRequested, EnrollmentLockRequestApproved, etc.
     previous_status enrollment_status,
     new_status      enrollment_status NOT NULL,
     status_reason   TEXT,
@@ -361,6 +394,7 @@ CREATE TABLE lessons (
     start_time              TIME NOT NULL,
     end_time                TIME NOT NULL,
     lesson_duration_minutes INTEGER NOT NULL CHECK (lesson_duration_minutes > 0),
+    room                    VARCHAR(60), -- Sala da aula (ADR-031); pode mudar a cada aula
     file_ids                UUID[] NOT NULL DEFAULT '{}', -- Identificadores dos anexos no Object Storage (S3)
     idempotency_key         UUID, -- ADR-009
     deleted_at              TIMESTAMPTZ NULL, -- Remoção lógica (RemoveLessonService); listagens filtram deleted_at IS NULL
@@ -427,7 +461,8 @@ CREATE TABLE absence_justifications (
 );
 
 CREATE INDEX idx_absence_justifications_attendance ON absence_justifications (attendance_id, status);
-CREATE INDEX idx_absence_justifications_status ON absence_justifications (status, created_at);
+-- Fila de avaliação e listagem GET /api/v1/absence-justifications (ADR-020)
+CREATE INDEX idx_absence_justifications_status ON absence_justifications (status, created_at DESC, absence_justification_id DESC);
 
 -- Evita múltiplas justificativas PENDING ou APPROVED simultâneas para a mesma frequência
 CREATE UNIQUE INDEX uq_absence_justifications_active_per_attendance
@@ -492,7 +527,9 @@ CREATE INDEX idx_report_jobs_pending_queue ON report_jobs (created_at)
 CREATE INDEX idx_report_jobs_expires_at ON report_jobs (expires_at)
     WHERE status = 'COMPLETED';
 
-CREATE INDEX idx_report_jobs_requested_by ON report_jobs (requested_by_id, created_at DESC);
+-- Listagem paginada GET /api/v1/reports (ADR-020): por solicitante e, para COORDINATOR, de todos
+CREATE INDEX idx_report_jobs_requested_by ON report_jobs (requested_by_id, created_at DESC, report_id DESC);
+CREATE INDEX idx_report_jobs_created_at ON report_jobs (created_at DESC, report_id DESC);
 
 CREATE TABLE report_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7

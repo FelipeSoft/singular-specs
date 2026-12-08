@@ -28,7 +28,7 @@ flowchart LR
 
         subgraph Acesso ["Acesso, Usuários e Pessoas"]
             direction LR
-            UC_Auth(["Autenticar e Encerrar Sessão"])
+            UC_Auth(["Autenticar, Restaurar e Encerrar Sessão"])
             UC_UpdateCreds(["Atualizar Credenciais Próprias"])
             UC_ManageUsers(["Gerenciar Contas e Credenciais"])
             UC_ManageMembers(["Gerenciar Cadastros e Vínculos"])
@@ -45,6 +45,8 @@ flowchart LR
             UC_CreateEnroll(["Criar e Ativar Matrícula"])
             UC_EditEnrollSubjects(["Adicionar / Remover Disciplinas"])
             UC_LockEnroll(["Trancar / Reativar Matrícula"])
+            UC_RequestLock(["Solicitar / Desistir do Trancamento"])
+            UC_Inbox(["Caixa de Entrada: Avaliar Solicitações\n(vários tipos: trancamento, justificativa)"])
             UC_CancelEnroll(["Cancelar Matrícula"])
             UC_ConcludeEnroll(["Encerrar Matrícula"])
             UC_ViewEnroll(["Consultar Matrícula"])
@@ -70,7 +72,7 @@ flowchart LR
         subgraph Relatorios ["Relatórios e Automação"]
             direction LR
             UC_RequestReport(["Solicitar Relatório (CSV/PDF)"])
-            UC_DownloadReport(["Baixar Relatório Gerado"])
+            UC_DownloadReport(["Consultar e Baixar Relatórios"])
             UC_ProcessReport(["Processar em Lotes (Worker)"])
             UC_ExpireReport(["Expirar Relatórios (Noturno)"])
         end
@@ -84,7 +86,7 @@ flowchart LR
     AuthUser --> UC_UpdateCreds
 
     %% Conexões — Aluno
-    Student --> UC_LockEnroll
+    Student --> UC_RequestLock
     Student --> UC_ViewEnroll
     Student --> UC_ViewLesson
     Student --> UC_RequestJust
@@ -107,6 +109,7 @@ flowchart LR
     Staff --> UC_CreateEnroll
     Staff --> UC_EditEnrollSubjects
     Staff --> UC_LockEnroll
+    Staff --> UC_Inbox
     Staff --> UC_ViewEnroll
     Staff --> UC_RecordAtt
     Staff --> UC_RequestJust
@@ -121,6 +124,7 @@ flowchart LR
     Coord --> UC_CreateEnroll
     Coord --> UC_EditEnrollSubjects
     Coord --> UC_LockEnroll
+    Coord --> UC_Inbox
     Coord --> UC_CancelEnroll
     Coord --> UC_ConcludeEnroll
     Coord --> UC_ViewEnroll

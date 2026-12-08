@@ -40,6 +40,7 @@ erDiagram
     MEMBERS {
         uuid member_id PK
         uuid user_id UK
+        varchar full_name
         varchar cpf UK
         varchar cnpj UK
         varchar phone_country_code
@@ -159,6 +160,12 @@ erDiagram
         uuid_array subject_ids
         int sort_key
         text status_reason
+        enrollment_lock_request_status lock_request_status
+        text lock_request_reason
+        text lock_request_response
+        timestamptz lock_requested_at
+        timestamptz lock_request_decided_at
+        uuid lock_request_decided_by_id
         uuid idempotency_key UK
         timestamptz created_at
         timestamptz updated_at
@@ -196,6 +203,7 @@ erDiagram
         time start_time
         time end_time
         int lesson_duration_minutes
+        varchar room
         uuid_array file_ids
         uuid idempotency_key UK
         timestamptz deleted_at

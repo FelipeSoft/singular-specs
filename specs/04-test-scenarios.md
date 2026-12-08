@@ -22,6 +22,7 @@
   * [3.5 Fila e Checkpoints de Relatórios no PostgreSQL (ADR-006)](#35-fila-e-checkpoints-de-relatórios-no-postgresql-adr-006)
 * [4. Testes End-to-End (E2E — Fluxos Críticos de Ponta a Ponta)](#4-testes-end-to-end-e2e--fluxos-críticos-de-ponta-a-ponta)
 * [5. Testes de Concorrência, Consistência e Desempenho](#5-testes-de-concorrência-consistência-e-desempenho)
+* [6. Testes E2E do Frontend (Navegador)](#6-testes-e2e-do-frontend-navegador)
 
 # 1. Estratégia Geral de Testes e Regras Anti-Viés
 
@@ -97,6 +98,8 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **UT-ENR-06 — Encerramento letivo (`complete` / `fail`):** Deve permitir transição apenas a partir de `ACTIVE`, emitindo `EnrollmentCompleted` ou `EnrollmentFailed`, e bloquear qualquer transição posterior a partir dos estados terminais (`CANCELED`, `COMPLETED`, `FAILED`), além de bloquear `PENDING` → `COMPLETED`/`FAILED`, `LOCKED` → `COMPLETED`/`FAILED` e autotransições (`X` → `X`).
 
+* **UT-ENR-07 — Pedido de trancamento na matrícula (`Enrollment.requestLock` e afins, ADR-030):** `requestLock` em matrícula `ACTIVE` sem pedido grava `lockRequest` `PENDING` com motivo e `requestedAt`, sem mudar `status` da matrícula, e emite `EnrollmentLockRequested`; `reason` vazio, só com espaços, com menos de 3 ou mais de 500 caracteres é rejeitado; matrícula `PENDING`, `LOCKED` ou terminal é rejeitada; segundo pedido com um `PENDING` aberto é rejeitado; pedido depois de `REJECTED` ou `CANCELED` substitui o anterior. `cancelLockRequest` leva a `CANCELED`; `approveLockRequest` leva o pedido a `APPROVED` e a matrícula a `LOCKED` com `statusReason` = motivo; `rejectLockRequest` exige parecer e mantém `ACTIVE`. Desistir, aprovar ou reprovar sem `PENDING` é rejeitado. `lock` direto com pedido pendente aprova o pedido; `cancel`, `complete` e `fail` com pedido pendente o cancelam.
+
 ## 2.2 Bounded Context: Lessons
 
 * **UT-LES-01 — Criação de aula agendada (`Lesson.create`):** Deve nascer com `UUIDv7`, status `SCHEDULED` e `fileIds` vazio.
@@ -123,7 +126,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 ## 2.4 Bounded Context: People Management
 
-* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve validar dígitos verificadores de `cpf` ou `cnpj` (exigindo exclusividade mútua quando aplicável), exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios.
+* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve exigir `fullName` com 3 a 150 caracteres após `trim` (normalizando espaços internos repetidos; rejeitar vazio, só espaços, 2 e 151 caracteres; aceitar 3 e 150), validar dígitos verificadores de `cpf` ou `cnpj` (exigindo exclusividade mútua quando aplicável), exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios.
 
 * **UT-MEM-02 — Vínculo único com usuário (`linkUser`):** Deve vincular `userId` quando `userId === null` e rejeitar tentativa de sobrescrever um `userId` já vinculado.
 
@@ -202,7 +205,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **IT-FAC-18 — Atualização cadastral e sincronização de e-mail via `PeopleQueryFacade` + `IamFacade`:** Em `UpdateMemberDetailsService`, testar bloqueio de duplicidade de `email`/`cnpj` (`409`), bloqueio de alteração de `cpf`/`memberAffiliationType` por `STUDENT`/`TEACHER` (`403`) e sincronização via `syncMemberEmail` quando aplicável.
 
-* **IT-FAC-19 — Autenticação e emissão de Cookie `HttpOnly` via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService` e `POST /api/v1/auth/login`, testar sucesso com definição de Cookie `HttpOnly` (validando flag `Secure` por ambiente) e vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado), além de falha `401 INVALID_CREDENTIALS` para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
+* **IT-FAC-19 — Autenticação e emissão de Cookie `HttpOnly` via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService` e `POST /api/v1/auth/login`, testar sucesso com definição de Cookie `HttpOnly` (validando flag `Secure` por ambiente) e vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado; o `MemberSummary` devolvido traz `fullName`), além de falha `401 INVALID_CREDENTIALS` para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
 
 * **IT-FAC-20 — Remoção de disciplina e encerramento/cancelamento de turma via `LessonsFacade` + `EnrollmentsFacade`:** Em `RemoveCourseSubjectService`, testar bloqueio (`422 ACADEMIC_CATALOG_SUBJECT_IN_USE`) quando `hasLessonsForSubjectInCourse` ou `hasActiveEnrollmentsForSubject` retornam vínculos ativos (incluindo matrícula `PENDING` com a disciplina); em `CloseClassroomGroupService`, testar bloqueio quando restam aulas `SCHEDULED` ou matrículas `ACTIVE`; em `CancelClassroomGroupService`, testar bloqueio quando há matrículas `ACTIVE` ou status diferente de `OPEN`.
 
@@ -218,6 +221,10 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **IT-FAC-26 — Contrato do `ObjectStorageFacade` (stub e implementação real):** Rodar o mesmo conjunto de casos contra o *stub* e contra o S3 local (MinIO do `docker-compose.yaml`, bucket de teste, ADR-026): `getObjectMetadata` de chave inexistente → `null`; `putObject` + `getObject` devolvem o mesmo conteúdo e `sizeBytes`; `createDownloadUrl` rejeita `expiresInSeconds` fora de `60..3600`; `deleteObject` de chave inexistente → `deleted: false`; indisponibilidade → `DependencyUnavailableError` (`503 SERVICE_UNAVAILABLE`) e estouro de tempo → `DependencyTimeoutError` (`504 GATEWAY_TIMEOUT`). Em `AttachLessonMaterialService`, validar que `consumeUpload` e `lesson.addFile` acontecem na mesma transação (falha em um desfaz o outro); em `RemoveLessonMaterialService`, que o arquivo vira `RELEASED` junto com `lesson.removeFile`; em `GetLessonDetailsService`, a URL pré-assinada da chave `files/<fileId>` e que ela não aparece em log.
 
+* **IT-FAC-27 — Contato do aluno nas listagens via `PeopleManagementFacade.getMemberContacts` (ADR-029):** Contra o *stub* e a *Facade* real: 1 e 100 IDs aceitos, lista vazia e 101 IDs rejeitados como erro de programação; ID inexistente omitido sem erro; resposta sem `cpf`, `cnpj` nem endereço; `phone` formatado como `+55 (19) 9 9999-8888` (9 dígitos), `+55 (19) 9999-8888` (8 dígitos) e `+DDI (DDD) <dígitos>` para outro tamanho. Em `ListEnrollmentsService`, `GetStudentAttendanceSummaryService` e `ListAbsenceJustificationsService`: uma única chamada por página com os IDs distintos (página com o mesmo aluno em várias linhas manda o ID uma vez), nenhuma chamada com página vazia, `student` igual ao contato do membro em cada item e `student: null` quando o membro some, sem derrubar a listagem; falha da *Facade* vira `500` sem resposta parcial.
+
+* **IT-FAC-28 — Metadados dos anexos via `FileUploadFacade.findAttachedFiles` (ADR-031):** Contra o *stub* e a *Facade* real: 1 e 100 IDs aceitos, lista vazia e 101 IDs rejeitados como erro de programação; arquivo `PENDING`, `RELEASED` ou inexistente fica de fora sem erro; cada item traz `originalFileName`, `contentType`, `sizeBytes` e `objectKey = files/<fileId>`. Em `GetLessonDetailsService`, uma única chamada com os `fileIds` da aula, nenhuma chamada para aula sem anexos e arquivo liberado entre a leitura da aula e a consulta fora de `materials`.
+
 ## 3.2.1 Upload de Arquivos (ADR-025)
 
 * **IT-FILE-01 — Reserva de upload:** Em `POST /api/v1/files/upload-requests`, testar `201` com `fileId`, formulário pré-assinado (chave `files/<fileId>`, `Content-Type` exato, `content-length-range` até o limite) e `expires_at = created_at + 15 min`; replay da mesma chave → `200` com a mesma reserva; chave reutilizada com outros dados → `422 FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`; `STUDENT` reservando `LESSON_MATERIAL` e `TEACHER` reservando `ABSENCE_JUSTIFICATION` → `403`; limites exatos (`26214400` e `26214401` bytes para material, `10485760` e `10485761` para justificativa) e extensão divergente do `contentType` → `422`. Garantir que nenhum byte do arquivo passa pelo backend (a rota não aceita `multipart/form-data`).
@@ -228,13 +235,23 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 ## 3.3 Segurança, RBAC, Ownership e LGPD
 
-* **IT-SEC-01 — Matriz RBAC e Autenticação via Cookie `HttpOnly` nas rotas Fastify:** Garantir retorno `401 Unauthorized` quando o Cookie `HttpOnly` estiver ausente, inválido ou expirado; garantir limpeza do cookie no `POST /api/v1/auth/logout` (`204 No Content`); garantir retorno `403 Forbidden` quando `STUDENT` tenta criar matrícula ou agendar aula, `ADMINISTRATIVE_STAFF` tenta cancelar matrícula ou criar/editar curso (exclusivos `COORDINATOR`) ou `TEACHER` tenta aprovar justificativa de falta.
+* **IT-SEC-01 — Matriz RBAC e Autenticação via Cookie `HttpOnly` nas rotas Fastify:** Garantir retorno `401 Unauthorized` quando o Cookie `HttpOnly` estiver ausente, inválido ou expirado; garantir limpeza do cookie no `POST /api/v1/auth/logout` (`204 No Content`); garantir retorno `403 Forbidden` quando `STUDENT` tenta criar matrícula ou agendar aula, `ADMINISTRATIVE_STAFF` tenta cancelar matrícula ou criar/editar curso (exclusivos `COORDINATOR`) ou `TEACHER` tenta aprovar justificativa de falta, ou `STUDENT` tenta trancar matrícula direto em `PATCH /api/v1/enrollments/:enrollmentId/lock` (o aluno só solicita, ADR-030).
 
 * **IT-SEC-02 — Isolamento de dados por titularidade (Ownership):** Garantir que um `STUDENT` autenticado receba `403`/`404` ao tentar consultar matrícula, detalhe de aula, frequência ou enviar justificativa de falta pertencente a outro `studentId`, e que um `TEACHER` não consiga lançar chamada, alterar aula ou gerar relatório de turma onde não é docente alocado.
 
 * **IT-SEC-03 — Redaction de dados sensíveis nos logs (LGPD):** Capturar a saída JSON do logger **Pino** durante login, criação de usuário, cadastro de membro e geração de URLs pré-assinadas e verificar que `password`, `plainPassword`, `currentPassword`, `newPassword`, `passwordHash`, `authorization`, `cookie`, `set-cookie`, `cpf`, `cnpj` e URLs pré-assinadas estão mascarados (`[Redacted]`).
 
 * **IT-IAM-01 — Listagem paginada de usuários (`GET /api/v1/users`, ADR-020):** Validar padrões `page=1`/`limit=20`, `meta` com `total` filtrado, ordenação `createdAt` decrescente com desempate por `userId`, filtros `role`/`status`/`search` (sem diferenciar maiúsculas, tratando `%` e `_` literalmente), `page` além do total (`200` com `data: []`), limites `limit=100` (aceito), `limit=101`, `limit=0`, `page=0`, valores não inteiros (`400` com `validation[]`), ausência de `passwordHash` nos itens, `401` sem cookie e `403` para `STUDENT`/`TEACHER`.
+
+* **IT-IAM-02 — Sessão atual (`GET /api/v1/auth/me`, ADR-028):** Com cookie válido, responder `200` com `user` (`userId`, `memberId` ou `null`, `email`, `role`) igual ao do login, `fullName` do membro vinculado via `PeopleManagementFacade.findMemberByUserId` (`null` para conta sem membro) e `expiresAt` igual ao `exp` do token; sem cookie, com cookie adulterado ou expirado, `401 UNAUTHORIZED`; conta apagada do banco com token ainda válido, `401 UNAUTHORIZED`; conta `INACTIVE` com token válido, `200` até o token expirar (ADR-012); `email` alterado por `PATCH /api/v1/users/:userId/credentials` aparece na resposta seguinte; resposta nunca traz `passwordHash` nem o token; rota sem `X-Idempotency-Key` aceita (é leitura) e sem registro em `iam_audit_events`.
+
+* **IT-ENR-01 — Trancamento pedido pelo aluno e Caixa de Entrada (ADR-030):** `POST /api/v1/enrollments/:enrollmentId/lock-request` pelo aluno titular de matrícula `ACTIVE` responde `200` com `lockRequest.status = PENDING` e não muda `status` nem `enrolledCount`; as colunas `lock_request_*` da linha de `enrollments` ficam preenchidas e `EnrollmentLockRequested` vai para `enrollment_events`; repetir com a mesma `X-Idempotency-Key` devolve o mesmo estado sem novo evento; nova chave com pedido pendente responde `409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING` (também com duas requisições simultâneas: só uma grava); matrícula de outro aluno ou perfil diferente de `STUDENT` responde `403 FORBIDDEN`; matrícula `PENDING`/`LOCKED` responde `409 ENROLLMENT_INVALID_STATE_TRANSITION`; matrícula inexistente, `404 ENROLLMENT_NOT_FOUND`. `PATCH .../lock-request/cancel` pelo titular leva a `CANCELED` e permite pedir de novo; sem pedido pendente, `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`. `GET /api/v1/enrollments?lockRequestStatus=PENDING` para secretaria e coordenação lista só pedidos pendentes, ordenados por `requestedAt` decrescente, com `meta.total` correto em `limit=1`; aluno vê só as próprias; `TEACHER` recebe `lockRequest: null` e `403 FORBIDDEN` ao filtrar por `lockRequestStatus`. `PATCH .../lock-request/approve` tranca a matrícula (`LOCKED`, `statusReason` = motivo do pedido), libera a vaga e grava `EnrollmentLockRequestApproved` e `EnrollmentLocked` na mesma transação (falha simulada em `releaseClassroomSeat` desfaz tudo e o pedido continua `PENDING`). `PATCH .../lock-request/reject` sem `response` responde `400 VALIDATION_ERROR`; com `response`, `REJECTED` sem mexer na matrícula. Decidir sem pedido pendente responde `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING`; `STUDENT`/`TEACHER` decidindo, `403 FORBIDDEN`. Trancamento direto com pedido pendente deixa o pedido `APPROVED`; cancelamento da matrícula com pedido pendente deixa `CANCELED`. O `CHECK` `chk_enrollments_lock_request_pending_active` rejeita `UPDATE` direto que deixe pedido `PENDING` em matrícula não `ACTIVE`.
+
+* **IT-LES-01 — Detalhe da aula com materiais e sala (`GET /api/v1/lessons/:lessonId`, ADR-031):** Aula com dois anexos devolve `materials` com dois itens na ordem de `fileIds`, cada um com `fileName`, `contentType`, `sizeBytes`, `downloadUrl` e `expiresAt` 15 minutos à frente; aula sem anexos devolve `materials: []`; o `downloadUrl` baixa o arquivo certo do MinIO. Aluno com matrícula `ACTIVE` na turma acessa; aluno de outra turma recebe `403 FORBIDDEN`; professor titular acessa e outro professor recebe `403 FORBIDDEN`; secretaria e coordenação acessam. Aula removida ou inexistente, `404 LESSON_NOT_FOUND`; S3 fora do ar, `503 SERVICE_UNAVAILABLE` sem resposta parcial. `room`: `POST /api/v1/lessons` aceita sem sala (`null`) e com até 60 caracteres (61 → `400 VALIDATION_ERROR`); `PUT /api/v1/lessons/:lessonId` troca a sala de aula `SCHEDULED`, `null` limpa, campo ausente mantém; aula `TAUGHT` ou `CANCELED` recusa a troca; `GET /api/v1/lessons` devolve `room` sem URLs.
+
+* **IT-ATT-01 — Listagem paginada de justificativas (`GET /api/v1/absence-justifications`, ADR-020):** `ADMINISTRATIVE_STAFF` e `COORDINATOR` veem justificativas de todos os alunos e filtram por `status`, `memberId` e `lessonId` (combinados); `STUDENT` vê só as próprias, sem e com `memberId` igual ao próprio, e recebe `403 FORBIDDEN` com `memberId` de outro aluno; `TEACHER` recebe `403 FORBIDDEN`; `status` fora do enum e `memberId` fora do formato UUID com `400 VALIDATION_ERROR`; padrões `page=1`/`limit=20`, `limit=100` aceito, `limit=101` com `400`, `page` além do total com `200` e `data: []`; ordenação `createdAt` decrescente com desempate por `absenceJustificationId`; `meta.total` com `status=PENDING&limit=1` igual ao número de pendentes; justificativa aprovada aparece com `status: "APPROVED"` e `attendanceStatus: "EXCUSED_ABSENCE"`; cada item traz `student` (`IT-FAC-27`).
+
+* **IT-MEM-01 — Nome completo do membro (`fullName`):** `POST /api/v1/members` sem `fullName`, vazio, só com espaços ou com mais de 150 caracteres responde `400 VALIDATION_ERROR`; com espaços nas pontas e internos repetidos grava o valor normalizado; `GET /api/v1/members` devolve `fullName` e `search` encontra pelo trecho do nome sem diferenciar maiúsculas; `PUT /api/v1/members/:memberId` com `fullName` funciona para `ADMINISTRATIVE_STAFF` e `COORDINATOR` e responde `403 FORBIDDEN` para `STUDENT`/`TEACHER` no próprio cadastro (os demais campos de contato continuam permitidos sem `fullName`).
 
 ## 3.4 Idempotência e Trilha de Auditoria (ADR-009)
 
@@ -251,6 +268,8 @@ Regras para os testes de costura (`IT-FAC-*`):
 * **IT-REP-01 — Corte síncrono vs. assíncrono (1.000 linhas):** Testar exatamente `999` linhas (`200 OK` com `status: "COMPLETED"` e `downloadUrl` preenchida imediatamente), `1.000` linhas (`202 Accepted` com `status: "PENDING"` e `downloadUrl: null` em `report_jobs`) e `1.500` linhas (`202 Accepted` com `status: "PENDING"` e `downloadUrl: null`).
 
 * **IT-REP-02 — Processamento em lotes de 250 e retomada por checkpoint:** Simular interrupção do *worker* após processar 500 de 1.200 registros (`last_processed_cursor` e `processed_rows = 500` salvos após o segundo lote de 250); reiniciar o *worker* e verificar que ele retoma a partir do registro 501 sem duplicar nem omitir linhas no arquivo final no S3.
+
+* **IT-REP-04 — Listagem paginada de relatórios (`GET /api/v1/reports`, ADR-020):** `COORDINATOR` vê relatórios de todos os solicitantes; `ADMINISTRATIVE_STAFF` e `TEACHER` veem só os próprios (relatórios de outro solicitante nunca aparecem, nem no `total`); ator sem `memberId` recebe `200` com `data: []` e `total: 0`; `STUDENT` recebe `403 FORBIDDEN`; padrões `page=1`/`limit=20`, `limit=100` aceito, `limit=101` e `page=0` com `400 VALIDATION_ERROR`, `page` além do total com `200` e `data: []`; filtros `status`, `type` e `format` combinados, valor fora do enum com `400`; ordenação `createdAt` decrescente com desempate por `reportId` (dois relatórios com o mesmo `createdAt`); itens sem `downloadUrl`, `fileUrl` e `lastProcessedCursor`; relatório `EXPIRED` continua listado com `status: "EXPIRED"`.
 
 * **IT-REP-03 — Rotina de expiração:** Executar o job de limpeza sobre relatórios `COMPLETED` com `expires_at < NOW()` e validar remoção no S3, `file_url = null` e transição para `EXPIRED`, mantendo intactos os relatórios `COMPLETED` ainda dentro do prazo (`expires_at > NOW()`).
 
@@ -280,7 +299,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
   1. Turma com `maxCapacity = 1` recebe aluno A (`ACTIVE`, `availableSeats = 0`).
 
-  2. Aluno A tranca matrícula (`LOCKED`) informando `reason` -> vaga é liberada (`availableSeats = 1`).
+  2. Aluno A solicita o trancamento informando `reason` (`lockRequest` `PENDING`, vaga ainda ocupada); a secretaria aprova pela Caixa de Entrada -> matrícula `LOCKED` e vaga liberada (`availableSeats = 1`). Aluno A tentando `PATCH /api/v1/enrollments/:enrollmentId/lock` direto recebe `403 FORBIDDEN`.
 
   3. Aluno B ocupa a vaga (`ACTIVE`, `availableSeats = 0`).
 
@@ -327,3 +346,27 @@ Regras para os testes de costura (`IT-FAC-*`):
   * **Cenário:** Popular o banco com volume realista de um ano letivo (ex.: 2.000 alunos, 80 turmas, 15.000 aulas e 300.000 registros de frequência) e executar usuários virtuais concorrentes consultando matrículas, cronograma e frequência paginados.
 
   * **Resultado Esperado:** Tempo de resposta **p95 ≤ 500 ms** em todas as rotas de leitura, validando o uso dos índices B-Tree compostos sem varreduras sequenciais (*Seq Scan*) custosas e mantendo o consumo de RAM dentro do limite da instância de **2 GB**.
+
+# 6. Testes E2E do Frontend (Navegador)
+
+Playwright contra o `singular/web` servido pelo Vite e o `singular/core` real, com banco efêmero e MinIO do `docker-compose.yaml` (ADR-032). Cada cenário começa de um banco semeado com uma conta por perfil, um curso, uma turma `OPEN` com vaga, uma disciplina ofertada e um aluno sem matrícula. Seletores só por papel e rótulo acessível (`getByRole`, `getByLabel`), o que também verifica a acessibilidade da Seção 10.3 do `05`. Telas e rotas citadas estão no `05`.
+
+* **E2E-WEB-01 — Login, sessão restaurada e menu por perfil:** Para cada perfil, entrar com e-mail e senha, conferir o nome no cabeçalho e só os itens de menu da Seção 5.2 do `05`; recarregar a página e continuar logado (`GET /api/v1/auth/me`); abrir pela URL uma rota de outro perfil e ser levado à Página Inicial; credencial errada mostra "E-mail ou senha incorretos, ou conta inativa"; "Sair" volta ao login e recarregar não restaura a sessão.
+
+* **E2E-WEB-02 — Página Inicial por perfil:** Indicadores e atalhos do perfil (`05` Seção 5.3) com os números do banco semeado; "Aulas canceladas (este mês)" conta só o mês corrente; clicar no indicador de pendências da secretaria abre a aba certa da Caixa de Entrada.
+
+* **E2E-WEB-03 — Matricular aluno e ativar:** Secretaria abre "Matricular Aluno", escolhe aluno, curso, turma e disciplina, salva e vê a matrícula `Pendente` em "Registro de Matrículas" com nome, e-mail e telefone do aluno e sem coluna de ID; ativa e vê `Ativa`; tentar matricular de novo o mesmo aluno na mesma turma mostra a mensagem do `409 ENROLLMENT_DUPLICATE_IN_TERM` com o formulário ainda preenchido.
+
+* **E2E-WEB-04 — Planejar aula com sala, anexar material e baixar:** Professor agenda aula com sala, anexa dois arquivos (um por vez, upload direto ao S3), troca a sala e marca a aula como ministrada; o aluno matriculado abre "Materiais Didáticos", vê a sala e os dois arquivos com nome e baixa os dois.
+
+* **E2E-WEB-05 — Chamada:** Professor abre "Realizar Chamada" da aula ministrada, usa só o teclado para marcar "Presente", "Falta" e "Falta parcial", salva e vê os rótulos em "Acompanhamento de Frequência"; salvar com aluno sem opção pede confirmação e o aluno fica "Pendente".
+
+* **E2E-WEB-06 — Justificativa e Caixa de Entrada:** Aluno justifica uma falta com comprovante; a secretaria vê o contador da aba "Justificativas de falta", abre o comprovante, aprova; o aluno vê "Falta justificada" e a justificativa "Aprovada". Reprovar sem parecer é bloqueado no diálogo.
+
+* **E2E-WEB-07 — Pedido de trancamento:** Aluno pede o trancamento com motivo e vê "Aguardando análise"; desiste e pode pedir de novo; pede outra vez; a coordenação aprova pela aba "Trancamentos" da Caixa de Entrada e a matrícula aparece `Trancada` para os dois; um segundo pedido aberto em outra aba do navegador mostra a mensagem do `409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING` e recarrega o histórico.
+
+* **E2E-WEB-08 — Pessoa sem conta e "Criar conta":** Secretaria cadastra uma pessoa, vê "Sem conta" e o botão "Criar conta" na linha, cria a conta com senha inicial e vê "Com conta"; a nova conta entra no sistema. Com falha simulada no vínculo, "Tentar vincular de novo" conclui sem criar segunda conta.
+
+* **E2E-WEB-09 — Relatório com *polling*:** Secretaria solicita um relatório, vê o progresso atualizar a cada 15 segundos com a aba visível (e parar com a aba oculta) e baixa o arquivo quando fica pronto.
+
+* **E2E-WEB-10 — Erros e sessão expirada:** Com a API respondendo `503`, a tela mostra a mensagem em pt-BR e o `correlationId`; com o cookie expirado no meio do uso, a próxima ação leva ao login e, depois de entrar, volta à rota em que estava.

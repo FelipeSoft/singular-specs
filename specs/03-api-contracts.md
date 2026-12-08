@@ -379,7 +379,7 @@
 
 ### 4. Trancar Matrícula
 * **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/lock`
-* **Permissões (RBAC):** `STUDENT` (apenas própria matrícula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`. O aluno não tranca direto: usa "9. Solicitar Trancamento" (ADR-030). Se a matrícula tiver pedido `PENDING`, ele passa a `APPROVED`.
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
@@ -416,7 +416,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9041"
     }
     ```
-  * `403 Forbidden`: Aluno tentando trancar matrícula pertencente a outro estudante ou perfil sem permissão.
+  * `403 Forbidden`: Perfil sem permissão (`STUDENT` ou `TEACHER`).
     ```json
     {
       "title": "Forbidden",
@@ -735,7 +735,10 @@
 ### 8. Consultar Matrículas (Paginada)
 * **Route Path:** `GET /api/v1/enrollments`
 * **Permissões (RBAC):** `STUDENT` (filtrado automaticamente pelo próprio `memberId`), `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
-* **Query Params:** `studentId`, `classroomGroupId`, `status`, `sortKey`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Query Params:** `studentId`, `classroomGroupId`, `status`, `sortKey`, `lockRequestStatus` (`PENDING`, `APPROVED`, `REJECTED`, `CANCELED`), `page` (default `1`), `limit` (default `20`, max `100`)
+* **Ordenação:** `createdAt` decrescente, com `enrollmentId` decrescente como desempate. Com `lockRequestStatus`, `lockRequest.requestedAt` decrescente.
+* **Pedido de trancamento (ADR-030):** `lockRequest` traz o último pedido do aluno (`null` se nunca pediu). A aba "Trancamentos" da Caixa de Entrada usa `lockRequestStatus=PENDING`. `TEACHER` recebe `lockRequest: null` e `403 FORBIDDEN` se filtrar por `lockRequestStatus`.
+* **Aluno em cada item (ADR-029):** `student` traz `memberId`, `fullName`, `email` e `phone` (formato `+55 (19) 9 9999-8888`) via `PeopleManagementFacade.getMemberContacts`; `null` se o membro não for encontrado.
 * **Respostas:**
   * `200 OK`: Lista paginada utilizando índice composto `(student_id, sort_key)` / `(classroom_group_id, status)` (SLA < 500 ms).
     ```json
@@ -745,13 +748,27 @@
           "enrollmentId": "0195a1b2-c3d4-7000-8000-000000000500",
           "status": "ACTIVE",
           "studentId": "0195a1b2-c3d4-7000-8000-000000000001",
+          "student": {
+            "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+            "fullName": "Ana Beatriz Souza",
+            "email": "ana.souza@email.com",
+            "phone": "+55 (19) 9 9999-8888"
+          },
           "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
           "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
           "subjectIds": ["0195a1b2-c3d4-7000-8000-000000000101"],
           "sortKey": 1,
           "statusReason": null,
+          "lockRequest": {
+            "status": "PENDING",
+            "reason": "Mudança temporária de cidade por motivo de trabalho.",
+            "response": null,
+            "requestedAt": "2026-12-07T13:00:00.000Z",
+            "decidedAt": null,
+            "decidedById": null
+          },
           "createdAt": "2026-12-05T14:00:00.000Z",
-          "updatedAt": "2026-12-05T14:05:00.000Z"
+          "updatedAt": "2026-12-07T13:00:00.000Z"
         }
       ],
       "meta": {
@@ -808,7 +825,384 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Operação somente leitura; aplica filtro de *Ownership* caso o solicitante seja `STUDENT`.
+  * Operação somente leitura (`ListEnrollmentsService`, 01 Seção 4.1.20); aplica filtro de *Ownership* caso o solicitante seja `STUDENT` (outro `studentId` responde `403 FORBIDDEN`).
+
+---
+
+### 9. Solicitar Trancamento (Aluno)
+* **Route Path:** `POST /api/v1/enrollments/:enrollmentId/lock-request`
+* **Permissões (RBAC):** `STUDENT` (apenas a própria matrícula). Secretaria e coordenação trancam direto em "4. Trancar Matrícula".
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:**
+  ```json
+  {
+    "reason": "Mudança temporária de cidade por motivo de trabalho."
+  }
+  ```
+* **Respostas:**
+  * `200 OK`: Pedido aberto como `PENDING` na própria matrícula (`RequestEnrollmentLockService`, 01 Seção 4.1.23). Replay com a mesma chave devolve `200` com o estado atual.
+    ```json
+    {
+      "enrollmentId": "0195a1b2-c3d4-7000-8000-000000000500",
+      "status": "ACTIVE",
+      "statusReason": null,
+      "lockRequest": {
+        "status": "PENDING",
+        "reason": "Mudança temporária de cidade por motivo de trabalho.",
+        "response": null,
+        "requestedAt": "2026-12-07T13:00:00.000Z",
+        "decidedAt": null,
+        "decidedById": null
+      }
+    }
+    ```
+  * `400 Bad Request`: `reason` ausente, vazio ou fora de 3 a 500 caracteres.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a0",
+      "validation": [
+        {
+          "field": "reason",
+          "message": "Reason must have between 3 and 500 characters"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a1"
+    }
+    ```
+  * `403 Forbidden`: Matrícula de outro aluno, ou perfil diferente de `STUDENT`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to request a lock for this enrollment.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a2"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a3"
+    }
+    ```
+  * `409 Conflict`: Matrícula fora de `ACTIVE` (`ENROLLMENT_INVALID_STATE_TRANSITION`) ou já existe pedido `PENDING` (`ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING`).
+    ```json
+    {
+      "title": "Lock request already pending",
+      "details": "This enrollment already has a pending lock request.",
+      "code": "ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a4"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90a6"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Preenche as colunas `lock_request_*` da matrícula (`PENDING`, motivo, data) e grava `EnrollmentLockRequested` em `enrollment_events`. Pedido anterior terminal é substituído.
+  * Não altera o estado da matrícula nem a vaga da turma.
+
+---
+
+### 10. Desistir do Pedido de Trancamento (Aluno)
+* **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/lock-request/cancel`
+* **Permissões (RBAC):** `STUDENT` (apenas a própria matrícula)
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** nenhum.
+* **Respostas:**
+  * `200 OK`: Pedido `CANCELED` (`CancelEnrollmentLockRequestService`, 01 Seção 4.1.24). Replay com a mesma chave devolve a mesma resposta.
+    ```json
+    {
+      "enrollmentId": "0195a1b2-c3d4-7000-8000-000000000500",
+      "status": "ACTIVE",
+      "statusReason": null,
+      "lockRequest": {
+        "status": "CANCELED",
+        "reason": "Mudança temporária de cidade por motivo de trabalho.",
+        "response": null,
+        "requestedAt": "2026-12-07T13:00:00.000Z",
+        "decidedAt": "2026-12-07T15:00:00.000Z",
+        "decidedById": "0195a1b2-c3d4-7000-8000-000000000001"
+      }
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90b1"
+    }
+    ```
+  * `403 Forbidden`: Matrícula de outro aluno, ou perfil diferente de `STUDENT`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to cancel this lock request.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90b2"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90b3"
+    }
+    ```
+  * `409 Conflict`: Não há pedido `PENDING` (nunca houve, já foi decidido ou já foi cancelado).
+    ```json
+    {
+      "title": "Lock request not pending",
+      "details": "This enrollment has no pending lock request.",
+      "code": "ENROLLMENT_LOCK_REQUEST_NOT_PENDING",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90b4"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90b6"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Pedido `PENDING` → `CANCELED` (`decidedById` = o próprio aluno); grava `EnrollmentLockRequestCanceled`. A matrícula continua `ACTIVE` e o aluno pode pedir de novo.
+
+---
+
+### 11. Aprovar Pedido de Trancamento
+* **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/lock-request/approve`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** `response` opcional (3 a 500 caracteres quando enviado).
+  ```json
+  {
+    "response": "Pedido aprovado conforme regimento."
+  }
+  ```
+* **Respostas:**
+  * `200 OK`: Pedido `APPROVED` (`ApproveEnrollmentLockRequestService`, 01 Seção 4.1.25). Replay com a mesma chave devolve a mesma resposta.
+    ```json
+    {
+      "enrollmentId": "0195a1b2-c3d4-7000-8000-000000000500",
+      "status": "LOCKED",
+      "statusReason": "Mudança temporária de cidade por motivo de trabalho.",
+      "lockRequest": {
+        "status": "APPROVED",
+        "reason": "Mudança temporária de cidade por motivo de trabalho.",
+        "response": "Pedido aprovado conforme regimento.",
+        "requestedAt": "2026-12-07T13:00:00.000Z",
+        "decidedAt": "2026-12-08T10:00:00.000Z",
+        "decidedById": "0195a1b2-c3d4-7000-8000-000000000030"
+      }
+    }
+    ```
+  * `400 Bad Request`: `response` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c0",
+      "validation": [
+        {
+          "field": "response",
+          "message": "Response must have between 3 and 500 characters"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c1"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão (`STUDENT` ou `TEACHER`).
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to decide lock requests.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c2"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c3"
+    }
+    ```
+  * `409 Conflict`: Não há pedido `PENDING` (`ENROLLMENT_LOCK_REQUEST_NOT_PENDING`), ou conflito de versão na vaga (`ENROLLMENT_OPTIMISTIC_LOCK_CONFLICT`).
+    ```json
+    {
+      "title": "Lock request not pending",
+      "details": "This enrollment has no pending lock request.",
+      "code": "ENROLLMENT_LOCK_REQUEST_NOT_PENDING",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c4"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90c6"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Na mesma transação: pedido `PENDING` → `APPROVED`, matrícula `ACTIVE` → `LOCKED` com `statusReason` = motivo do pedido e `ClassroomGroup.releaseSeat()` (`enrolledCount - 1`, `version + 1`).
+  * Grava `EnrollmentLockRequestApproved` e `EnrollmentLocked` em `enrollment_events`.
+
+---
+
+### 12. Reprovar Pedido de Trancamento
+* **Route Path:** `PATCH /api/v1/enrollments/:enrollmentId/lock-request/reject`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** `response` obrigatório (3 a 500 caracteres).
+  ```json
+  {
+    "response": "Documentação comprobatória ausente."
+  }
+  ```
+* **Respostas:**
+  * `200 OK`: Pedido `REJECTED` (`RejectEnrollmentLockRequestService`, 01 Seção 4.1.26). Replay com a mesma chave devolve a mesma resposta.
+    ```json
+    {
+      "enrollmentId": "0195a1b2-c3d4-7000-8000-000000000500",
+      "status": "ACTIVE",
+      "statusReason": null,
+      "lockRequest": {
+        "status": "REJECTED",
+        "reason": "Mudança temporária de cidade por motivo de trabalho.",
+        "response": "Documentação comprobatória ausente.",
+        "requestedAt": "2026-12-07T13:00:00.000Z",
+        "decidedAt": "2026-12-08T10:00:00.000Z",
+        "decidedById": "0195a1b2-c3d4-7000-8000-000000000030"
+      }
+    }
+    ```
+  * `400 Bad Request`: `response` inválido.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "The payload has one or more validation errors, please fix them and try again.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d0",
+      "validation": [
+        {
+          "field": "response",
+          "message": "Response must have between 3 and 500 characters"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d1"
+    }
+    ```
+  * `403 Forbidden`: Perfil sem permissão (`STUDENT` ou `TEACHER`).
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to decide lock requests.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d2"
+    }
+    ```
+  * `404 Not Found`: Matrícula não encontrada.
+    ```json
+    {
+      "title": "Enrollment not found",
+      "details": "No enrollment was found with the provided identifier.",
+      "code": "ENROLLMENT_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d3"
+    }
+    ```
+  * `409 Conflict`: Não há pedido `PENDING`.
+    ```json
+    {
+      "title": "Lock request not pending",
+      "details": "This enrollment has no pending lock request.",
+      "code": "ENROLLMENT_LOCK_REQUEST_NOT_PENDING",
+      "status": 409,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d4"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c90d6"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Pedido `PENDING` → `REJECTED` com o parecer; grava `EnrollmentLockRequestRejected`. A matrícula e a vaga não mudam.
 
 ---
 
@@ -829,9 +1223,11 @@
     "scheduledFor": "2026-12-07",
     "startTime": "08:00",
     "endTime": "09:40",
-    "lessonDurationMinutes": 100
+    "lessonDurationMinutes": 100,
+    "room": "Laboratório 9"
   }
   ```
+* **Sala (ADR-031):** `room` é opcional (até 60 caracteres após `trim`; vazio vira `null`) e pertence à aula, não à oferta da turma.
 * **Respostas:**
   * `201 Created`: Aula agendada com status `SCHEDULED`.
     ```json
@@ -846,6 +1242,7 @@
       "startTime": "08:00",
       "endTime": "09:40",
       "lessonDurationMinutes": 100,
+      "room": "Laboratório 9",
       "fileIds": [],
       "createdAt": "2026-12-05T14:30:00.000Z",
       "updatedAt": "2026-12-05T14:30:00.000Z"
@@ -944,9 +1341,11 @@
     "scheduledFor": "2026-12-07",
     "startTime": "10:00",
     "endTime": "11:40",
-    "lessonDurationMinutes": 100
+    "lessonDurationMinutes": 100,
+    "room": "Sala 12"
   }
   ```
+* **Sala (ADR-031):** `room` pode ser trocada enquanto a aula estiver `SCHEDULED`; `null` limpa a sala. Campo ausente mantém o valor atual.
 * **Respostas:**
   * `204 No Content`: Dados da aula planejada atualizados.
   * `400 Bad Request`: Payload ou `lessonId` inválido.
@@ -1431,6 +1830,7 @@
           "startTime": "08:00",
           "endTime": "09:40",
           "lessonDurationMinutes": 100,
+          "room": "Laboratório 9",
           "fileIds": ["0195a1b2-c3d4-7000-8000-000000000901"],
           "createdAt": "2026-12-05T14:30:00.000Z",
           "updatedAt": "2026-12-07T09:45:00.000Z"
@@ -1557,6 +1957,119 @@
 * **Efeitos no Domínio:**
   * A aula agora tem o timestamp em `deleted_at` de quando foi removida, e agora ela para de ser exibida na listagem de aulas.
 
+
+### 9. Consultar Detalhes da Aula (com Materiais)
+* **Route Path:** `GET /api/v1/lessons/:lessonId`
+* **Permissões (RBAC):** `STUDENT` (com matrícula `ACTIVE` na turma da aula), `TEACHER` (titular da aula), `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Uso:** tela "Materiais Didáticos" e detalhe da aula no cronograma (ADR-031). Cada chamada gera URLs novas; o frontend não guarda a URL depois que ela vence.
+* **Respostas:**
+  * `200 OK`: Dados da aula e um item por arquivo anexado em `materials`, na ordem de `fileIds` (`GetLessonDetailsService`, 01 Seção 4.2.11). `downloadUrl` é uma URL pré-assinada de leitura válida por 15 minutos (`expiresAt`). Aula sem anexos devolve `materials: []`.
+    ```json
+    {
+      "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
+      "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+      "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+      "memberId": "0195a1b2-c3d4-7000-8000-000000000005",
+      "status": "TAUGHT",
+      "content": "Conteúdo ministrado: Estruturas condicionais e exercícios práticos em sala.",
+      "scheduledFor": "2026-12-07",
+      "startTime": "08:00",
+      "endTime": "09:40",
+      "lessonDurationMinutes": 100,
+      "room": "Laboratório 9",
+      "fileIds": ["0195a1b2-c3d4-7000-8000-000000000901", "0195a1b2-c3d4-7000-8000-000000000903"],
+      "materials": [
+        {
+          "fileId": "0195a1b2-c3d4-7000-8000-000000000901",
+          "fileName": "lista-exercicios-condicionais.pdf",
+          "contentType": "application/pdf",
+          "sizeBytes": 482113,
+          "downloadUrl": "https://s3.sa-east-1.amazonaws.com/singular-files/files/0195a1b2-c3d4-7000-8000-000000000901?X-Amz-Signature=...",
+          "expiresAt": "2026-12-07T10:15:00.000Z"
+        },
+        {
+          "fileId": "0195a1b2-c3d4-7000-8000-000000000903",
+          "fileName": "slides-aula-3.pptx",
+          "contentType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "sizeBytes": 2310455,
+          "downloadUrl": "https://s3.sa-east-1.amazonaws.com/singular-files/files/0195a1b2-c3d4-7000-8000-000000000903?X-Amz-Signature=...",
+          "expiresAt": "2026-12-07T10:15:00.000Z"
+        }
+      ],
+      "createdAt": "2026-12-05T14:30:00.000Z",
+      "updatedAt": "2026-12-07T09:45:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: `lessonId` fora do formato UUID.
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more path parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a0",
+      "validation": [
+        {
+          "field": "lessonId",
+          "message": "lessonId must be a valid UUID"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a1"
+    }
+    ```
+  * `403 Forbidden`: Aluno sem matrícula `ACTIVE` na turma da aula, ou professor que não é o titular.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view this lesson.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a2"
+    }
+    ```
+  * `404 Not Found`: Aula inexistente ou removida (`deleted_at` preenchido).
+    ```json
+    {
+      "title": "Lesson not found",
+      "details": "No lesson was found with the provided identifier.",
+      "code": "LESSON_NOT_FOUND",
+      "status": 404,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a3"
+    }
+    ```
+  * `503 Service Unavailable`: S3 indisponível ao gerar as URLs (`DependencyUnavailableError`); a resposta não sai sem as URLs.
+    ```json
+    {
+      "title": "Service unavailable",
+      "details": "A required dependency is temporarily unavailable.",
+      "code": "SERVICE_UNAVAILABLE",
+      "status": 503,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a4"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c91a6"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Somente leitura. Lê nome, tipo e tamanho dos arquivos em `FileUploadFacade.findAttachedFiles` e gera as URLs em `ObjectStorageFacade.createDownloadUrl` (900 segundos). As URLs não vão para o log (`IT-SEC-03`).
+
+---
 
 ## Bounded Context: Attendance Tracking
 
@@ -2044,6 +2557,7 @@
 * **Route Path:** `GET /api/v1/attendances`
 * **Permissões (RBAC):** `STUDENT` (restrito ao próprio `memberId`), `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Query Params:** `memberId`, `classroomGroupId`, `subjectId`, `lessonId`, `status`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Aluno em cada item (ADR-029):** `student` com `memberId`, `fullName`, `email` e `phone`, como em "Consultar Matrículas".
 * **Respostas:**
   * `200 OK`: Retorna histórico detalhado de chamadas, percentual consolidado de presença e flag de alerta de risco de reprovação por falta (`< 75%`).
     ```json
@@ -2053,6 +2567,12 @@
           "attendanceId": "0195a1b2-c3d4-7000-8000-000000000600",
           "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
           "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+          "student": {
+            "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+            "fullName": "Ana Beatriz Souza",
+            "email": "ana.souza@email.com",
+            "phone": "+55 (19) 9 9999-8888"
+          },
           "status": "PRESENT",
           "absenceJustificationId": null,
           "recordedAt": "2026-12-07T09:50:00.000Z"
@@ -2125,17 +2645,109 @@
 
 ---
 
+### 7. Consultar Justificativas de Falta (Paginada)
+* **Route Path:** `GET /api/v1/absence-justifications`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR` (todas), `STUDENT` (somente as próprias). `TEACHER` não acessa.
+* **Query Params:** `status` (`PENDING`, `APPROVED`, `REJECTED`), `memberId`, `lessonId`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Ordenação:** `createdAt` decrescente, com `absenceJustificationId` decrescente como desempate.
+* **Uso:** aba "Justificativas de falta" da Caixa de Entrada da secretaria e da coordenação (`status=PENDING`, ADR-030), indicador "Justificativas pendentes" da Página Inicial (`meta.total` com `status=PENDING&limit=1`) e histórico do aluno.
+* **Aluno em cada item (ADR-029):** `student` com `memberId`, `fullName`, `email` e `phone`, como em "Consultar Matrículas".
+* **Respostas:**
+  * `200 OK`: Lista paginada (ADR-020). Para `STUDENT`, o filtro `memberId` é sempre o próprio. `page` além do total devolve `data` vazio com o `total` real.
+    ```json
+    {
+      "data": [
+        {
+          "absenceJustificationId": "0195a1b2-c3d4-7000-8000-000000000700",
+          "attendanceId": "0195a1b2-c3d4-7000-8000-000000000600",
+          "lessonId": "0195a1b2-c3d4-7000-8000-000000000300",
+          "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+          "student": {
+            "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+            "fullName": "Ana Beatriz Souza",
+            "email": "ana.souza@email.com",
+            "phone": "+55 (19) 9 9999-8888"
+          },
+          "attendanceStatus": "ABSENT",
+          "status": "PENDING",
+          "reason": "Consulta médica no horário da aula.",
+          "response": null,
+          "fileId": "0195a1b2-c3d4-7000-8000-000000000902",
+          "createdAt": "2026-12-07T12:00:00.000Z",
+          "updatedAt": "2026-12-07T12:00:00.000Z"
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
+  * `400 Bad Request`: Parâmetros inválidos (`page`/`limit` não inteiros ou fora da faixa, `status` fora do enum, `memberId`/`lessonId` fora do formato UUID).
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9290",
+      "validation": [
+        {
+          "field": "status",
+          "message": "Status must be one of PENDING, APPROVED, REJECTED"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9291"
+    }
+    ```
+  * `403 Forbidden`: Perfil `TEACHER`, ou `STUDENT` filtrando por `memberId` de outro aluno.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view these absence justifications.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9292"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9293"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Somente leitura (`ListAbsenceJustificationsService`, 01 Seção 4.3.18); não altera estado nem registra auditoria.
+
+---
+
 ## Bounded Context: People Management
 
 ### 1. Cadastrar Membro
 * **Route Path:** `POST /api/v1/members`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **`fullName`:** obrigatório, 3 a 150 caracteres após `trim` (espaços internos repetidos viram um); fora disso, `400 VALIDATION_ERROR`.
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
   {
     "userId": null,
+    "fullName": "John Doe",
     "cpf": "12345678900",
     "cnpj": null,
     "phoneCountryCode": "55",
@@ -2159,6 +2771,7 @@
     {
       "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
       "userId": null,
+      "fullName": "John Doe",
       "cpf": "12345678900",
       "cnpj": null,
       "phoneCountryCode": "55",
@@ -2347,11 +2960,13 @@
 ### 3. Atualizar Dados Cadastrais do Membro
 * **Route Path:** `PUT /api/v1/members/:memberId`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `STUDENT`/`TEACHER` (apenas contato e endereço do próprio cadastro)
+* **`fullName`:** opcional no corpo; só `ADMINISTRATIVE_STAFF` e `COORDINATOR` podem alterá-lo (`STUDENT`/`TEACHER` que enviarem `fullName` recebem `403 FORBIDDEN`). Regra de tamanho igual à do cadastro.
 * **Headers:**
   * `X-Idempotency-Key: <uuid-v4>`
 * **Body Payload:**
   ```json
   {
+    "fullName": "John Doe da Silva",
     "phoneCountryCode": "55",
     "phoneAreaCode": "19",
     "phoneNumber": "988776655",
@@ -2540,6 +3155,7 @@
         {
           "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
           "userId": "0195a1b2-c3d4-7000-8000-000000000800",
+          "fullName": "John Doe",
           "cpf": "12345678900",
           "cnpj": null,
           "phoneCountryCode": "55",
@@ -3037,6 +3653,49 @@
     ```
 * **Efeitos no Domínio:**
   * Somente leitura; não altera estado nem registra auditoria.
+
+---
+
+### 7. Consultar Usuário Autenticado (Sessão Atual)
+* **Route Path:** `GET /api/v1/auth/me`
+* **Permissões (RBAC):** Autenticado (qualquer perfil)
+* **Uso:** o frontend chama esta rota ao iniciar ou recarregar a página para saber quem está logado e qual menu mostrar, sem ler o cookie `HttpOnly` (ADR-028). O contrato do login não muda.
+* **Respostas:**
+  * `200 OK`: Sessão válida. `memberId` e `role` vêm do token; `email` vem da conta; `fullName` vem do membro vinculado (`null` sem vínculo). `expiresAt` é o instante em que o cookie deixa de valer.
+    ```json
+    {
+      "expiresAt": "2026-12-07T19:00:00.000Z",
+      "user": {
+        "userId": "0195a1b2-c3d4-7000-8000-000000000800",
+        "memberId": "0195a1b2-c3d4-7000-8000-000000000009",
+        "fullName": "Maria Souza",
+        "email": "secretaria@sanquim.edu.br",
+        "role": "ADMINISTRATIVE_STAFF"
+      }
+    }
+    ```
+  * `401 Unauthorized`: Cookie ausente, inválido ou expirado, ou conta inexistente.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9440"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9441"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Somente leitura (`GetCurrentUserService`, 01 Seção 4.5.20). Conta `INACTIVE` continua respondendo `200` até o token expirar (ADR-012).
 
 ---
 
@@ -4165,3 +4824,92 @@ O `uploadUrl` aponta para o bucket do ambiente: em desenvolvimento, o MinIO do `
     ```
 * **Efeitos no Domínio:**
   * Valida `report.isReadyForDownload()` e gera URL assinada temporária via SDK do S3.
+
+---
+
+### 4. Consultar Relatórios (Paginada)
+* **Route Path:** `GET /api/v1/reports`
+* **Permissões (RBAC):** `COORDINATOR` (todos os relatórios), `ADMINISTRATIVE_STAFF` e `TEACHER` (somente os que solicitaram). `STUDENT` não acessa.
+* **Query Params:** `status`, `type`, `format`, `page` (default `1`), `limit` (default `20`, max `100`)
+* **Ordenação:** `createdAt` decrescente, com `reportId` decrescente como desempate.
+* **Respostas:**
+  * `200 OK`: Lista paginada (ADR-020). Não traz `downloadUrl`: o arquivo sai só por `GET /api/v1/reports/:reportId/download`. Ator sem `memberId` vinculado recebe `data` vazio. `page` além do total devolve `data` vazio com o `total` real.
+    ```json
+    {
+      "data": [
+        {
+          "reportId": "0195a1b2-c3d4-7000-8000-000000000999",
+          "type": "ATTENDANCE_SHEET",
+          "format": "PDF",
+          "status": "PROCESSING",
+          "progressPercentage": 40,
+          "parameters": {
+            "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
+            "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+            "startDate": "2026-08-01",
+            "endDate": "2026-12-05"
+          },
+          "fileSizeBytes": null,
+          "errorMessage": null,
+          "requestedById": "0195a1b2-c3d4-7000-8000-000000000009",
+          "createdAt": "2026-12-05T17:30:00.000Z",
+          "completedAt": null,
+          "expiresAt": null
+        }
+      ],
+      "meta": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+    ```
+  * `400 Bad Request`: Parâmetros inválidos (`page`/`limit` não inteiros ou fora da faixa, `status`/`type`/`format` fora do enum).
+    ```json
+    {
+      "title": "Validation failed",
+      "details": "One or more query parameters failed validation.",
+      "code": "VALIDATION_ERROR",
+      "status": 400,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9630",
+      "validation": [
+        {
+          "field": "status",
+          "message": "Status must be one of PENDING, PROCESSING, COMPLETED, FAILED, EXPIRED"
+        }
+      ]
+    }
+    ```
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+    ```json
+    {
+      "title": "Unauthorized",
+      "details": "Authentication cookie is missing, invalid, or expired.",
+      "code": "UNAUTHORIZED",
+      "status": 401,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9631"
+    }
+    ```
+  * `403 Forbidden`: Perfil `STUDENT`.
+    ```json
+    {
+      "title": "Forbidden",
+      "details": "You do not have permission to view reports.",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9632"
+    }
+    ```
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária de dependência.
+    ```json
+    {
+      "title": "Internal server error",
+      "details": "An unexpected error occurred while processing the request.",
+      "code": "INTERNAL_SERVER_ERROR",
+      "status": 500,
+      "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9633"
+    }
+    ```
+* **Efeitos no Domínio:**
+  * Somente leitura (`ListReportsService`, 01 Seção 4.7.19); não altera estado nem registra auditoria.
+  * O frontend usa esta lista para mostrar os relatórios do usuário e acompanha os `PENDING`/`PROCESSING` com *polling* de 15 segundos em `GET /api/v1/reports/:reportId` (01, Seção 3.4).

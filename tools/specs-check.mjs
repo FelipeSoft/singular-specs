@@ -15,6 +15,7 @@ const s01 = read('specs/01-technical-spec.md');
 const s02 = read('specs/02-database-schema.md');
 const s03 = read('specs/03-api-contracts.md');
 const s04 = read('specs/04-test-scenarios.md');
+const s05 = read('specs/05-frontend-spec.md');
 const agents = read('AGENTS.md');
 
 const problems = [];
@@ -200,9 +201,19 @@ for (const id of testRefs) {
 }
 
 // 6. Erros de digitação e termos proibidos.
-for (const [name, text] of [['01', s01], ['02', s02], ['03', s03], ['04', s04], ['AGENTS.md', agents]]) {
+for (const [name, text] of [['01', s01], ['02', s02], ['03', s03], ['04', s04], ['05', s05], ['AGENTS.md', agents]]) {
   if (text.includes('null |>')) fail('typo', `${name} contém "null |>" (use "| null>")`);
   if (text.split('\n').some((l) => /\bSECRETARY\b/.test(l) && !l.includes('Não existe perfil'))) fail('role', `${name} cita o perfil inexistente SECRETARY (use ADMINISTRATIVE_STAFF)`);
+}
+
+// 7. O 05 (frontend) só cita rotas que existem no 03 e códigos de erro que existem no 01 ou na lista genérica.
+const routes03 = new Set([...s03.matchAll(/`(GET|POST|PUT|PATCH|DELETE) (\/api\/v1\/[^`\s]+)`/g)].map((m) => `${m[1]} ${m[2]}`));
+for (const [, verb, path] of s05.matchAll(/`(GET|POST|PUT|PATCH|DELETE) (\/api\/v1\/[^`\s]+)`/g)) {
+  const route = path.split('?')[0]; // query string de exemplo não faz parte da rota
+  if (!routes03.has(`${verb} ${route}`)) fail('frontend', `05 cita ${verb} ${route}, que não existe no 03`);
+}
+for (const [, code] of s05.matchAll(/`\d{3} ([A-Z][A-Z_]{3,})`/g)) {
+  if (!generic.has(code) && !s01.includes(`\`${code}\``)) fail('frontend', `05 cita o código ${code}, que não existe no 01`);
 }
 
 if (problems.length) {

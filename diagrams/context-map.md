@@ -22,7 +22,8 @@ flowchart LR
     ENR -->|"AttendanceTrackingFacade: 1 método(s)"| ATT
     LES -->|"AttendanceTrackingFacade: 2 método(s)"| ATT
     REP -->|"AttendanceTrackingFacade: 1 método(s)"| ATT
-    ENR -->|"PeopleManagementFacade: 2 método(s)"| PM
+    ENR -->|"PeopleManagementFacade: 3 método(s)"| PM
+    ATT -->|"PeopleManagementFacade: 1 método(s)"| PM
     LES -->|"PeopleManagementFacade: 1 método(s)"| PM
     AC -->|"PeopleManagementFacade: 1 método(s)"| PM
     IAM -->|"PeopleManagementFacade: 1 método(s)"| PM
@@ -32,7 +33,7 @@ flowchart LR
     LES -->|"AcademicCatalogFacade: 2 método(s)"| AC
     ATT -->|"AcademicCatalogFacade: 2 método(s)"| AC
     REP -->|"AcademicCatalogFacade: 2 método(s)"| AC
-    LES -->|"FileUploadFacade: 2 método(s)"| S3
+    LES -->|"FileUploadFacade: 3 método(s)"| S3
     ATT -->|"FileUploadFacade: 1 método(s)"| S3
     REP -->|"ObjectStorageFacade: 5 método(s)"| S3
     LES -->|"ObjectStorageFacade: 1 método(s)"| S3
