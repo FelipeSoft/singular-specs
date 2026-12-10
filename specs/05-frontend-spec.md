@@ -85,7 +85,8 @@ singular/web/src/
 └── pages/
     └── <guia>/               # Uma pasta por grupo do menu; um <Nome>Page.tsx por rota
                               # home | inbox (Caixa de Entrada) | lessons | academic-structure |
-                              # attendance | enrollments | users (pessoas e contas) | reports |
+                              # people (Gestão de Pessoas) | attendance | enrollments |
+                              # users (pessoas e contas) | reports |
                               # settings | login
 ```
 
@@ -162,6 +163,7 @@ O menu mostra só os itens do perfil logado. A coluna "Figma" diz se o item já 
 | Matrículas | Matricular Aluno | `/matriculas/nova` | | | ✓ | ✓ | Sim |
 | Matrículas | Solicitar Trancamento | `/matriculas/solicitar-trancamento` | ✓ (própria) | | | | Sim (aluno) |
 | Matrículas | Trancar Matrícula | `/matriculas/trancar` | | | ✓ | ✓ | Sim |
+| Pessoas | Gestão de Pessoas (cadastros de membros) | `/pessoas` | | | ✓ | ✓ | Não (acréscimo) |
 | Usuários | Gestão de Usuários (pessoas e contas) | `/usuarios` | | | ✓ | ✓ | Sim |
 | Relatórios | Relatórios | `/relatorios` | | ✓ (suas turmas) | ✓ | ✓ | Não (acréscimo) |
 | Rodapé | Configurações (Minha conta) | `/configuracoes` | ✓ | ✓ | ✓ | ✓ | Sim |
@@ -335,6 +337,20 @@ Uma tela só para pessoa (`Member`) e conta de acesso (`User`), em `/usuarios` (
 * Pessoa com conta mostra "Com conta" e as ações de credenciais e de acesso. A coluna **não** mostra se a conta está ativa ou inativa (rodada 3): o status exibido na linha é o da pessoa (`status` do membro), e a tela não consulta `GET /api/v1/users`.
 
 **Minha conta (`/configuracoes`):** troca a própria senha (`PATCH /api/v1/users/:userId/credentials`) e, para `STUDENT`/`TEACHER`, edita contato e endereço do próprio cadastro (`PUT /api/v1/members/:memberId`, sem `fullName`).
+
+### 5.5.5.1 Gestão de Pessoas (`03`, "People Management")
+
+Uma tela dedicada aos cadastros de pessoas (`Member`), em `/pessoas`, para `ADMINISTRATIVE_STAFF` e `COORDINATOR`. A rota `/usuarios` continua disponível sem alteração para preservar a gestão combinada de pessoas e contas descrita acima.
+
+| Ação | Rota | Observação |
+| :--- | :--- | :--- |
+| Listar pessoas (filtros `memberAffiliationType`, `status`, `search` por nome, CPF ou e-mail) | `GET /api/v1/members` | Lista paginada; não exibe dados de conta de acesso |
+| Consultar dados completos para edição | `GET /api/v1/members/:memberId` | |
+| Cadastrar pessoa | `POST /api/v1/members` | CPF obrigatório e único; CNPJ opcional e repetível; sem criar ou vincular conta |
+| Editar dados cadastrais | `PUT /api/v1/members/:memberId` | CPF e vínculo não podem ser alterados; CNPJ pode ser atualizado |
+| Inativar / reativar pessoa | `PATCH /api/v1/members/:memberId/inactivate` e `PATCH /api/v1/members/:memberId/reactivate` | A API sincroniza o acesso de uma conta vinculada conforme as regras de domínio |
+
+O formulário inclui os dados pessoais, contato e endereço exigidos pela API. A página não oferece criação/vínculo de contas, alteração de credenciais ou ações independentes sobre o acesso.
 
 ### 5.5.6 Sessão (`03`, "Identity & Access Management")
 

@@ -185,7 +185,6 @@ CREATE TABLE members (
 
     CONSTRAINT uq_members_user_id UNIQUE (user_id),
     CONSTRAINT uq_members_cpf UNIQUE (cpf),
-    CONSTRAINT uq_members_cnpj UNIQUE (cnpj),
     CONSTRAINT uq_members_email UNIQUE (email),
     CONSTRAINT uq_members_idempotency_key UNIQUE (idempotency_key)
 );

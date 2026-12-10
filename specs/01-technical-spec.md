@@ -2633,7 +2633,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
-  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+  CNPJ opcional do membro. Pode ser repetido por registros diferentes.
 * `+ phoneCountryCode: string`  
   Código DDI do país do telefone (ex.: `55`).
 * `+ phoneAreaCode: string`  
@@ -2676,7 +2676,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
-  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+  CNPJ opcional do membro. Pode ser repetido por registros diferentes.
 * `+ phoneCountryCode: string`  
   Código DDI do país do telefone (ex.: `55`).
 * `+ phoneAreaCode: string`  
@@ -2729,7 +2729,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `- iamFacade: IamFacade`
 Contrato para validar existência, status `ACTIVE`, ausência de vínculo prévio e compatibilidade de `role` com `memberAffiliationType` quando `userId` for informado.
 * `- peopleQueryFacade: PeopleQueryFacade`
-Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf`, `cnpj` e `email`.
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf` e `email`.
 
 #### Métodos
 
@@ -2825,14 +2825,14 @@ Data e hora da atualização.
 #### Atributos
 
 * `- peopleQueryFacade: PeopleQueryFacade`
-Contrato interno/de leitura para verificar unicidade quando `email` ou `cnpj` forem alterados.
+Contrato interno/de leitura para verificar unicidade quando `email` for alterado.
 * `- iamFacade: IamFacade`
 Contrato para sincronizar alteração de e-mail de contato com o IAM quando aplicável por solicitação administrativa.
 
 #### Métodos
 
 * `+ execute(input: UpdateMemberDetailsInput): Promise<UpdateMemberDetailsOutput>`
-Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`/`cnpj`.
+Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`. CNPJ pode ser atualizado e não é único.
 
 #### UpdateMemberDetailsInput `«DTO»`
 
@@ -2990,8 +2990,6 @@ Busca um membro pelo identificador único (`UUIDv7`) e reidrata o agregado via `
 Busca um membro previamente cadastrado a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
 * `+ findByCpf(cpf: string): Promise<Member | null>`
 Busca um membro pelo CPF para validar unicidade no cadastro ou atualização.
-* `+ findByCnpj(cnpj: string): Promise<Member | null>`
-Busca um membro pelo CNPJ (quando informado) para validar unicidade.
 * `+ findByEmail(email: string): Promise<Member | null>`
 Busca um membro pelo e-mail para validar unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
@@ -3018,8 +3016,6 @@ Consulta a tabela `members` pelo `member_id` e reidrata via `Member.with(snapsho
 Consulta a coluna `idempotency_key` única na tabela `members` e reidrata via `Member.with(snapshot)` se já existir.
 * `+ findByCpf(cpf: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `cpf` para checagem de unicidade.
-* `+ findByCnpj(cnpj: string): Promise<Member | null>`
-Consulta a tabela `members` filtrando por `cnpj` quando preenchido.
 * `+ findByEmail(email: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `email` para checagem de unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
@@ -3204,7 +3200,7 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 * `+ findMemberByIdempotencyKey(input: FindMemberByIdempotencyKeyInput): Promise<MemberProps | null>`
 Consulta se já existe um membro cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `RegisterMemberService`, retornando seu snapshot (`MemberProps`) quando encontrado para evitar duplicação em retentativas.
 * `+ checkMemberUniqueness(input: CheckMemberUniquenessInput): Promise<CheckMemberUniquenessOutput>`
-Verifica a unicidade de `cpf`, `cnpj` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`.
+Verifica a unicidade de `cpf` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`. CNPJ não participa da unicidade.
 * `+ getMemberForAccess(input: GetMemberForAccessInput): Promise<GetMemberForAccessOutput>`
 Consulta os dados do membro (`memberId`) aplicando isolamento/controle de acesso por perfil (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`) e mascaramento de dados sensíveis conforme política de privacidade/LGPD no `GetMemberService`.
 
@@ -3219,8 +3215,6 @@ Identificador de correlação da requisição.
 
 * `+ cpf?: string | null`
 CPF a ser verificado quanto à unicidade, quando aplicável.
-* `+ cnpj?: string | null`
-CNPJ a ser verificado quanto à unicidade, quando informado.
 * `+ email?: string | null`
 Endereço de e-mail a ser verificado quanto à unicidade, quando informado.
 * `+ excludeMemberId?: string | null`
@@ -3232,7 +3226,7 @@ Identificador de correlação da requisição.
 
 * `+ isUnique: boolean`
 Indica se não há conflito de unicidade para os identificadores informados (`true`) ou se já existe registro em outro membro (`false`).
-* `+ conflictingFields: ('cpf' | 'cnpj' | 'email')[]`
+* `+ conflictingFields: ('cpf' | 'email')[]`
 Lista dos campos que apresentaram conflito de unicidade com outro membro existente.
 * `+ conflictingMemberId: string | null`
 Identificador (`UUIDv7`) do membro conflitante encontrado, quando `isUnique` for `false`.
@@ -3273,7 +3267,7 @@ Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), re
 * `+ static notFound(memberId: string): PeopleManagementDomainError`
 Cria erro `404` (`MEMBER_NOT_FOUND`) quando o membro (`memberId`) não é encontrado no repositório de *People Management*.
 * `+ static duplicateMember(fields: string[]): PeopleManagementDomainError`
-Cria erro `409` (`MEMBER_DUPLICATE_RECORD`) quando ocorre conflito de unicidade em campos de identificação do membro (como `cpf`, `cnpj`, `email` ou `userId`).
+Cria erro `409` (`MEMBER_DUPLICATE_RECORD`) quando ocorre conflito de unicidade em campos de identificação do membro (como `cpf`, `email` ou `userId`). CNPJ não é único.
 * `+ static userAlreadyLinked(memberId: string, userId: string): PeopleManagementDomainError`
 Cria erro `409` (`MEMBER_USER_ALREADY_LINKED`) quando o membro (`memberId`) já possui conta de usuário (`userId`) vinculada ou quando o usuário já está associado a outro membro.
 * `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): PeopleManagementDomainError`
@@ -6212,7 +6206,7 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
   * O `cpf` deve possuir formato e dígitos verificadores válidos e não pode estar cadastrado em outro `Member` existente.
-  * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e ser único no cadastro.
+  * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e pode ser repetido em outros membros.
   * O `email` deve possuir formato válido e ser único entre os membros cadastrados.
   * Os campos de telefone (`phoneCountryCode`, `phoneAreaCode`, `phoneNumber`) e endereço completo (`addressStreet`, `addressNumber`, `addressNeighborhood`, `addressCity`, `addressState`, `addressZipCode`, `addressCountry`) devem estar devidamente preenchidos.
   * Caso `userId` seja informado no cadastro inicial, deve referenciar um `User` existente no contexto de *IAM* que ainda não esteja vinculado a nenhum outro membro, com `role` compatível com o `memberAffiliationType`.
@@ -6235,8 +6229,8 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, ou o próprio titular (`STUDENT` / `TEACHER`) restrito exclusivamente à atualização de seus dados de contato e endereço
 * **Pré-condições (Restrições):**
   * O membro (`memberId`) deve existir no sistema.
-  * Caso o `email` ou `cnpj` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
-  * Documentos imutáveis de identificação civil (`cpf`) e o tipo de vínculo (`memberAffiliationType`) não podem ser alterados pelo próprio titular, exigindo intervenção administrativa.
+  * Caso o `email` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
+  * O `cpf` é documento civil imutável: nenhum ator pode alterá-lo depois do cadastro. O tipo de vínculo (`memberAffiliationType`) não pode ser alterado pelo próprio titular. CNPJ é opcional e pode ser atualizado.
 * **Pós-condições (Garantias):**
   * Os dados atualizados são persistidos no snapshot do `Member` e `updatedAt` é renovado.
   * Caso o e-mail de contato seja alterado mediante solicitação administrativa, a sincronização com o contexto de *IAM* pode ser acionada conforme política institucional.
