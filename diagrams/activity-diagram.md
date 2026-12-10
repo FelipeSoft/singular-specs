@@ -12,7 +12,7 @@ flowchart TD
     ErrKey["Erro 400: Chave de idempotência\ninválida ou ausente"]
     LookupKey["Buscar matrícula existente\npor X-Idempotency-Key"]
     HasExisting{"Matrícula já\nexiste para a chave?"}
-    RetExisting(["Retornar matrícula original persistida\n(sem duplicação)"])
+    RetExisting(["Retornar o resultado original de criação\n(sem duplicação)"])
 
     CheckStudent{"Member (studentId) existe,\nestá ACTIVE e vínculo STUDENT?"}
     ErrStudent["Erro 404/422: Aluno inexistente,\ninativo ou sem vínculo STUDENT"]
@@ -65,7 +65,7 @@ flowchart TD
     CheckStatus{"Enrollment está\nestritamente em PENDING?"}
     ErrStatus["Erro 409: Transição inválida\n(esperado estado PENDING)"]
 
-    CheckSeats{"ClassroomGroup possui\nvaga disponível (enrolledCount < maxCapacity)?"}
+    CheckSeats{"Catálogo retorna turma OPEN,\nversão e vaga disponível?"}
     ErrNoSeats["Erro 422: Sem vaga disponível\nna ClassroomGroup"]
 
     Activate["Transitar Enrollment:\nPENDING -> ACTIVE"]
@@ -210,7 +210,7 @@ flowchart TD
     HasResponse{"response com 3 a 500\ncaracteres?"}
     Err400["Erro 400 VALIDATION_ERROR"]
     Reject["lockRequest = REJECTED com parecer\ne gravar EnrollmentLockRequestRejected"]
-    Tx["Transação única: lockRequest = APPROVED,\nEnrollment ACTIVE -> LOCKED, releaseClassroomSeat,\neventos EnrollmentLockRequestApproved e EnrollmentLocked"]
+    Tx["Transação única: lockRequest = APPROVED,\nEnrollment ACTIVE -> LOCKED, releaseClassroomSeat,\neventos EnrollmentLockRequestApproved e EnrollmentLocked\ncom a mesma chave do comando"]
     EndApproved(["Fim: 200 (matrícula LOCKED)"])
     EndRejected(["Fim: 200 (matrícula ACTIVE)"])
     EndFail(["Fim: Operação rejeitada"])
