@@ -158,13 +158,9 @@ O menu mostra só os itens do perfil logado. A coluna "Figma" diz se o item já 
 | Aulas | Execução de Aulas | `/aulas/execucao` | | ✓ | | ✓ | Sim |
 | Aulas | Materiais Didáticos | `/aulas/materiais` | ✓ | | | | Sim (aluno) |
 | Aulas | Estrutura Acadêmica | `/estrutura-academica` | | ✓ (consulta) | ✓ (consulta) | ✓ | Sim |
-| Frequência | Realizar Chamada | `/frequencia/chamada` | | ✓ | ✓ | ✓ | Sim |
-| Frequência | Acompanhamento de Frequência | `/frequencia/acompanhamento` | ✓ (própria) | ✓ | ✓ | ✓ | Sim |
+| Frequência | Minha Frequência | `/frequencia/minha` | ✓ (própria) | | | | acréscimo |
 | Frequência | Justificar Ausência | `/frequencia/justificar` | ✓ | | | | Sim (aluno) |
-| Matrículas | Registro de Matrículas | `/matriculas` | | ✓ (consulta) | ✓ | ✓ | Sim |
-| Matrículas | Matricular Aluno | `/matriculas/nova` | | | ✓ | ✓ | Sim |
-| Matrículas | Solicitar Trancamento | `/matriculas/solicitar-trancamento` | ✓ (própria) | | | | Sim (aluno) |
-| Matrículas | Trancar Matrícula | `/matriculas/trancar` | | | ✓ | ✓ | Sim |
+| Matrículas | Registro de Matrículas (aluno: "Minhas Matrículas") | `/matriculas` | ✓ (próprias) | ✓ (consulta) | ✓ | ✓ | Sim |
 | Pessoas | Gestão de Pessoas (cadastros de membros) | `/pessoas` | | | ✓ | ✓ | Não (acréscimo) |
 | Usuários | Gestão de Usuários (pessoas e contas) | `/usuarios` | | | ✓ | ✓ | Sim |
 | Relatórios | Relatórios | `/relatorios` | | ✓ (suas turmas) | ✓ | ✓ | Não (acréscimo) |
@@ -230,29 +226,31 @@ Cada ação usa exatamente a rota e o perfil do `03`. Uma ação só aparece par
 | Tela | Ação | Rota | Perfis |
 | :--- | :--- | :--- | :--- |
 | Registro de Matrículas | Listar (filtros `studentId`, `classroomGroupId`, `status`, `lockRequestStatus`) | `GET /api/v1/enrollments` | `STUDENT` (só as próprias), `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Matricular Aluno | Matricular aluno | `POST /api/v1/enrollments` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
+| Registro de Matrículas (botão "Matricular aluno") | Abrir formulário em `/matriculas/nova`; curso inferido da turma, disciplinas escolhidas entre as ofertas | `POST /api/v1/enrollments` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Registro de Matrículas | Ativar | `PATCH /api/v1/enrollments/:enrollmentId/activate` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Registro de Matrículas | Atualizar disciplinas | `PUT /api/v1/enrollments/:enrollmentId/subjects` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Trancar Matrícula | Trancar | `PATCH /api/v1/enrollments/:enrollmentId/lock` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Solicitar Trancamento | Pedir trancamento da própria matrícula | `POST /api/v1/enrollments/:enrollmentId/lock-request` | `STUDENT` (própria) |
-| Solicitar Trancamento | Desistir do pedido pendente | `PATCH /api/v1/enrollments/:enrollmentId/lock-request/cancel` | `STUDENT` (própria) |
+| Registro de Matrículas (ação na linha) | Trancar (diálogo de confirmação; motivo opcional) | `PATCH /api/v1/enrollments/:enrollmentId/lock` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
+| Registro de Matrículas (ação na própria linha) | Pedir trancamento | `POST /api/v1/enrollments/:enrollmentId/lock-request` | `STUDENT` (própria) |
+| Registro de Matrículas (ação na própria linha) | Desistir do pedido pendente | `PATCH /api/v1/enrollments/:enrollmentId/lock-request/cancel` | `STUDENT` (própria) |
 | Caixa de Entrada | Listar pedidos pendentes | `GET /api/v1/enrollments?lockRequestStatus=PENDING` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Caixa de Entrada | Aprovar pedido (tranca a matrícula) | `PATCH /api/v1/enrollments/:enrollmentId/lock-request/approve` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Caixa de Entrada | Reprovar pedido | `PATCH /api/v1/enrollments/:enrollmentId/lock-request/reject` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Trancar Matrícula | Reativar trancada | `PATCH /api/v1/enrollments/:enrollmentId/reactivate` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
+| Registro de Matrículas (ação na linha) | Reativar trancada | `PATCH /api/v1/enrollments/:enrollmentId/reactivate` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Registro de Matrículas | Cancelar | `PATCH /api/v1/enrollments/:enrollmentId/cancel` | `COORDINATOR` |
 | Registro de Matrículas | Encerrar (aprovação/reprovação) | `PATCH /api/v1/enrollments/:enrollmentId/conclude` | `COORDINATOR` |
 
 **Registro de Matrículas ajustado à API (rodada 4):** o Figma muda, não a API. Filtros: Aluno (campo de busca que consulta `GET /api/v1/members?memberAffiliationType=STUDENT&search=` e envia o `studentId` escolhido), Turma (`classroomGroupId`, lista de `GET /api/v1/classroom-groups`), Situação (`status`) e "Com pedido de trancamento" (`lockRequestStatus=PENDING`, só secretaria e coordenação). Saem os filtros Data e Curso. A coluna de situação usa os seis estados do `01`, Seção 4.1.4: Pendente, Ativa, Trancada, Cancelada, Concluída, Reprovada (no lugar de "Ativa/Inativa"). Fluxo de referência: `E2E-01` (passo 2), `E2E-02`, `E2E-03` e `E2E-WEB-03`.
 
-* **Solicitar Trancamento** (`STUDENT`, modelo "Solicitar Trancamento" do aluno): mostra a matrícula `ACTIVE` do aluno, o campo "Motivo" (obrigatório, 3 a 500 caracteres) e o botão "Enviar solicitação". O último pedido vem em `lockRequest` da própria matrícula (`GET /api/v1/enrollments`), com estado "Aguardando análise", "Aprovado", "Reprovado" ou "Cancelado" e o parecer. Com pedido `PENDING`, o formulário some e aparecem "Sua solicitação está em análise" e o botão "Desistir do pedido" (diálogo de confirmação); depois de reprovado ou cancelado, o formulário volta. Matrícula fora de `ACTIVE` mostra o motivo e não oferece o envio. `409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING` ou `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING` recarregam a matrícula.
-* **Trancar Matrícula** (`ADMINISTRATIVE_STAFF`, `COORDINATOR`): trancamento direto, sem pedido do aluno, com diálogo de confirmação e motivo; e "Reativar" para matrículas `LOCKED`.
+**Registro de Matrículas (implementação):** a tela principal lista todas as situações por padrão e exibe aluno, curso, turma/período, disciplinas, situação, pedido de trancamento e data de criação; nomes substituem UUIDs. Estudantes consultam apenas as próprias matrículas, docentes têm acesso somente de leitura e secretaria/coordenação podem administrar. O botão "Matricular aluno" abre `/matriculas/nova` (fora do menu); secretaria e coordenação escolhem aluno, turma aberta com vagas e disciplinas ofertadas. Curso e `sortKey` são derivados da turma. A criação resulta em `PENDING`; a ativação é uma ação posterior na lista. O trancamento direto e a reativação também são ações por linha, sem página própria no menu.
+
+* **Pedido de trancamento do estudante:** na própria linha da matrícula `ACTIVE`, o estudante abre um diálogo com motivo obrigatório (3 a 500 caracteres). Se houver pedido `PENDING`, o diálogo é substituído por "Aguardando análise" e a ação "Desistir do pedido" (com confirmação). Depois de reprovado ou cancelado, o pedido pode ser enviado novamente. Matrícula fora de `ACTIVE` não oferece envio. `409 ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING` ou `409 ENROLLMENT_LOCK_REQUEST_NOT_PENDING` recarregam a lista.
+* Secretaria/coordenação decidem os pedidos pendentes pela Caixa de Entrada. O trancamento administrativo direto continua separado do pedido do estudante e usa diálogo de confirmação com motivo opcional; matrículas `LOCKED` podem ser reativadas pela ação da linha.
 
 ### 5.5.2 Aulas (`03`, "Bounded Context: Lessons")
 
 | Tela | Ação | Rota | Perfis |
 | :--- | :--- | :--- | :--- |
-| Cronograma, Execução, Materiais | Listar aulas (filtros `classroomGroupId`, `subjectId`, `memberId`, `status`, `startDate`, `endDate`) | `GET /api/v1/lessons` | Todos |
+| Cronograma de Aulas | Listar aulas (filtros de situação e período; aluno limitado às matrículas ativas) | `GET /api/v1/lessons` | Todos |
 | Planejamento de Aulas | Agendar aula | `POST /api/v1/lessons` | `TEACHER`, `COORDINATOR` |
 | Planejamento de Aulas | Atualizar plano de aula | `PUT /api/v1/lessons/:lessonId` | `TEACHER` (titular), `COORDINATOR` |
 | Planejamento de Aulas | Anexar material (Seção 8, um arquivo por vez) | `POST /api/v1/lessons/:lessonId/files` | `TEACHER` (titular), `COORDINATOR` |
@@ -262,7 +260,8 @@ Cada ação usa exatamente a rota e o perfil do `03`. Uma ação só aparece par
 | Planejamento de Aulas | Remover aula | `DELETE /api/v1/lessons/:lessonId/remove` | `TEACHER` (titular), `COORDINATOR` |
 | Materiais Didáticos, Cronograma | Detalhe da aula com sala e URLs de download | `GET /api/v1/lessons/:lessonId` | `STUDENT` (matriculado na turma), `TEACHER` (titular), `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 
-* **Cronograma (lista e agenda):** a mesma tela tem dois modos. "Lista" mostra os cartões de aula paginados. "Agenda" (modelo "Mapa Acadêmico") é uma grade de horários (07h00 a 23h00) por dia, para a semana escolhida, usando `startDate`/`endDate` da semana e `limit=100`. O modo vai para a *query string* (`?modo=lista|agenda`).
+* **Cronograma:** mostra cartões paginados com disciplina, curso, turma/período, data, horário, sala e situação. Para estudantes, as aulas são carregadas pelas disciplinas das matrículas `ACTIVE`; não há filtros que peçam UUID.
+* **Frequência da aula** (`TEACHER`, titular, e `COORDINATOR`): abre em `/aulas/:lessonId/frequencia`, a partir do cartão de uma aula `TAUGHT`. A página tem abas internas "Chamada" e "Registros"; a chamada não é oferecida para aula ainda não ministrada. O UUID existe somente na URL e nas chamadas da API.
 * **Sala (rodada 4, ADR-031):** campo "Sala" opcional no formulário de Planejamento (até 60 caracteres), editável enquanto a aula está agendada; cartões de aula e a agenda mostram a sala (ex.: "Laboratório 9") ou "Sala a definir".
 * **Materiais Didáticos** (`STUDENT`): lista as aulas da turma (`GET /api/v1/lessons`); ao abrir uma aula, chama `GET /api/v1/lessons/:lessonId` e mostra um item por arquivo (nome, tipo e tamanho) com o botão "Baixar", que abre o `downloadUrl` numa aba nova. A URL vale 15 minutos: se `expiresAt` passou, o botão pede o detalhe de novo antes de abrir. A tela nunca guarda a URL.
 
@@ -270,9 +269,9 @@ Cada ação usa exatamente a rota e o perfil do `03`. Uma ação só aparece par
 
 | Tela | Ação | Rota | Perfis |
 | :--- | :--- | :--- | :--- |
-| Acompanhamento de Frequência | Consultar frequência e percentual | `GET /api/v1/attendances` | `STUDENT` (própria), `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Realizar Chamada | Registrar chamada da aula | `POST /api/v1/lessons/:lessonId/attendances` | `TEACHER` (titular), `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
-| Acompanhamento de Frequência | Retificar registro | `PATCH /api/v1/attendances/:attendanceId` | `TEACHER` (no prazo), `COORDINATOR` |
+| Minha Frequência | Consultar frequência e percentual próprios (filtro por situação, sem UUID) | `GET /api/v1/attendances` | `STUDENT` |
+| Frequência da aula > Chamada | Registrar chamada da aula selecionada no cronograma | `POST /api/v1/lessons/:lessonId/attendances` | `TEACHER` (titular), `COORDINATOR` |
+| Frequência da aula > Registros | Consultar e retificar registros daquela aula | `GET /api/v1/attendances`, `PATCH /api/v1/attendances/:attendanceId` | `TEACHER` (no prazo), `COORDINATOR` |
 | Justificar Ausência | Solicitar justificativa (Seção 8, comprovante opcional) | `POST /api/v1/attendances/:attendanceId/justifications` | `STUDENT` (própria falta), `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
 | Caixa de Entrada, Justificar Ausência | Listar justificativas (filtros `status`, `memberId`, `lessonId`) | `GET /api/v1/absence-justifications` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` (todas), `STUDENT` (só as próprias) |
 | Caixa de Entrada | Aprovar | `PATCH /api/v1/absence-justifications/:absenceJustificationId/approve` | `ADMINISTRATIVE_STAFF`, `COORDINATOR` |
@@ -289,10 +288,10 @@ Cada ação usa exatamente a rota e o perfil do `03`. Uma ação só aparece par
 | `EXCUSED_ABSENCE` | Falta justificada | Só leitura (nasce da justificativa aprovada) |
 | `PENDING` | Pendente | Estado inicial, sem opção marcada |
 
-* **Realizar Chamada:** cada aluno tem um grupo de opções exclusivas (`radio`) "Presente", "Falta" e "Falta parcial", navegável por teclado (setas trocam a opção). Botão "Marcar todos como presentes" no topo da lista e "Salvar chamada" no fim; salvar com aluno sem opção marcada pede confirmação, e ele continua "Pendente".
-* **Acompanhamento de Frequência:** mostra o rótulo do estado de cada registro e, para quem pode retificar, o mesmo grupo de opções na linha.
+* **Chamada:** cada aluno tem um grupo de opções exclusivas (`radio`) "Presente", "Falta" e "Falta parcial", navegável por teclado. Botão "Marcar todos como presentes" e "Salvar chamada"; registros existentes e faltas justificadas preservam o comportamento atual.
+* **Registros da aula:** mostra estado e data do registro; para quem pode retificar, oferece a retificação com motivo. A aula é definida pelo contexto da rota, não por filtro digitado.
 * **Avaliação de justificativas** (`ADMINISTRATIVE_STAFF`, `COORDINATOR`): fica na aba "Justificativas de falta" da Caixa de Entrada (Seção 5.5.8).
-* **Acompanhamento de Frequência** e **Realizar Chamada** mostram o aluno com nome, e-mail e telefone (`student`, Seção 5.4).
+* **Minha Frequência** não mostra identificadores de aula nem pede UUID. A consulta e retificação da equipe ficam exclusivamente no contexto de uma aula.
 * **Justificar Ausência** (`STUDENT`): lista as próprias faltas (`GET /api/v1/attendances` com `status` `ABSENT` ou `PARTIAL_ABSENCE`), o formulário de justificativa com comprovante opcional (Seção 8) e o histórico das justificativas (`GET /api/v1/absence-justifications`).
 
 ### 5.5.4 Estrutura Acadêmica (`03`, "Bounded Context: Academic Catalog")
@@ -358,13 +357,16 @@ Uma tela dedicada aos cadastros de pessoas (`Member`), em `/pessoas`, para `ADMI
 
 | Ação | Rota | Observação |
 | :--- | :--- | :--- |
-| Listar pessoas (filtros `memberAffiliationType`, `status`, `search` por nome, CPF ou e-mail) | `GET /api/v1/members` | Lista paginada; não exibe dados de conta de acesso |
+| Listar pessoas (filtros `memberAffiliationType`, `status`, `search` por nome, CPF ou e-mail) | `GET /api/v1/members` | Lista paginada; mostra situação do vínculo ("Com conta"/"Sem conta"), sem expor status de acesso |
 | Consultar dados completos para edição | `GET /api/v1/members/:memberId` | |
 | Cadastrar pessoa | `POST /api/v1/members` | CPF obrigatório e único; CNPJ opcional e repetível; sem criar ou vincular conta |
 | Editar dados cadastrais | `PUT /api/v1/members/:memberId` | CPF e vínculo não podem ser alterados; CNPJ pode ser atualizado |
 | Inativar / reativar pessoa | `PATCH /api/v1/members/:memberId/inactivate` e `PATCH /api/v1/members/:memberId/reactivate` | A API sincroniza o acesso de uma conta vinculada conforme as regras de domínio |
+| Listar contas elegíveis para a pessoa | `GET /api/v1/members/:memberId/linkable-users?search=...` | Busca por trecho de e-mail (mínimo 2 caracteres); a API retorna apenas contas ativas, sem vínculo e com perfil compatível |
+| Vincular conta existente | `PATCH /api/v1/members/:memberId/link-user` | Ação "Vincular conta" na linha da pessoa; o vínculo não pode ser desfeito por esta tela |
+| Criar e vincular conta | `POST /api/v1/users`, depois `PATCH /api/v1/members/:memberId/link-user` | Mantém o fluxo "Criar conta"; se o vínculo falhar, permite repetir somente o vínculo |
 
-O formulário inclui os dados pessoais, contato e endereço exigidos pela API. A página não oferece criação/vínculo de contas, alteração de credenciais ou ações independentes sobre o acesso.
+Pessoas ativas sem conta exibem lado a lado "Vincular conta" e "Criar conta". O diálogo de vínculo compara nome, e-mail, perfil e status da pessoa com o e-mail, perfil e status da conta selecionada. Só apresenta contas elegíveis e nunca revela a qual pessoa uma conta já vinculada pertence. `ADMINISTRATIVE_STAFF` não vê ações de conta para pessoas `COORDINATOR`; a API também aplica essa restrição. Pessoas inativas ou já vinculadas não oferecem essas ações. A criação define uma senha inicial que a secretaria deve compartilhar com a pessoa por canal seguro; o sistema não a envia automaticamente. Não há ação de desvincular.
 
 ### 5.5.6 Sessão (`03`, "Identity & Access Management")
 

@@ -236,6 +236,7 @@ CREATE TABLE subjects (
     course_id                UUID NOT NULL REFERENCES courses(course_id) ON DELETE RESTRICT,
     name                     VARCHAR(200) NOT NULL,
     workload_hours           INTEGER NOT NULL CHECK (workload_hours > 0),
+    credits                  INTEGER CHECK (credits IS NULL OR credits >= 0),
     sort_key                 INTEGER NOT NULL CHECK (sort_key >= 1),
     prerequisite_subject_ids UUID[] NOT NULL DEFAULT '{}', -- Lista de UUIDv7 de pré-requisitos do mesmo curso
     created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),

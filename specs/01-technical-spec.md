@@ -63,6 +63,7 @@
     - [4.2.16 LessonsDomainError «DomainError»](#4216-lessonsdomainerror-domainerror)
     - [4.2.17 RemoveLessonService «Application Service»](#4217-removelessonservice-application-service)
     - [4.2.18 LessonsQueryFacade «Facade»](#4218-lessonsqueryfacade-facade)
+    - [4.2.19 ListLessonsService «Application Service»](#4219-listlessonsservice-application-service)
   - [4.3 Bounded Context: Attendance Tracking](#43-bounded-context-attendance-tracking)
     - [4.3.1 Attendance «Aggregate Root»](#431-attendance-aggregate-root)
     - [4.3.2 AttendanceProps «Snapshot»](#432-attendanceprops-snapshot)
@@ -99,6 +100,7 @@
     - [4.4.14 PeopleManagementFacade «Facade»](#4414-peoplemanagementfacade-facade)
     - [4.4.15 PeopleQueryFacade «Facade»](#4415-peoplequeryfacade-facade)
     - [4.4.16 PeopleManagementDomainError «DomainError»](#4416-peoplemanagementdomainerror-domainerror)
+    - [4.4.17 ListLinkableUsersService «Application Service»](#4417-listlinkableusersservice-application-service)
   - [4.5 Bounded Context: Identity & Access Management](#45-bounded-context-identity--access-management)
     - [4.5.1 User «Aggregate Root»](#451-user-aggregate-root)
     - [4.5.2 UserProps «Snapshot»](#452-userprops-snapshot)
@@ -1968,6 +1970,39 @@ Aulas da mesma turma com horário sobreposto.
 * `+ teacherConflictLessonIds: string[]`
 Aulas do mesmo docente com horário sobreposto.
 
+### 4.2.19 ListLessonsService `«Application Service»`
+
+Consulta a listagem paginada do Cronograma por qualquer estado da aula. Para `STUDENT`, exige turma e disciplina com matrícula `ACTIVE`; para `TEACHER`, restringe os resultados ao próprio `memberId` e valida escopo via Academic Catalog. Aplica `status`, período e demais filtros suportados por `LessonRepository.findPage`.
+
+#### Atributos
+
+* `- enrollmentsFacade: EnrollmentsFacade`
+Valida a matrícula ativa ao consultar aulas como estudante.
+* `- academicCatalogFacade: AcademicCatalogFacade`
+Valida o escopo do professor e resolve os rótulos acadêmicos da listagem.
+
+#### Métodos
+
+* `+ execute(input: ListLessonsInput): Promise<ListLessonsOutput>`
+
+#### ListLessonsInput `«DTO»`
+
+* `+ actorUserId: string`, `+ actorRole: UserRole`, `+ actorMemberId: string | null`, `+ correlationId: string`
+Identidade e perfil do ator e rastreabilidade da consulta.
+* `+ classroomGroupId?: string`, `+ subjectId?: string`, `+ memberId?: string`, `+ status?: LessonStatus`
+Filtros opcionais; aluno exige turma e disciplina, docente não pode consultar outro `memberId`.
+* `+ startDate?: date`, `+ endDate?: date`, `+ page: number`, `+ limit: number`
+Período e paginação da listagem.
+
+#### ListLessonsOutput `«DTO»`
+
+* `+ items: LessonProps[]`
+Aulas em qualquer estado, conforme filtro e escopo autorizado.
+* `+ labels: LessonDisplayLabel[]`
+Rótulos acadêmicos consultados em lote via Academic Catalog.
+* `+ totalItems: number`
+Total de aulas encontradas.
+
 ## 4.3 Bounded Context: Attendance Tracking
 Contexto delimitado responsável pelo registro diário de chamada, cálculo de frequência e fluxo de justificativas de ausência.
 
@@ -3086,6 +3121,8 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
   Retorna os dados/snapshots de múltiplos membros por lista de IDs ou filtros de vínculo/status, já aplicando regras de acesso e mascaramento/LGPD para geração de relatórios.
 - `+ getMemberContacts(input: GetMemberContactsInput): Promise<GetMemberContactsOutput>`
   Devolve nome completo, e-mail e telefone formatado de uma lista de membros, para as listagens de *Enrollments* e *Attendance Tracking* mostrarem quem é cada aluno (ADR-029). Não devolve CPF, CNPJ nem endereço. IDs inexistentes ficam de fora da resposta (sem erro). Somente leitura; o controle de acesso é do service consumidor, que só pede IDs que o ator já pode ver. Não reutiliza o `getMembersForReport`, que é do *worker* de relatórios (sem sessão, devolve `MemberProps` inteiro com mascaramento).
+- `+ findLinkedUserIds(userIds: string[], correlationId: string): Promise<string[]>`
+  Devolve somente os IDs de contas que já aparecem vinculadas em *People Management*, dentre os IDs consultados. Usado pelo IAM para excluir contas indisponíveis sem revelar a identidade nem dados do membro associado.
 
 #### MemberSummary `«DTO»`
 
@@ -3313,6 +3350,35 @@ Cria erro `409` (`MEMBER_INVALID_STATUS_TRANSITION`) quando a transição de sta
 Cria erro `422` (`MEMBER_INCOMPATIBLE_USER_ROLE`) quando o papel de acesso (`UserRole`) é incompatível com o tipo de vínculo (`memberAffiliationType`) ou quando a conta de usuário associada está inativa.
 * `+ static blockingFutureLessons(memberId: string, lessonIds: string[]): PeopleManagementDomainError`
 Cria erro `422` (`MEMBER_BLOCKING_FUTURE_LESSONS`) quando a inativação do docente (`memberId`) é bloqueada por existirem aulas agendadas (`SCHEDULED`) futuras sem substituto designado.
+
+### 4.4.17 ListLinkableUsersService `«Application Service»`
+
+#### Atributos
+
+* `- memberRepository: MemberRepository`
+Consulta o membro solicitado e valida estado e existência de vínculo.
+* `- iamFacade: IamFacade`
+Consulta candidatos ativos e compatíveis no IAM.
+
+#### Métodos
+
+* `+ execute(input: ListLinkableUsersInput): Promise<ListAvailableUsersForMemberLinkOutput>`
+Exige membro existente, `ACTIVE` e sem conta vinculada; impede `ADMINISTRATIVE_STAFF` de gerir pessoa `COORDINATOR`; delega ao IAM a busca paginada de contas elegíveis.
+
+#### ListLinkableUsersInput `«DTO»`
+
+* `+ memberId: string`
+Identificador da pessoa para a qual serão buscadas contas elegíveis.
+* `+ search: string`
+Trecho do e-mail a pesquisar, com no mínimo 2 caracteres.
+* `+ page: number`
+Página solicitada, iniciando em 1.
+* `+ limit: number`
+Quantidade por página (1 a 100).
+* `+ actorRole: MemberAffiliationType`
+Perfil do ator autenticado.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
 
 ## 4.5 Bounded Context: Identity & Access Management
 Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
@@ -3732,11 +3798,15 @@ Serviço interno do *IAM* para sincronização de e-mail quando solicitado por o
 Serviço interno do *IAM* para revogação/inativação do acesso da conta vinculada ao membro inativado.
 * `- activateUserService: ActivateUserService`
 Serviço interno do *IAM* para reabilitação do acesso da conta vinculada ao membro reativado, quando aplicável.
+* `- peopleManagementFacade: PeopleManagementFacade`
+Usa somente o método público `findLinkedUserIds`, definido pelo contrato de consulta do *People Management*, sem retornar a identidade dos membros.
 
 #### Métodos
 
 * `+ validateUserForMemberLink(input: ValidateUserForMemberLinkInput): Promise<ValidateUserForMemberLinkOutput>`
 Valida se o usuário (`userId`) existe no *IAM*, está com status `ACTIVE` e possui `role` compatível com o `memberAffiliationType` esperado (usado no `RegisterMemberService` quando `userId` é informado e no `LinkUserToMemberService`).
+* `+ listAvailableUsersForMemberLink(input: ListAvailableUsersForMemberLinkInput): Promise<ListAvailableUsersForMemberLinkOutput>`
+Lista, com busca e paginação, contas `ACTIVE` sem vínculo e com perfil igual ao vínculo esperado. Exclui as contas vinculadas antes de calcular `total`; não retorna `memberId` nem dados do cadastro de pessoa. Consumida por `ListLinkableUsersService`.
 * `+ syncMemberEmail(input: SyncMemberEmailInput): Promise<SyncMemberEmailOutput>`
 Sincroniza a alteração do e-mail de acesso do usuário (`userId`) no *IAM* quando solicitada via `syncEmailWithIam` no `UpdateMemberDetailsService`.
 * `+ revokeUserAccessForMember(input: RevokeUserAccessForMemberInput): Promise<RevokeUserAccessForMemberOutput>`
@@ -3765,6 +3835,30 @@ Indica se o `role` do usuário é compatível com o vínculo institucional do me
 Identificador do usuário validado, ou `null` quando inexistente.
 * `+ role: UserRole | null`
 Perfil (`UserRole`) atual da conta no *IAM*, quando encontrada.
+
+#### ListAvailableUsersForMemberLinkInput `«DTO»`
+
+* `+ expectedRole: UserRole`
+Vínculo institucional esperado para a conta candidata.
+* `+ search: string`
+Trecho do e-mail a pesquisar, com no mínimo 2 caracteres.
+* `+ page: number`
+Página solicitada, iniciando em 1.
+* `+ limit: number`
+Quantidade por página (1 a 100).
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### ListAvailableUsersForMemberLinkOutput `«DTO»`
+
+* `+ items: AvailableUserForMemberLink[]`
+Contas elegíveis da página; cada item contém somente `userId`, `email`, `role` e `status`.
+* `+ page: number`
+Página devolvida.
+* `+ limit: number`
+Limite aplicado.
+* `+ total: number`
+Quantidade total de contas elegíveis após busca, filtros de perfil/status e exclusão de contas vinculadas.
 
 #### SyncMemberEmailInput `«DTO»`
 
@@ -4750,6 +4844,20 @@ Retorna os parâmetros de frequência mínima regimental da disciplina/curso par
 Valida escopo e titularidade (`ownership`) de turmas e disciplinas quando uma consulta ou relatório é solicitado por perfil `TEACHER`.
 * `+ getClassroomOccupancyForReport(input: GetClassroomOccupancyForReportInput): Promise<GetClassroomOccupancyForReportOutput>`
 Retorna, em lotes ordenados por `academicTerm`, `sortKey` e `classroomGroupId`, os snapshots de turmas (capacidade, `enrolledCount`, status) filtrados por curso, período e status, para o relatório `CLASSROOM_OCCUPANCY` em *Reports*.
+* `+ getLessonDisplayLabels(input: GetLessonDisplayLabelsInput): Promise<GetLessonDisplayLabelsOutput>`
+Resolve em lote os nomes de curso e disciplina e o período/turma para os cartões do Cronograma, sem permitir acesso a repositórios de outro contexto.
+
+#### GetLessonDisplayLabelsInput `«DTO»`
+
+* `+ selections: Array<{ classroomGroupId: string; subjectId: string }>`
+Pares turma/disciplina cujos nomes são necessários para compor os cartões da listagem.
+* `+ correlationId: string`
+Identificador de correlação da consulta.
+
+#### GetLessonDisplayLabelsOutput `«DTO»`
+
+* `+ labels: Array<{ classroomGroupId: string; subjectId: string; courseName: string | null; subjectName: string | null; academicTerm: string | null; sortKey: number | null }>`
+Rótulos resolvidos em lote. Valores nulos representam referências acadêmicas ausentes.
 
 #### ValidateEnrollmentSelectionInput `«DTO»`
 
@@ -6675,8 +6783,8 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 | **Enrollments** | · | 1 | 2 | 3 | · | 5 | · |
 | **Lessons** | 2 | · | 2 | 1 | · | 2 | 4 |
 | **Attendance Tracking** | 1 | 2 | · | 1 | · | 2 | 1 |
-| **People Management** | · | 1 | · | · | 4 | · | · |
-| **IAM** | · | · | · | 1 | · | · | · |
+| **People Management** | · | 1 | · | · | 5 | · | · |
+| **IAM** | · | · | · | 2 | · | · | · |
 | **Academic Catalog** | 2 | 2 | · | 1 | · | · | · |
 | **Reports** | 1 | 1 | 1 | 2 | · | 2 | 5 |
 
@@ -6685,7 +6793,7 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 | Provedor | `Facade.método` | Consumidores (contexto: service) | Testes (`04`) |
 | :--- | :--- | :--- | :--- |
 | Enrollments | `EnrollmentsFacade.listActiveStudentsForClassroomSubject` | Lessons: `MarkLessonAsTaughtService` | `IT-FAC-03`, `E2E-01` |
-|  | `EnrollmentsFacade.validateActiveStudentEnrollment` | Lessons: `GetLessonDetailsService`, `ListTaughtLessonsHistoryService`<br>Attendance Tracking: `RecordAttendanceService`, `GetStudentAttendanceSummaryService` | `IT-FAC-13`, `IT-FAC-14`, `IT-FAC-16`, `IT-SEC-02` |
+|  | `EnrollmentsFacade.validateActiveStudentEnrollment` | Lessons: `GetLessonDetailsService`, `ListTaughtLessonsHistoryService`, `ListLessonsService`<br>Attendance Tracking: `RecordAttendanceService`, `GetStudentAttendanceSummaryService` | `IT-FAC-13`, `IT-FAC-14`, `IT-FAC-16`, `IT-SEC-02`, `IT-LES-02` |
 |  | `EnrollmentsFacade.hasActiveEnrollmentsForClassroom` | Academic Catalog: `CloseClassroomGroupService`, `CancelClassroomGroupService` | `IT-FAC-20` |
 |  | `EnrollmentsFacade.hasActiveEnrollmentsForSubject` | Academic Catalog: `RemoveCourseSubjectService` | `IT-FAC-20` |
 |  | `EnrollmentsFacade.getEnrollmentSnapshotsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
@@ -6709,7 +6817,9 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 |  | `PeopleManagementFacade.validateRequesterScope` | Reports: `RequestReportService` | `IT-FAC-22` |
 |  | `PeopleManagementFacade.getMembersForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
 |  | `PeopleManagementFacade.getMemberContacts` | Enrollments: `ListEnrollmentsService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`, `ListAbsenceJustificationsService` | `IT-FAC-27` |
+|  | `PeopleManagementFacade.findLinkedUserIds` | IAM: `IamFacade` | `IT-FAC-31` |
 | IAM | `IamFacade.validateUserForMemberLink` | People Management: `RegisterMemberService`, `LinkUserToMemberService` | `IT-FAC-17` |
+|  | `IamFacade.listAvailableUsersForMemberLink` | People Management: `ListLinkableUsersService` | `IT-FAC-31` |
 |  | `IamFacade.syncMemberEmail` | People Management: `UpdateMemberDetailsService` | `IT-FAC-18` |
 |  | `IamFacade.revokeUserAccessForMember` | People Management: `InactivateMemberService` | `IT-FAC-05` |
 |  | `IamFacade.restoreUserAccessForMember` | People Management: `ReactivateMemberService` | `IT-FAC-05` |
@@ -6720,7 +6830,8 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 |  | `AcademicCatalogFacade.getTermMinimumRequirements` | Enrollments: `RemoveEnrollmentSubjectService`, `UpdateEnrollmentSubjectsService` | `IT-FAC-07` |
 |  | `AcademicCatalogFacade.validateClassroomAndSubjectForLesson` | Lessons: `ScheduleLessonService` | `IT-FAC-11`, `CONC-04` |
 |  | `AcademicCatalogFacade.getAttendanceMinimumThreshold` | Attendance Tracking: `GetStudentAttendanceSummaryService` | `IT-FAC-16` |
-|  | `AcademicCatalogFacade.validateTeacherScope` | Lessons: `ListTaughtLessonsHistoryService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`<br>Reports: `RequestReportService` | `IT-FAC-21`, `IT-FAC-22` |
+|  | `AcademicCatalogFacade.validateTeacherScope` | Lessons: `ListTaughtLessonsHistoryService`, `ListLessonsService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`<br>Reports: `RequestReportService` | `IT-FAC-21`, `IT-FAC-22`, `IT-LES-02` |
+|  | `AcademicCatalogFacade.getLessonDisplayLabels` | Lessons: `ListLessonsService` | `IT-LES-02` |
 |  | `AcademicCatalogFacade.getClassroomOccupancyForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
 | Infraestrutura (S3) | `FileUploadFacade.reserveUpload` | — (rota `POST /api/v1/files/upload-requests`, Seção 4.8.5) | `IT-FILE-01` |
 | | `FileUploadFacade.consumeUpload` | Lessons: `AttachLessonMaterialService`<br>Attendance Tracking: `RequestAbsenceJustificationService` | `IT-FILE-02`, `IT-FAC-15`, `IT-FAC-26` |

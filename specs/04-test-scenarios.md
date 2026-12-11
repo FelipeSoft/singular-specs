@@ -259,6 +259,8 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **IT-MEM-02 — Consulta única e dados identificadores:** `GET /api/v1/members/:memberId` devolve `200` para `ADMINISTRATIVE_STAFF`/`COORDINATOR` em qualquer membro e para `STUDENT`/`TEACHER` apenas no próprio cadastro; terceiro membro devolve `403 FORBIDDEN`, membro inexistente devolve `404 MEMBER_NOT_FOUND`, `memberId` inválido devolve `400 VALIDATION_ERROR`. CPF, CNPJ e demais dados sensíveis não podem ser alterados por payload de atualização do CPF. CNPJ pode ser atualizado e repetido entre membros.
 
+* **IT-FAC-31 — Contas elegíveis para vínculo via `IamFacade` + `PeopleManagementFacade`:** Com as facades reais, `GET /api/v1/members/:memberId/linkable-users` lista somente contas `ACTIVE`, sem vínculo e com perfil compatível, aplica busca por e-mail e calcula `meta.total` depois dos filtros; paginação não repete nem omite candidatos. A resposta não contém `memberId` nem dados da pessoa vinculada. Busca menor que 2 caracteres ou parâmetros inválidos → `400`; pessoa inexistente → `404`; membro inativo ou `ADMINISTRATIVE_STAFF` consultando pessoa `COORDINATOR` → `403`; membro já vinculado → `409`. O `PATCH .../link-user` revalida e rejeita uma conta que deixou de ser elegível entre busca e confirmação.
+
 ## 3.4 Idempotência e Trilha de Auditoria (ADR-009)
 
 * **IT-IDEMP-01 — Retentativa de criação com mesma `X-Idempotency-Key`:** Enviar duas requisições `POST /api/v1/enrollments` idênticas com o mesmo cabeçalho `X-Idempotency-Key`; validar que apenas uma linha é inserida no PostgreSQL, que a criação permanece `PENDING` sem abater vaga e que a segunda chamada retorna o mesmo `enrollmentId`. Na ativação, o replay não abate vaga novamente. Repetir o teste para criação de `Lesson`, `Member`, `User`, `Course`, `ClassroomGroup` e `Report`.
@@ -365,7 +367,8 @@ Playwright contra o `singular/web` servido pelo Vite e o `singular/core` real, c
 
 * **E2E-WEB-04 — Planejar aula com sala, anexar material e baixar:** Professor agenda aula com sala, anexa dois arquivos (um por vez, upload direto ao S3), troca a sala e marca a aula como ministrada; o aluno matriculado abre "Materiais Didáticos", vê a sala e os dois arquivos com nome e baixa os dois.
 
-* **E2E-WEB-05 — Chamada:** Professor abre "Realizar Chamada" da aula ministrada, usa só o teclado para marcar "Presente", "Falta" e "Falta parcial", salva e vê os rótulos em "Acompanhamento de Frequência"; salvar com aluno sem opção pede confirmação e o aluno fica "Pendente".
+* **IT-LES-02 — Cronograma de aulas:** `GET /api/v1/lessons` retorna `SCHEDULED` e `TAUGHT` conforme `status`, inclui rótulos de curso/disciplina/turma, aplica paginação e período; professor só vê o próprio cronograma, aluno exige matrícula `ACTIVE` na turma/disciplina e outros perfis não podem consultar escopos fora de sua autorização.
+* **E2E-WEB-05 — Frequência no contexto da aula:** Professor abre o Cronograma, escolhe uma aula ministrada e acessa `/aulas/:lessonId/frequencia`; nas abas "Chamada" e "Registros", marca presença/falta/falta parcial, salva e vê os estados. A tela "Minha Frequência" continua disponível ao aluno sem filtros por UUID.
 
 * **E2E-WEB-06 — Justificativa e Caixa de Entrada:** Aluno justifica uma falta com comprovante; a secretaria vê o contador da aba "Justificativas de falta", abre o comprovante, aprova; o aluno vê "Falta justificada" e a justificativa "Aprovada". Reprovar sem parecer é bloqueado no diálogo.
 

@@ -1217,6 +1217,10 @@
   {
     "classroomGroupId": "0195a1b2-c3d4-7000-8000-000000000020",
     "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
+    "courseName": "Engenharia",
+    "subjectName": "Algoritmos",
+    "academicTerm": "2026.1",
+    "sortKey": 1,
     "memberId": "0195a1b2-c3d4-7000-8000-000000000005",
     "content": "Introdução a Algoritmos e Estruturas de Dados",
     "scheduledFor": "2026-12-07",
@@ -1889,7 +1893,9 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Operação somente leitura; para `STUDENT`, restringe às turmas/disciplinas em que possui matrícula ativa.
+  * Operação somente leitura; retorna aulas em todos os estados e aplica `status` quando informado.
+  * Para `STUDENT`, exige `classroomGroupId` e `subjectId` e restringe às disciplinas com matrícula `ACTIVE`; para `TEACHER`, restringe ao próprio `memberId` e valida a turma/disciplina via `AcademicCatalogFacade.validateTeacherScope`.
+  * Resolve `courseName`, `subjectName`, `academicTerm` e `sortKey` em lote via `AcademicCatalogFacade`; valores nulos indicam referência acadêmica ausente. IDs permanecem na resposta para integração, mas não devem ser exibidos na interface.
 
 ### 8. Remover Aula
 * **Route Path:** `DELETE /api/v1/lessons/:lessonId/remove`
@@ -2953,6 +2959,36 @@
     ```
 * **Efeitos no Domínio:**
   * Executa `member.linkUser(userId)` e registra trilha de auditoria.
+
+---
+
+### 3. Listar Contas Elegíveis para Vínculo
+* **Route Path:** `GET /api/v1/members/:memberId/linkable-users`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `ADMINISTRATIVE_STAFF` não pode consultar candidatos para pessoa com vínculo `COORDINATOR`.
+* **Query Parameters:** `search` obrigatório (mínimo 2 caracteres), `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`).
+* **Respostas:**
+  * `200 OK`: Página de contas `ACTIVE`, sem vínculo com qualquer membro e cujo perfil corresponde ao vínculo da pessoa. A resposta contém somente `userId`, `email`, `role` e `status`; não revela o membro associado a nenhuma conta.
+    ```json
+    {
+      "data": [
+        {
+          "userId": "0195a1b2-c3d4-7000-8000-000000000800",
+          "email": "john.doe@example.com",
+          "role": "STUDENT",
+          "status": "ACTIVE"
+        }
+      ],
+      "meta": { "page": 1, "limit": 20, "total": 1 }
+    }
+    ```
+  * `400 Bad Request`: Busca ausente/curta demais, paginação ou `memberId` inválidos.
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+  * `403 Forbidden`: Perfil sem permissão, pessoa inativa ou tentativa de `ADMINISTRATIVE_STAFF` gerir pessoa `COORDINATOR`.
+  * `404 Not Found`: Membro inexistente (`MEMBER_NOT_FOUND`).
+  * `409 Conflict`: Pessoa já possui conta vinculada (`MEMBER_USER_ALREADY_LINKED`).
+* **Efeitos no Domínio:**
+  * Consulta somente leitura. O IAM filtra por busca de e-mail, perfil e status da conta, exclui contas já vinculadas e aplica paginação/total sobre o conjunto elegível.
+  * A confirmação continua usando `PATCH /api/v1/members/:memberId/link-user`, que revalida a elegibilidade para tratar alterações concorrentes.
 
 ---
 
