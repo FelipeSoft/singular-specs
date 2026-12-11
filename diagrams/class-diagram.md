@@ -22,6 +22,13 @@ classDiagram
         EnrollmentCanceled
         EnrollmentCompleted
         EnrollmentFailed
+        EnrollmentSubjectAdded
+        EnrollmentSubjectRemoved
+        EnrollmentSubjectsUpdated
+        EnrollmentLockRequested
+        EnrollmentLockRequestCanceled
+        EnrollmentLockRequestApproved
+        EnrollmentLockRequestRejected
     }
 
     class EnrollmentProps {
@@ -55,6 +62,7 @@ classDiagram
         +with(input) Enrollment
         +addSubject(subjectId) void
         +removeSubject(subjectId) void
+        +replaceSubjects(subjectIds) void
         +activate() void
         +cancel(reason) void
         +lock(reason) void
@@ -119,6 +127,12 @@ classDiagram
         +execute(input) any
     }
 
+    class UpdateEnrollmentSubjectsService {
+        -AcademicCatalogFacade academicCatalogFacade
+        -AttendanceTrackingFacade attendanceTrackingFacade
+        +execute(input) EnrollmentSubjectsOutput
+    }
+
     class LockEnrollmentService {
         -any academicCatalogFacade
         -EnrollmentRepository enrollmentRepository
@@ -180,6 +194,7 @@ classDiagram
         +classroomOrCourseUnavailable(classroomGroupId) EnrollmentsDomainError
         +subjectsValidationFailed(reasons) EnrollmentsDomainError
         +closurePrerequisitesNotMet(reasons) EnrollmentsDomainError
+        +idempotencyKeyConflict() EnrollmentsDomainError
         +lockRequestAlreadyPending(enrollmentId) EnrollmentsDomainError
         +lockRequestNotPending(enrollmentId, currentStatus) EnrollmentsDomainError
     }
@@ -598,6 +613,7 @@ classDiagram
     class AttendanceTrackingFacade {
         -AttendanceRepository attendanceRepository
         +evaluateEnrollmentAttendanceClosure(input) any
+        +synchronizeEnrollmentSubjects(input, transaction) void
         +initializeLessonAttendance(input) any
         +cancelLessonAttendancePendencies(input) any
         +getAttendanceRecordsForReport(input) any
@@ -1199,8 +1215,9 @@ classDiagram
         -CourseRepository courseRepository
         -ClassroomGroupRepository classroomGroupRepository
         +validateEnrollmentSelection(input) any
-        +reserveClassroomSeat(input) any
-        +releaseClassroomSeat(input) any
+        +getClassroomSeatState(input) any
+        +reserveClassroomSeat(input, transaction) any
+        +releaseClassroomSeat(input, transaction) any
         +getTermMinimumRequirements(input) any
         +validateClassroomAndSubjectForLesson(input) any
         +getAttendanceMinimumThreshold(input) any

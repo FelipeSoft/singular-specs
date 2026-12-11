@@ -349,9 +349,9 @@ CREATE TABLE enrollments (
 CREATE INDEX idx_enrollments_student_sort_key ON enrollments (student_id, sort_key);
 CREATE INDEX idx_enrollments_classroom_status ON enrollments (classroom_group_id, status);
 -- Ordem da listagem GET /api/v1/enrollments (ADR-020)
-CREATE INDEX idx_enrollments_created_at ON enrollments (created_at DESC, enrollment_id DESC);
+CREATE INDEX idx_enrollments_created_at ON enrollments (created_at DESC NULLS LAST, enrollment_id DESC NULLS LAST);
 -- Aba "Trancamentos" da Caixa de Entrada e filtro lockRequestStatus (ADR-030)
-CREATE INDEX idx_enrollments_lock_request ON enrollments (lock_request_status, lock_requested_at DESC, enrollment_id DESC)
+CREATE INDEX idx_enrollments_lock_request ON enrollments (lock_request_status, lock_requested_at DESC NULLS LAST, enrollment_id DESC NULLS LAST)
     WHERE lock_request_status IS NOT NULL;
 
 -- Impede matrícula duplicada ativa ou pendente para o mesmo aluno na mesma turma e período (sort_key)
@@ -369,12 +369,15 @@ CREATE TABLE enrollment_events (
     status_reason   TEXT,
     actor_id        UUID NOT NULL, -- Member/User que executou a operação
     correlation_id  UUID NOT NULL,
-    idempotency_key UUID NOT NULL, -- Garante idempotência nas transições de estado (ADR-009)
-    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-    CONSTRAINT uq_enrollment_events_idempotency_key UNIQUE (idempotency_key)
+    idempotency_key UUID NOT NULL, -- Identifica o comando em todos os seus eventos (ADR-034)
+    command_type    VARCHAR(60) NOT NULL, -- Distingue comandos com o mesmo tipo de evento
+    command_event   BOOLEAN NOT NULL DEFAULT TRUE, -- Um evento principal por comando
+    replay_result   JSONB, -- Resultado original dos comandos com replay de resposta
+    occurred_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX uq_enrollment_events_idempotency_key ON enrollment_events (idempotency_key) WHERE command_event;
+CREATE UNIQUE INDEX uq_enrollment_events_key_type ON enrollment_events (idempotency_key, event_type);
 CREATE INDEX idx_enrollment_events_enrollment_id ON enrollment_events (enrollment_id, occurred_at);
 
 

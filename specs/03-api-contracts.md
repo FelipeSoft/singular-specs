@@ -150,7 +150,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
     }
     ```
-  * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma turma ou período (`sortKey`).
+  * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma combinação de turma e período (`sortKey`).
     ```json
     {
       "title": "Enrollment already exists",
@@ -372,7 +372,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `enrollment.addSubject()` / `enrollment.removeSubject()`.
+  * Aplica a lista final como um comando atômico com uma única chave de idempotência.
   * Caso a matrícula já esteja `ACTIVE`, sincroniza registros futuros de `Attendance` no contexto de *Attendance Tracking*.
 
 ---
@@ -390,7 +390,7 @@
   ```
 * **Respostas:**
   * `204 No Content`: Matrícula trancada (`LOCKED`) com sucesso.
-  * `400 Bad Request`: Motivo (`reason`) ausente ou inválido.
+  * `400 Bad Request`: Motivo (`reason`) inválido quando informado. O motivo é opcional.
     ```json
     {
       "title": "Validation failed",
@@ -459,7 +459,7 @@
 * **Efeitos no Domínio:**
   * Executa `enrollment.lock(reason)` (`ACTIVE` → `LOCKED`).
   * Aciona `ClassroomGroup.releaseSeat()` liberando uma vaga na turma (`enrolledCount - 1`, `version + 1`).
-  * Registra `EnrollmentLocked` na auditoria.
+  * Registra `EnrollmentLocked` na auditoria. Se aprovou um pedido pendente, grava também `EnrollmentLockRequestApproved` com a mesma chave do comando.
 
 ---
 
@@ -707,7 +707,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9074"
     }
     ```
-  * `422 Unprocessable Entity`: Existem aulas `SCHEDULED` ou chamadas `PENDING` não finalizadas nas disciplinas da matrícula.
+  * `422 Unprocessable Entity`: Existem aulas `SCHEDULED`, chamadas `PENDING` ou frequência insuficiente para o resultado `COMPLETED`.
     ```json
     {
       "title": "Closure prerequisites not met",

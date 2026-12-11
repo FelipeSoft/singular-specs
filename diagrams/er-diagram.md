@@ -180,7 +180,10 @@ erDiagram
         text status_reason
         uuid actor_id
         uuid correlation_id
-        uuid idempotency_key UK
+        uuid idempotency_key
+        varchar command_type
+        boolean command_event
+        jsonb replay_result
         timestamptz occurred_at
     }
 

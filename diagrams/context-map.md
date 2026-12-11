@@ -19,7 +19,7 @@ flowchart LR
     AC -->|"LessonsFacade: 2 método(s)"| LES
     ATT -->|"LessonsFacade: 2 método(s)"| LES
     REP -->|"LessonsFacade: 1 método(s)"| LES
-    ENR -->|"AttendanceTrackingFacade: 1 método(s)"| ATT
+    ENR -->|"AttendanceTrackingFacade: 2 método(s)"| ATT
     LES -->|"AttendanceTrackingFacade: 2 método(s)"| ATT
     REP -->|"AttendanceTrackingFacade: 1 método(s)"| ATT
     ENR -->|"PeopleManagementFacade: 3 método(s)"| PM
@@ -29,7 +29,7 @@ flowchart LR
     IAM -->|"PeopleManagementFacade: 1 método(s)"| PM
     REP -->|"PeopleManagementFacade: 2 método(s)"| PM
     PM -->|"IamFacade: 4 método(s)"| IAM
-    ENR -->|"AcademicCatalogFacade: 4 método(s)"| AC
+    ENR -->|"AcademicCatalogFacade: 5 método(s)"| AC
     LES -->|"AcademicCatalogFacade: 2 método(s)"| AC
     ATT -->|"AcademicCatalogFacade: 2 método(s)"| AC
     REP -->|"AcademicCatalogFacade: 2 método(s)"| AC
