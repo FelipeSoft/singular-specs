@@ -4058,6 +4058,8 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
   Retorna o nome da disciplina.
 * `+ get workloadHours(): int`  
   Retorna a carga horária total da disciplina em horas.
+* `+ get credits(): int | null`
+  Retorna os créditos acadêmicos próprios da disciplina, sem inferência a partir da carga horária.
 * `+ get sortKey(): number`  
   Retorna o período/semestre sugerido na grade curricular (ex.: `1` para 1º semestre).
 * `+ get prerequisiteSubjectIds(): string[]`  
@@ -4079,6 +4081,8 @@ Contexto delimitado responsável pela estrutura pedagógica da instituição: cu
   Nome da disciplina.
 * `+ workloadHours: int`  
   Carga horária da disciplina em horas (ex.: `60`).
+* `+ credits: int | null`
+  Créditos acadêmicos próprios da disciplina; `null` representa disciplina legada ou ainda não definida e não é inferido da carga horária.
 * `+ sortKey: number`  
   Período/semestre ideal da disciplina na matriz curricular (ex.: `1`).
 * `+ prerequisiteSubjectIds: string[]`  
@@ -4330,6 +4334,8 @@ Identificador do curso `ACTIVE`.
 Nome único da disciplina na matriz do curso.
 * `+ workloadHours: int`
 Carga horária estritamente positiva (`> 0`).
+* `+ credits?: int | null`
+Créditos acadêmicos opcionais, inteiros não negativos; `null` representa valor ainda não definido.
 * `+ sortKey: number`
 Período/semestre inteiro positivo (`>= 1`).
 * `+ prerequisiteSubjectIds?: string[]`
@@ -4732,6 +4738,8 @@ Lê a versão, a situação e o saldo atuais da turma sem revalidar disciplinas.
 Verifica disponibilidade e reserva uma vaga na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`) com controle de concorrência otimista (`version`) na ativação ou reativação de matrícula.
 * `+ releaseClassroomSeat(input: ReleaseClassroomSeatInput, transaction?: TransactionContext): Promise<ReleaseClassroomSeatOutput>`
 Libera uma vaga ocupada na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`) com controle de concorrência otimista (`version`) no trancamento ou cancelamento de matrícula ativa.
+* `+ getClassroomSeatState(input: GetClassroomSeatStateInput): Promise<GetClassroomSeatStateOutput>`
+Consulta status, versão e vagas disponíveis da turma antes de uma reserva otimista; a reserva continua sendo confirmada por `reserveClassroomSeat`.
 * `+ getTermMinimumRequirements(input: GetTermMinimumRequirementsInput): Promise<TermMinimumRequirementsOutput>`
 Retorna as regras de mínimo de créditos ou disciplinas do período (`sortKey`) para validação na remoção de disciplina da matrícula.
 * `+ validateClassroomAndSubjectForLesson(input: ValidateClassroomAndSubjectForLessonInput): Promise<ValidateClassroomAndSubjectForLessonOutput>`
@@ -4852,6 +4860,24 @@ Créditos por disciplina, obrigatórios quando houver mínimo de créditos. Enqu
 Quantidade mínima de disciplinas exigida no período, quando aplicável.
 * `+ minCredits: number | null`
 Quantidade mínima de créditos exigida no período, quando aplicável.
+* `+ creditsBySubjectId: Record<string, number> | null`
+Créditos próprios de cada disciplina do período. Os créditos são armazenados separadamente de `workloadHours`; disciplinas sem créditos definidos não aparecem no mapa.
+
+#### GetClassroomSeatStateInput `«DTO»`
+
+* `+ classroomGroupId: string`
+Identificador da turma cuja capacidade será consultada.
+* `+ correlationId: string`
+Identificador de correlação da requisição.
+
+#### GetClassroomSeatStateOutput `«DTO»`
+
+* `+ classroomStatus: ClassroomGroupStatus | null`
+Status atual da turma, ou `null` quando ela não existe.
+* `+ classroomVersion: number | null`
+Versão atual usada no controle de concorrência otimista, ou `null` quando a turma não existe.
+* `+ availableSeats: number | null`
+Vagas disponíveis (`maxCapacity - enrolledCount`), ou `null` quando a turma não existe.
 
 #### ValidateClassroomAndSubjectForLessonInput `«DTO»`
 

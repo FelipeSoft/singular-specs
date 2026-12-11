@@ -372,9 +372,8 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Aplica a lista final como um comando atômico com uma única chave de idempotência.
-  * Caso a matrícula já esteja `ACTIVE`, sincroniza registros futuros de `Attendance` no contexto de *Attendance Tracking*.
-
+  * Aplica a lista final de disciplinas como um único comando atômico, com uma chave de idempotência.
+  * A alteração da matrícula não modifica registros de Attendance. Cada chamada permanece vinculada à aula e ao aluno; ao ministrar uma aula, os alunos com matrícula ACTIVE na turma e disciplina são consultados via EnrollmentsFacade.
 ---
 
 ### 4. Trancar Matrícula
@@ -3822,6 +3821,7 @@
   {
     "name": "Planejamento Financeiro II",
     "workloadHours": 60,
+    "credits": 3,
     "sortKey": 2,
     "prerequisiteSubjectIds": [
       "0195a1b2-c3d4-7000-8000-000000000101"
@@ -3836,6 +3836,7 @@
       "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
       "name": "Planejamento Financeiro II",
       "workloadHours": 60,
+      "credits": 3,
       "sortKey": 2,
       "prerequisiteSubjectIds": [
         "0195a1b2-c3d4-7000-8000-000000000101"
@@ -4029,6 +4030,7 @@
           "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
           "name": "Planejamento Financeiro I",
           "workloadHours": 60,
+          "credits": null,
           "sortKey": 1,
           "prerequisiteSubjectIds": []
         },
@@ -4036,6 +4038,7 @@
           "subjectId": "0195a1b2-c3d4-7000-8000-000000000102",
           "name": "Planejamento Financeiro II",
           "workloadHours": 60,
+          "credits": null,
           "sortKey": 2,
           "prerequisiteSubjectIds": ["0195a1b2-c3d4-7000-8000-000000000101"]
         }
