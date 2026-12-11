@@ -2792,7 +2792,7 @@
       "updatedAt": "2026-12-05T15:30:00.000Z"
     }
     ```
-  * `400 Bad Request`: CPF/CNPJ inválido (ou ambos ausentes/preenchidos simultaneamente) ou campos obrigatórios de endereço/telefone ausentes.
+  * `400 Bad Request`: CPF obrigatório inválido, CNPJ informado inválido, ou campos obrigatórios de endereço/telefone ausentes.
     ```json
     {
       "title": "Validation failed",
@@ -2828,7 +2828,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9302"
     }
     ```
-  * `409 Conflict`: CPF, CNPJ, e-mail ou `userId` já cadastrados em outro membro.
+  * `409 Conflict`: CPF, e-mail ou `userId` já cadastrados em outro membro. CNPJ pode ser repetido.
     ```json
     {
       "title": "Duplicate member record",
@@ -3143,7 +3143,21 @@
 
 ---
 
-### 5. Consultar Membros (Paginada)
+### 5. Consultar Membro por Identificador
+* **Route Path:** `GET /api/v1/members/:memberId`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `STUDENT`/`TEACHER` somente quando `memberId` corresponde ao próprio cadastro
+* **Respostas:**
+  * `200 OK`: Snapshot completo permitido do membro.
+  * `400 Bad Request`: `memberId` fora do formato UUID.
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+  * `403 Forbidden`: Tentativa de consultar o cadastro de outro membro sem perfil administrativo.
+  * `404 Not Found`: Membro não encontrado.
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária.
+* **Efeitos no Domínio:** Operação somente leitura.
+
+---
+
+### 6. Consultar Membros (Paginada)
 * **Route Path:** `GET /api/v1/members`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos alunos das suas turmas), `STUDENT` (restrito ao próprio perfil)
 * **Query Params:** `memberAffiliationType`, `status`, `search` (nome/CPF/e-mail), `page` (default `1`), `limit` (default `20`, max `100`)

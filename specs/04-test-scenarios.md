@@ -126,7 +126,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 ## 2.4 Bounded Context: People Management
 
-* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve exigir `fullName` com 3 a 150 caracteres após `trim` (normalizando espaços internos repetidos; rejeitar vazio, só espaços, 2 e 151 caracteres; aceitar 3 e 150), validar dígitos verificadores de `cpf` ou `cnpj` (exigindo exclusividade mútua quando aplicável), exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios.
+* **UT-MEM-01 — Criação de membro (`Member.create`):** Deve exigir `fullName` com 3 a 150 caracteres após `trim` (normalizando espaços internos repetidos; rejeitar vazio, só espaços, 2 e 151 caracteres; aceitar 3 e 150), exigir CPF válido e único, validar CNPJ opcional quando informado e permitir CPF e CNPJ simultaneamente, exigir campos desnormalizados de telefone e endereço e iniciar com status `ACTIVE`. Deve rejeitar CPF/CNPJ inválidos ou campos obrigatórios vazios. CNPJ repetido entre membros é permitido.
 
 * **UT-MEM-02 — Vínculo único com usuário (`linkUser`):** Deve vincular `userId` quando `userId === null` e rejeitar tentativa de sobrescrever um `userId` já vinculado.
 
@@ -165,7 +165,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **IT-DB-01 — Round-trip de agregados:** Persistir `Enrollment`, `Course` (com `subjects`), `ClassroomGroup` (com `offerings`), `Lesson`, `Attendance`, `AbsenceJustification`, `Member`, `User` e `Report` via repositórios Drizzle no PostgreSQL e reidratar via `.with()`, garantindo igualdade total dos snapshots e preservação de `version`, `sortKey`, `fileIds` e `parameters`.
 
-* **IT-DB-02 — Restrições de unicidade no PostgreSQL:** Validar rejeição de duplicidade para `users.email`, `members.cpf`, `members.cnpj`, `members.user_id`, `attendances(lesson_id, member_id)` e `classroom_subject_offerings(classroom_group_id, schedule_slot)`, e que o repositório identifica a violação pelo **nome** da constraint (`uq_<tabela>_<coluna>`, ADR-015).
+* **IT-DB-02 — Restrições de unicidade no PostgreSQL:** Validar rejeição de duplicidade para `users.email`, `members.cpf`, `members.user_id`, `attendances(lesson_id, member_id)` e `classroom_subject_offerings(classroom_group_id, schedule_slot)`, permitir CNPJ repetido em `members.cnpj` e validar que o repositório identifica a violação pelo **nome** da constraint (`uq_<tabela>_<coluna>`, ADR-015).
 
 ## 3.2 Comunicação entre Bounded Contexts via Facades (Todas as Costuras)
 
@@ -203,7 +203,7 @@ Regras para os testes de costura (`IT-FAC-*`):
 
 * **IT-FAC-17 — Cadastro e vínculo de membro com `IamFacade` + `PeopleQueryFacade`:** Em `RegisterMemberService` e `LinkUserToMemberService`, testar falha quando `userId` não existe no IAM, está `INACTIVE`, já está vinculado a outro membro (`409`) ou possui `role` incompatível com `memberAffiliationType` (`422 MEMBER_INCOMPATIBLE_USER_ROLE`, ex.: `TEACHER` tentando vincular a `UserRole.STUDENT`).
 
-* **IT-FAC-18 — Atualização cadastral e sincronização de e-mail via `PeopleQueryFacade` + `IamFacade`:** Em `UpdateMemberDetailsService`, testar bloqueio de duplicidade de `email`/`cnpj` (`409`), bloqueio de alteração de `cpf`/`memberAffiliationType` por `STUDENT`/`TEACHER` (`403`) e sincronização via `syncMemberEmail` quando aplicável.
+* **IT-FAC-18 — Atualização cadastral e sincronização de e-mail via `PeopleQueryFacade` + `IamFacade`:** Em `UpdateMemberDetailsService`, testar bloqueio de duplicidade de `email` (`409`), bloqueio de alteração de `cpf` por qualquer ator e de `memberAffiliationType` pelo próprio titular (`403`), permitir CNPJ opcional/alterável/repetido e sincronização via `syncMemberEmail` quando aplicável.
 
 * **IT-FAC-19 — Autenticação e emissão de Cookie `HttpOnly` via `PeopleManagementFacade` + `TokenSignerFacade`:** Em `AuthenticateUserService` e `POST /api/v1/auth/login`, testar sucesso com definição de Cookie `HttpOnly` (validando flag `Secure` por ambiente) e vínculo de `memberId` resolvido via `findMemberByUserId` (e `memberId = null` quando não vinculado; o `MemberSummary` devolvido traz `fullName`), além de falha `401 INVALID_CREDENTIALS` para e-mail inexistente, senha inválida ou usuário `INACTIVE`.
 
@@ -253,6 +253,8 @@ Regras para os testes de costura (`IT-FAC-*`):
 * **IT-ATT-01 — Listagem paginada de justificativas (`GET /api/v1/absence-justifications`, ADR-020):** `ADMINISTRATIVE_STAFF` e `COORDINATOR` veem justificativas de todos os alunos e filtram por `status`, `memberId` e `lessonId` (combinados); `STUDENT` vê só as próprias, sem e com `memberId` igual ao próprio, e recebe `403 FORBIDDEN` com `memberId` de outro aluno; `TEACHER` recebe `403 FORBIDDEN`; `status` fora do enum e `memberId` fora do formato UUID com `400 VALIDATION_ERROR`; padrões `page=1`/`limit=20`, `limit=100` aceito, `limit=101` com `400`, `page` além do total com `200` e `data: []`; ordenação `createdAt` decrescente com desempate por `absenceJustificationId`; `meta.total` com `status=PENDING&limit=1` igual ao número de pendentes; justificativa aprovada aparece com `status: "APPROVED"` e `attendanceStatus: "EXCUSED_ABSENCE"`; cada item traz `student` (`IT-FAC-27`).
 
 * **IT-MEM-01 — Nome completo do membro (`fullName`):** `POST /api/v1/members` sem `fullName`, vazio, só com espaços ou com mais de 150 caracteres responde `400 VALIDATION_ERROR`; com espaços nas pontas e internos repetidos grava o valor normalizado; `GET /api/v1/members` devolve `fullName` e `search` encontra pelo trecho do nome sem diferenciar maiúsculas; `PUT /api/v1/members/:memberId` com `fullName` funciona para `ADMINISTRATIVE_STAFF` e `COORDINATOR` e responde `403 FORBIDDEN` para `STUDENT`/`TEACHER` no próprio cadastro (os demais campos de contato continuam permitidos sem `fullName`).
+
+* **IT-MEM-02 — Consulta única e dados identificadores:** `GET /api/v1/members/:memberId` devolve `200` para `ADMINISTRATIVE_STAFF`/`COORDINATOR` em qualquer membro e para `STUDENT`/`TEACHER` apenas no próprio cadastro; terceiro membro devolve `403 FORBIDDEN`, membro inexistente devolve `404 MEMBER_NOT_FOUND`, `memberId` inválido devolve `400 VALIDATION_ERROR`. CPF, CNPJ e demais dados sensíveis não podem ser alterados por payload de atualização do CPF. CNPJ pode ser atualizado e repetido entre membros.
 
 ## 3.4 Idempotência e Trilha de Auditoria (ADR-009)
 
