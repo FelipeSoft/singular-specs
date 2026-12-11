@@ -274,7 +274,7 @@ Sistema web de gestão acadêmica presencial desenvolvido para o **Colégio Sanq
 ## 2.1 Gestão de Matrículas
 - **Matricular Aluno:** O sistema deve permitir ao funcionário da secretaria realizar a matrícula de um aluno em disciplinas disponíveis, validando pré-requisitos, choques de horário e disponibilidade de vagas.
 - **Atualizar Matrícula:** O sistema deve permitir que o funcionário atualize a matrícula do aluno, adicionando ou removendo disciplinas, conforme regras de período e limites de créditos.
-- **Cancelar Matrícula:** O sistema deve permitir que o coordenador cancele totalmente ou parcialmente a matrícula de um aluno, liberando as vagas nas turmas e registrando o motivo no histórico.
+- **Cancelar Matrícula:** O sistema deve permitir que o coordenador cancele a matrícula de um aluno, liberando a vaga quando ocupada e registrando o motivo no histórico. A remoção parcial de disciplinas segue as regras de atualização de matrícula.
 - **Trancar Matrícula:** O sistema deve permitir ao funcionário da secretaria ou ao coordenador trancar a matrícula do curso, liberando as vagas/vínculos ativos da turma atual e alterando o status acadêmico para trancada (`LOCKED`) sem apagar o histórico.
 - **Solicitar Trancamento:** O sistema deve permitir ao aluno pedir o trancamento da própria matrícula ativa, informando o motivo, e desistir do pedido enquanto ele estiver pendente. O pedido fica pendente na caixa de entrada da secretaria e da coordenação, que o aprova (a matrícula é trancada nesse momento) ou o reprova com parecer. O estado do pedido fica na própria matrícula, e só pode haver um pedido pendente por matrícula (ADR-030).
 - **Identificar o Aluno nas Listagens:** As listagens de matrículas, frequência, justificativas de falta e solicitações de trancamento devem mostrar nome completo, e-mail e telefone do aluno, para diferenciar alunos com nomes parecidos (ADR-029).
@@ -347,18 +347,24 @@ Contexto delimitado responsável pela gestão do ciclo de vida das matrículas, 
 * `+ addSubject(subjectId: string): void`  
   Adiciona uma disciplina ofertada pela turma à matrícula do aluno (permitido apenas enquanto `PENDING` ou `ACTIVE`).
 * `+ removeSubject(subjectId: string): void`  
-  Remove uma disciplina da matrícula do aluno, respeitando os limites mínimos de créditos/disciplinas do período.
+  Remove uma disciplina existente sem deixar a matrícula vazia. Os limites de créditos e disciplinas do período são validados pelo service.
+* `+ replaceSubjects(subjectIds: string[]): void`
+  Aplica a seleção final, sem repetição, em matrícula `PENDING` ou `ACTIVE`.
 * `+ activate(): void`  
   Realiza a ativação da matrícula.
-* `+ cancel(reason: string): void`  
+* `+ cancel(reason: string, decidedById?: string | null): void`
+
   Encerra definitivamente o ciclo de vida da matrícula, exigindo o registro do motivo do cancelamento. Pedido de trancamento `PENDING` passa a `CANCELED` (o mesmo vale para `complete` e `fail`).
-* `+ lock(reason?: string): void`  
+* `+ lock(reason?: string | null, decidedById?: string | null): void`
+
   Realiza o trancamento temporário da matrícula, registrando motivo opcional. Se houver pedido de trancamento `PENDING`, ele passa a `APPROVED` junto (ADR-030).
 * `+ reactivate(): void`  
   Realiza a reativação da matrícula após um período de trancamento.
-* `+ complete(): void`  
+* `+ complete(decidedById?: string | null): void`
+
   Encerra o ciclo de vida da matrícula por conclusão e aprovação.
-* `+ fail(): void`  
+* `+ fail(decidedById?: string | null): void`
+
   Encerra o ciclo de vida da matrícula devido a reprovação por nota ou frequência.
 * `+ requestLock(reason: string, requestedAt: datetime): void`  
   Abre um pedido de trancamento do aluno (`lockRequest.status = PENDING`). Exige matrícula `ACTIVE` e nenhum pedido `PENDING`; um pedido anterior `REJECTED`, `CANCELED` ou `APPROVED` (matrícula reativada depois) é substituído. Emite `EnrollmentLockRequested`.
@@ -495,6 +501,7 @@ Chave numérica do período/semestre da matrícula.
 Identificador (`UUIDv7`) da matrícula criada ou já existente para a `idempotencyKey`.
 * `+ status: EnrollmentStatus`
 Estado resultante da matrícula (`PENDING`).
+* `+ studentId: string`, `+ courseId: string`, `+ classroomGroupId: string`, `+ subjectIds: string[]`, `+ sortKey: number`, `+ statusReason: string | null`, `+ createdAt: datetime`, `+ updatedAt: datetime` — dados da criação retornados pela API.
 
 ### 4.1.7 ActivateEnrollmentService `«Application Service»`
 
@@ -524,7 +531,7 @@ Chave idempotente (`UUIDv4`) da operação.
 * `+ enrollmentId: string`
 Identificador da matrícula ativada.
 * `+ status: EnrollmentStatus`
-Novo estado da matrícula (`ACTIVE`).
+Novo estado da matrícula (`ACTIVE`). A versão usada na reserva é obtida antes do comando por `AcademicCatalogFacade.getClassroomSeatState`.
 * `+ classroomGroupId: string`
 Identificador da turma onde a vaga foi reservada.
 * `+ classroomVersion: number`
@@ -617,7 +624,7 @@ Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
 Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-Identificador do `Member` associado ao ator (auditoria).
+Identificador do `Member` associado ao ator (auditoria). No trancamento direto, identifica quem aprovou o pedido pendente; sem vínculo, o pedido mantém o autor da decisão nulo e o evento identifica o usuário autenticado.
 * `+ reason?: string | null`
 Motivo opcional do trancamento.
 * `+ correlationId: string`
@@ -642,7 +649,7 @@ Contrato para verificar se a turma está `OPEN` ou `IN_PROGRESS` com `availableS
 #### Métodos
 
 * `+ execute(input: ReactivateEnrollmentInput): Promise<ReactivateEnrollmentOutput>`
-Reativa uma matrícula `LOCKED` para `ACTIVE`, limpa `statusReason` e reserva vaga na turma sob lock otimista.
+Reativa uma matrícula `LOCKED` para `ACTIVE`, limpa `statusReason` e reserva vaga na turma sob lock otimista. Obtém a versão por `AcademicCatalogFacade.getClassroomSeatState`.
 
 #### ReactivateEnrollmentInput `«DTO»`
 
@@ -710,7 +717,7 @@ Contrato para verificar se existem registros de frequência (`Attendance`) em st
 #### Métodos
 
 * `+ execute(input: ConcludeEnrollmentInput): Promise<ConcludeEnrollmentOutput>`
-Encerra uma matrícula `ACTIVE` como `COMPLETED` ou `FAILED` após validar ausência de aulas `SCHEDULED` e chamadas `PENDING`.
+Encerra uma matrícula `ACTIVE` como `COMPLETED` ou `FAILED` após validar ausência de aulas `SCHEDULED` e chamadas `PENDING`. Frequência abaixo do mínimo impede `COMPLETED` e permite `FAILED` quando as demais condições forem satisfeitas. O provedor de frequência resolve o mínimo regimental quando `minimumAttendancePercentage` é omitido.
 
 #### ConcludeEnrollmentInput `«DTO»`
 
@@ -763,7 +770,7 @@ Snapshot dos dados da matrícula filtrados/exibidos de acordo com o perfil de ac
 
 * `+ findById(enrollmentId: string): Promise<Enrollment | null>`
 Busca uma matrícula pelo identificador único (`UUIDv7`) e reidrata o agregado via `Enrollment.with()`.
-* `+ findByIdempotencyKey(idempotencyKey: string): Promise<Enrollment | null>`
+* `+ findByIdempotencyKey(idempotencyKey: string, transaction?: TransactionContext): Promise<Enrollment | null>`
 Busca uma matrícula previamente criada a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
 * `+ findActiveOrPendingByStudentAndTerm(studentId: string, classroomGroupId: string, sortKey: number): Promise<Enrollment | null>`
 Verifica se já existe matrícula `PENDING` ou `ACTIVE` do aluno na mesma turma/período (`sortKey`).
@@ -779,6 +786,12 @@ Página de matrículas filtrada por `studentId`, `classroomGroupId`, `status`, `
 Persiste o snapshot inicial da matrícula (`toSnapshot()`) junto com `idempotencyKey` e o registro imutável de auditoria (`EnrollmentCreated`).
 * `+ save(enrollment: Enrollment, auditMetadata?: EnrollmentAuditMetadata): Promise<void>`
 Persiste alterações de estado ou disciplinas do agregado (`toSnapshot()`) e grava o evento correspondente na trilha de auditoria quando informado.
+
+#### EnrollmentAuditMetadata `«DTO»`
+
+* `+ actorId: string`, `+ correlationId: string`, `+ idempotencyKey: string`, `+ commandType: string`, `+ primaryEvent: string`.
+* O repositório persiste os eventos do agregado e um resultado opcional para replay no evento principal, na transação do comando. O resultado contém o snapshot da matrícula e, na ativação, a versão retornada pelo Catálogo.
+* Os cancelamentos automáticos de pedido emitem `EnrollmentLockRequestCanceled` e usam o `Member` do ator quando disponível. A auditoria usa o identificador do usuário autenticado quando o ator não possui identificador de membro.
 
 ### 4.1.16 DrizzleORMEnrollmentRepository `«Repository Implementation»`
 
@@ -817,11 +830,11 @@ Repositório interno do Bounded Context de *Enrollments* utilizado para consulta
 
 #### Métodos
 
-* `+ checkDuplicateEnrollmentInTerm(input: CheckDuplicateEnrollmentInTermInput): Promise<CheckDuplicateEnrollmentInTermOutput>`
+* `+ checkDuplicateEnrollmentInTerm(input: CheckDuplicateEnrollmentInTermInput, transaction?: TransactionContext): Promise<CheckDuplicateEnrollmentInTermOutput>`
 Verifica se já existe uma matrícula em estado `PENDING` ou `ACTIVE` para o aluno na turma/período (`sortKey`) informado antes da criação de uma nova matrícula.
-* `+ findEnrollmentByIdempotencyKey(idempotencyKey: string, correlationId: string): Promise<EnrollmentProps | null>`
+* `+ findEnrollmentByIdempotencyKey(idempotencyKey: string, correlationId: string, transaction?: TransactionContext): Promise<EnrollmentProps | null>`
 Consulta se já existe uma matrícula registrada para a `idempotencyKey` (`X-Idempotency-Key`) informada, retornando seu snapshot quando encontrada.
-* `+ getCompletedSubjectIdsForStudent(studentId: string, correlationId: string): Promise<string[]>`
+* `+ getCompletedSubjectIdsForStudent(studentId: string, correlationId: string, transaction?: TransactionContext): Promise<string[]>`
 Retorna os identificadores das disciplinas (`subjectIds`) concluídas com aprovação (`COMPLETED`) pelo aluno para composição de pré-requisitos na criação ou adição de disciplinas.
 
 #### CheckDuplicateEnrollmentInTermInput `«DTO»`
@@ -967,13 +980,15 @@ Código padronizado e legível por máquina que identifica a falha de domínio d
 * `+ readonly title: string`
 Título curto e padronizado do erro para composição da resposta HTTP de erro.
 * `+ readonly statusCode: number`
-Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), resolvido a partir da classificação do erro.
+Código HTTP associado ao erro (`400`, `404`, `409` ou `422`).
 
 #### Métodos
 
+* `+ static validationError(field: string, message: string): EnrollmentsDomainError`
+Cria erro genérico `400 VALIDATION_ERROR` com uma violação de campo.
 * `+ static notFound(enrollmentId: string): EnrollmentsDomainError`
 Cria erro `404` (`ENROLLMENT_NOT_FOUND`) quando uma matrícula (`enrollmentId`) não é encontrada no repositório de *Enrollments*.
-* `+ static duplicateEnrollmentInTerm(studentId: string, classroomGroupId: string, sortKey: string): EnrollmentsDomainError`
+* `+ static duplicateEnrollmentInTerm(studentId: string, classroomGroupId: string, sortKey: number): EnrollmentsDomainError`
 Cria erro `409` (`ENROLLMENT_DUPLICATE_IN_TERM`) quando já existe uma matrícula `PENDING` ou `ACTIVE` para o aluno na turma/período (`sortKey`) informado.
 * `+ static invalidStateTransition(currentStatus: string, targetAction: string): EnrollmentsDomainError`
 Cria erro `409` (`ENROLLMENT_INVALID_STATE_TRANSITION`) quando uma operação ou transição de estado viola a máquina de estados da matrícula ou tenta alterar uma matrícula em estado terminal/incompatível.
@@ -989,6 +1004,8 @@ Cria erro `422` (`ENROLLMENT_CLASSROOM_OR_COURSE_UNAVAILABLE`) quando o curso es
 Cria erro `422` (`ENROLLMENT_SUBJECTS_VALIDATION_FAILED`) quando a seleção de disciplinas falha por oferta inválida, pré-requisito não atendido, conflito de horário (`scheduleSlot`) ou violação da quantidade mínima de disciplinas/créditos.
 * `+ static closurePrerequisitesNotMet(reasons: string[]): EnrollmentsDomainError`
 Cria erro `422` (`ENROLLMENT_CLOSURE_PREREQUISITES_NOT_MET`) quando o encerramento/consolidação da matrícula esbarra em pendências acadêmicas ou de frequência (como aulas `SCHEDULED` ou chamadas `PENDING`).
+* `+ static idempotencyKeyConflict(): EnrollmentsDomainError`
+Cria erro `422` (`ENROLLMENT_IDEMPOTENCY_KEY_CONFLICT`) quando a chave pertence a outro alvo ou comando.
 * `+ static lockRequestAlreadyPending(enrollmentId: string): EnrollmentsDomainError`
 Cria erro `409` (`ENROLLMENT_LOCK_REQUEST_ALREADY_PENDING`) quando a matrícula já tem um pedido de trancamento `PENDING` (ADR-030).
 * `+ static lockRequestNotPending(enrollmentId: string, currentStatus: string | null): EnrollmentsDomainError`
@@ -1151,7 +1168,7 @@ Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
 Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-`Member` que decide (`decidedById` e auditoria).
+`Member` que decide (`decidedById` e auditoria). Se o ator não tem `Member` vinculado, a operação responde `403 FORBIDDEN`.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
 
@@ -1180,9 +1197,22 @@ Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
 Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-`Member` que decide (`decidedById` e auditoria).
+`Member` que decide (`decidedById` e auditoria). Se o ator não tem `Member` vinculado, a operação responde `403 FORBIDDEN`.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+
+### 4.1.27 UpdateEnrollmentSubjectsService `«Application Service»`
+
+* `- academicCatalogFacade: AcademicCatalogFacade`
+* `- attendanceTrackingFacade: AttendanceTrackingFacade`
+* `+ execute(input: UpdateEnrollmentSubjectsInput): Promise<EnrollmentSubjectsOutput>`
+
+Aplica a lista final do `PUT` em uma transação. Valida novas disciplinas com a seleção final, os mínimos na remoção e sincroniza frequência quando a matrícula ativa muda. Grava `EnrollmentSubjectsUpdated` com uma chave por comando. Adição/remoção individuais usam as mesmas regras e os eventos `EnrollmentSubjectAdded`/`EnrollmentSubjectRemoved`.
+
+#### UpdateEnrollmentSubjectsInput `«DTO»`
+
+* `+ enrollmentId: string`, `+ subjectIds: string[]`, `+ actorId: string`, `+ correlationId: string`.
+* `+ idempotencyKey: string`
 
 ## 4.2 Bounded Context: Lessons
 Contexto delimitado responsável pelo planejamento, execução, cancelamento e registro de conteúdos/materiais das aulas presenciais.
@@ -2349,8 +2379,14 @@ Verifica se existem registros de frequência (`Attendance`) em status `PENDING` 
 Gera ou habilita os registros de chamada (`PENDING`) para os alunos com matrícula `ACTIVE` na turma/disciplina quando uma aula é marcada como ministrada (`MarkLessonAsTaughtService`).
 * `+ cancelLessonAttendancePendencies(input: CancelLessonAttendancePendenciesInput): Promise<CancelLessonAttendancePendenciesOutput>`
 Garante que uma aula cancelada não gere ou mantenha pendência de chamada em aberto.
+* `+ synchronizeEnrollmentSubjects(input: SynchronizeEnrollmentSubjectsInput, transaction?: TransactionContext): Promise<void>`
+Sincroniza a chamada futura do aluno com a seleção final de disciplinas da matrícula ativa. Participa da transação da alteração e recebe a mesma chave do comando. Registros históricos ficam preservados.
 * `+ getAttendanceRecordsForReport(input: GetAttendanceRecordsForReportInput): Promise<GetAttendanceRecordsForReportOutput>`
 Retorna, em lotes ordenados por `lessonId` e `memberId`, os registros de frequência das aulas informadas (obtidas antes via `LessonsFacade.getLessonsForReport`), para o relatório `ATTENDANCE_SHEET` em *Reports*.
+
+#### SynchronizeEnrollmentSubjectsInput `«DTO»`
+
+* `+ enrollmentId: string`, `+ studentId: string`, `+ classroomGroupId: string`, `+ previousSubjectIds: string[]`, `+ subjectIds: string[]`, `+ idempotencyKey: string`, `+ correlationId: string`.
 
 #### EvaluateEnrollmentAttendanceClosureInput `«DTO»`
 
@@ -2634,7 +2670,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
-  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+  CNPJ opcional do membro. Pode ser repetido por registros diferentes.
 * `+ phoneCountryCode: string`  
   Código DDI do país do telefone (ex.: `55`).
 * `+ phoneAreaCode: string`  
@@ -2677,7 +2713,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `+ cpf: string`  
   CPF do membro (ex.: `12345678900`).
 * `+ cnpj: string | null`  
-  CNPJ do membro, caso atue como pessoa jurídica (ex.: `12345678000199`).
+  CNPJ opcional do membro. Pode ser repetido por registros diferentes.
 * `+ phoneCountryCode: string`  
   Código DDI do país do telefone (ex.: `55`).
 * `+ phoneAreaCode: string`  
@@ -2730,7 +2766,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 * `- iamFacade: IamFacade`
 Contrato para validar existência, status `ACTIVE`, ausência de vínculo prévio e compatibilidade de `role` com `memberAffiliationType` quando `userId` for informado.
 * `- peopleQueryFacade: PeopleQueryFacade`
-Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf`, `cnpj` e `email`.
+Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf` e `email`.
 
 #### Métodos
 
@@ -2826,14 +2862,14 @@ Data e hora da atualização.
 #### Atributos
 
 * `- peopleQueryFacade: PeopleQueryFacade`
-Contrato interno/de leitura para verificar unicidade quando `email` ou `cnpj` forem alterados.
+Contrato interno/de leitura para verificar unicidade quando `email` for alterado.
 * `- iamFacade: IamFacade`
 Contrato para sincronizar alteração de e-mail de contato com o IAM quando aplicável por solicitação administrativa.
 
 #### Métodos
 
 * `+ execute(input: UpdateMemberDetailsInput): Promise<UpdateMemberDetailsOutput>`
-Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`/`cnpj`.
+Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`. CNPJ pode ser atualizado e não é único.
 
 #### UpdateMemberDetailsInput `«DTO»`
 
@@ -2991,8 +3027,6 @@ Busca um membro pelo identificador único (`UUIDv7`) e reidrata o agregado via `
 Busca um membro previamente cadastrado a partir da chave idempotente (`X-Idempotency-Key`) para evitar duplicação em retentativas.
 * `+ findByCpf(cpf: string): Promise<Member | null>`
 Busca um membro pelo CPF para validar unicidade no cadastro ou atualização.
-* `+ findByCnpj(cnpj: string): Promise<Member | null>`
-Busca um membro pelo CNPJ (quando informado) para validar unicidade.
 * `+ findByEmail(email: string): Promise<Member | null>`
 Busca um membro pelo e-mail para validar unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
@@ -3019,8 +3053,6 @@ Consulta a tabela `members` pelo `member_id` e reidrata via `Member.with(snapsho
 Consulta a coluna `idempotency_key` única na tabela `members` e reidrata via `Member.with(snapshot)` se já existir.
 * `+ findByCpf(cpf: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `cpf` para checagem de unicidade.
-* `+ findByCnpj(cnpj: string): Promise<Member | null>`
-Consulta a tabela `members` filtrando por `cnpj` quando preenchido.
 * `+ findByEmail(email: string): Promise<Member | null>`
 Consulta a tabela `members` filtrando por `email` para checagem de unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
@@ -3205,7 +3237,7 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 * `+ findMemberByIdempotencyKey(input: FindMemberByIdempotencyKeyInput): Promise<MemberProps | null>`
 Consulta se já existe um membro cadastrado para a `idempotencyKey` (`X-Idempotency-Key`) informada no `RegisterMemberService`, retornando seu snapshot (`MemberProps`) quando encontrado para evitar duplicação em retentativas.
 * `+ checkMemberUniqueness(input: CheckMemberUniquenessInput): Promise<CheckMemberUniquenessOutput>`
-Verifica a unicidade de `cpf`, `cnpj` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`.
+Verifica a unicidade de `cpf` e `email` no cadastro ou atualização de membro (`RegisterMemberService` e `UpdateMemberDetailsService`), opcionalmente excluindo `excludeMemberId`. CNPJ não participa da unicidade.
 * `+ getMemberForAccess(input: GetMemberForAccessInput): Promise<GetMemberForAccessOutput>`
 Consulta os dados do membro (`memberId`) aplicando isolamento/controle de acesso por perfil (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`) e mascaramento de dados sensíveis conforme política de privacidade/LGPD no `GetMemberService`.
 
@@ -3220,8 +3252,6 @@ Identificador de correlação da requisição.
 
 * `+ cpf?: string | null`
 CPF a ser verificado quanto à unicidade, quando aplicável.
-* `+ cnpj?: string | null`
-CNPJ a ser verificado quanto à unicidade, quando informado.
 * `+ email?: string | null`
 Endereço de e-mail a ser verificado quanto à unicidade, quando informado.
 * `+ excludeMemberId?: string | null`
@@ -3233,7 +3263,7 @@ Identificador de correlação da requisição.
 
 * `+ isUnique: boolean`
 Indica se não há conflito de unicidade para os identificadores informados (`true`) ou se já existe registro em outro membro (`false`).
-* `+ conflictingFields: ('cpf' | 'cnpj' | 'email')[]`
+* `+ conflictingFields: ('cpf' | 'email')[]`
 Lista dos campos que apresentaram conflito de unicidade com outro membro existente.
 * `+ conflictingMemberId: string | null`
 Identificador (`UUIDv7`) do membro conflitante encontrado, quando `isUnique` for `false`.
@@ -3274,7 +3304,7 @@ Código de status HTTP associado ao erro de domínio (`404`, `409` ou `422`), re
 * `+ static notFound(memberId: string): PeopleManagementDomainError`
 Cria erro `404` (`MEMBER_NOT_FOUND`) quando o membro (`memberId`) não é encontrado no repositório de *People Management*.
 * `+ static duplicateMember(fields: string[]): PeopleManagementDomainError`
-Cria erro `409` (`MEMBER_DUPLICATE_RECORD`) quando ocorre conflito de unicidade em campos de identificação do membro (como `cpf`, `cnpj`, `email` ou `userId`).
+Cria erro `409` (`MEMBER_DUPLICATE_RECORD`) quando ocorre conflito de unicidade em campos de identificação do membro (como `cpf`, `email` ou `userId`). CNPJ não é único.
 * `+ static userAlreadyLinked(memberId: string, userId: string): PeopleManagementDomainError`
 Cria erro `409` (`MEMBER_USER_ALREADY_LINKED`) quando o membro (`memberId`) já possui conta de usuário (`userId`) vinculada ou quando o usuário já está associado a outro membro.
 * `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): PeopleManagementDomainError`
@@ -4702,9 +4732,11 @@ Repositório interno de leitura e escrita otimista (`version`) de turmas (`Class
 
 * `+ validateEnrollmentSelection(input: ValidateEnrollmentSelectionInput): Promise<ValidateEnrollmentSelectionOutput>`
 Valida curso ativo, turma aberta/elegível, disponibilidade de vagas, oferta das disciplinas na turma, pré-requisitos cumpridos e ausência de conflito de horário (`scheduleSlot`) na criação ou adição de disciplina na matrícula.
-* `+ reserveClassroomSeat(input: ReserveClassroomSeatInput): Promise<ReserveClassroomSeatOutput>`
+* `+ getClassroomSeatState(input: GetClassroomSeatStateInput): Promise<GetClassroomSeatStateOutput>`
+Lê a versão, a situação e o saldo atuais da turma sem revalidar disciplinas. Retorna nulos se a turma não existe.
+* `+ reserveClassroomSeat(input: ReserveClassroomSeatInput, transaction?: TransactionContext): Promise<ReserveClassroomSeatOutput>`
 Verifica disponibilidade e reserva uma vaga na `ClassroomGroup` (`enrolledCount + 1`, `version + 1`) com controle de concorrência otimista (`version`) na ativação ou reativação de matrícula.
-* `+ releaseClassroomSeat(input: ReleaseClassroomSeatInput): Promise<ReleaseClassroomSeatOutput>`
+* `+ releaseClassroomSeat(input: ReleaseClassroomSeatInput, transaction?: TransactionContext): Promise<ReleaseClassroomSeatOutput>`
 Libera uma vaga ocupada na `ClassroomGroup` (`enrolledCount - 1`, `version + 1`) com controle de concorrência otimista (`version`) no trancamento ou cancelamento de matrícula ativa.
 * `+ getClassroomSeatState(input: GetClassroomSeatStateInput): Promise<GetClassroomSeatStateOutput>`
 Consulta status, versão e vagas disponíveis da turma antes de uma reserva otimista; a reserva continua sendo confirmada por `reserveClassroomSeat`.
@@ -4746,8 +4778,18 @@ Indica se todas as regras de curso, turma, vagas, disciplinas, pré-requisitos e
 Quantidade de vagas disponíveis apurada na `ClassroomGroup`.
 * `+ classroomVersion: number`
 Versão atual (`version`) da `ClassroomGroup` consultada.
+* `+ failure: 'COURSE_NOT_FOUND' | 'CLASSROOM_GROUP_NOT_FOUND' | 'UNAVAILABLE' | 'INVALID_SUBJECTS' | null`
+Classifica a falha para mapear os códigos de erro de matrícula.
 * `+ reasons: string[]`
 Lista de motivos ou restrições identificadas quando `isValid` for `false` (ex.: curso inativo, turma fechada, sem vagas, disciplina não ofertada, pré-requisito pendente, conflito de `scheduleSlot`).
+
+#### GetClassroomSeatStateInput `«DTO»`
+
+* `+ classroomGroupId: string`, `+ correlationId: string`.
+
+#### GetClassroomSeatStateOutput `«DTO»`
+
+* `+ classroomStatus: ClassroomGroupStatus | null`, `+ classroomVersion: number | null`, `+ availableSeats: number | null`.
 
 #### ReserveClassroomSeatInput `«DTO»`
 
@@ -4812,6 +4854,8 @@ Identificador de correlação da requisição.
 
 #### TermMinimumRequirementsOutput `«DTO»`
 
+* `+ creditsBySubjectId: Record<string, number> | null`
+Créditos por disciplina, obrigatórios quando houver mínimo de créditos. Enquanto o catálogo não parametrizar limites no banco, os mínimos e os créditos retornam `null`.
 * `+ minSubjects: number | null`
 Quantidade mínima de disciplinas exigida no período, quando aplicável.
 * `+ minCredits: number | null`
@@ -6059,7 +6103,7 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
   * Para remoção: a remoção não pode deixar a matrícula com lista de disciplinas vazia (`subjectIds.length > 1`) nem violar o mínimo de créditos/disciplinas do período.
 * **Pós-condições (Garantias):**
   * A lista `subjectIds` da matrícula é atualizada e `updatedAt` é renovado.
-  * Caso a matrícula já esteja `ACTIVE`, os registros futuros de frequência (`Attendance`) do aluno são ajustados para refletir apenas as aulas das disciplinas vigentes.
+  * O `PUT` aplica uma lista final em um comando atômico e valida o conjunto final. Se a matrícula estiver `ACTIVE`, chama `synchronizeEnrollmentSubjects` uma vez quando houver alteração de disciplinas, na mesma transação.
 
 ### Operação: Trancar Matrícula (`Enrollment.lock`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR` (direto ou aprovando a solicitação do aluno, ADR-030)
@@ -6246,7 +6290,7 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 * **Pré-condições (Restrições):**
   * O cabeçalho `X-Idempotency-Key` deve ser informado e válido (`UUIDv4`).
   * O `cpf` deve possuir formato e dígitos verificadores válidos e não pode estar cadastrado em outro `Member` existente.
-  * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e ser único no cadastro.
+  * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e pode ser repetido em outros membros.
   * O `email` deve possuir formato válido e ser único entre os membros cadastrados.
   * Os campos de telefone (`phoneCountryCode`, `phoneAreaCode`, `phoneNumber`) e endereço completo (`addressStreet`, `addressNumber`, `addressNeighborhood`, `addressCity`, `addressState`, `addressZipCode`, `addressCountry`) devem estar devidamente preenchidos.
   * Caso `userId` seja informado no cadastro inicial, deve referenciar um `User` existente no contexto de *IAM* que ainda não esteja vinculado a nenhum outro membro, com `role` compatível com o `memberAffiliationType`.
@@ -6269,8 +6313,8 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, ou o próprio titular (`STUDENT` / `TEACHER`) restrito exclusivamente à atualização de seus dados de contato e endereço
 * **Pré-condições (Restrições):**
   * O membro (`memberId`) deve existir no sistema.
-  * Caso o `email` ou `cnpj` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
-  * Documentos imutáveis de identificação civil (`cpf`) e o tipo de vínculo (`memberAffiliationType`) não podem ser alterados pelo próprio titular, exigindo intervenção administrativa.
+  * Caso o `email` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
+  * O `cpf` é documento civil imutável: nenhum ator pode alterá-lo depois do cadastro. O tipo de vínculo (`memberAffiliationType`) não pode ser alterado pelo próprio titular. CNPJ é opcional e pode ser atualizado.
 * **Pós-condições (Garantias):**
   * Os dados atualizados são persistidos no snapshot do `Member` e `updatedAt` é renovado.
   * Caso o e-mail de contato seja alterado mediante solicitação administrativa, a sincronização com o contexto de *IAM* pode ser acionada conforme política institucional.
@@ -6628,7 +6672,7 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 
 | Consumidor ↓ / Provedor → | Enrollments | Lessons | Attendance Tracking | People Management | IAM | Academic Catalog | Infra (S3 e uploads) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Enrollments** | · | 1 | 1 | 3 | · | 4 | · |
+| **Enrollments** | · | 1 | 2 | 3 | · | 5 | · |
 | **Lessons** | 2 | · | 2 | 1 | · | 2 | 4 |
 | **Attendance Tracking** | 1 | 2 | · | 1 | · | 2 | 1 |
 | **People Management** | · | 1 | · | · | 4 | · | · |
@@ -6654,6 +6698,7 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 |  | `LessonsFacade.validateStudentLessonAccess` | — (sem consumidor em outro contexto) | `IT-FAC-13` |
 |  | `LessonsFacade.getLessonsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
 | Attendance Tracking | `AttendanceTrackingFacade.evaluateEnrollmentAttendanceClosure` | Enrollments: `ConcludeEnrollmentService` | `IT-FAC-09` |
+|  | `AttendanceTrackingFacade.synchronizeEnrollmentSubjects` | Enrollments: `UpdateEnrollmentSubjectsService` | `IT-FAC-30` |
 |  | `AttendanceTrackingFacade.initializeLessonAttendance` | Lessons: `MarkLessonAsTaughtService` | `IT-FAC-03`, `E2E-01` |
 |  | `AttendanceTrackingFacade.cancelLessonAttendancePendencies` | Lessons: `CancelLessonService` | `IT-FAC-12` |
 |  | `AttendanceTrackingFacade.getAttendanceRecordsForReport` | Reports: `ReportsDataExtractorFacade` | `IT-FAC-24` |
@@ -6668,10 +6713,11 @@ Fonte única de quem chama quem. Cada linha é um método público de *Facade* q
 |  | `IamFacade.syncMemberEmail` | People Management: `UpdateMemberDetailsService` | `IT-FAC-18` |
 |  | `IamFacade.revokeUserAccessForMember` | People Management: `InactivateMemberService` | `IT-FAC-05` |
 |  | `IamFacade.restoreUserAccessForMember` | People Management: `ReactivateMemberService` | `IT-FAC-05` |
-| Academic Catalog | `AcademicCatalogFacade.validateEnrollmentSelection` | Enrollments: `CreateEnrollmentService`, `AddEnrollmentSubjectService` | `IT-FAC-06`, `E2E-02` |
+| Academic Catalog | `AcademicCatalogFacade.validateEnrollmentSelection` | Enrollments: `CreateEnrollmentService`, `AddEnrollmentSubjectService`, `UpdateEnrollmentSubjectsService` | `IT-FAC-06`, `E2E-02` |
+|  | `AcademicCatalogFacade.getClassroomSeatState` | Enrollments: `ActivateEnrollmentService`, `ReactivateEnrollmentService` | `IT-FAC-01`, `IT-FAC-10` |
 |  | `AcademicCatalogFacade.reserveClassroomSeat` | Enrollments: `ActivateEnrollmentService`, `ReactivateEnrollmentService` | `IT-FAC-01`, `IT-FAC-10`, `CONC-01` |
 |  | `AcademicCatalogFacade.releaseClassroomSeat` | Enrollments: `LockEnrollmentService`, `CancelEnrollmentService`, `ApproveEnrollmentLockRequestService` | `IT-FAC-02`, `IT-ENR-01`, `E2E-03` |
-|  | `AcademicCatalogFacade.getTermMinimumRequirements` | Enrollments: `RemoveEnrollmentSubjectService` | `IT-FAC-07` |
+|  | `AcademicCatalogFacade.getTermMinimumRequirements` | Enrollments: `RemoveEnrollmentSubjectService`, `UpdateEnrollmentSubjectsService` | `IT-FAC-07` |
 |  | `AcademicCatalogFacade.validateClassroomAndSubjectForLesson` | Lessons: `ScheduleLessonService` | `IT-FAC-11`, `CONC-04` |
 |  | `AcademicCatalogFacade.getAttendanceMinimumThreshold` | Attendance Tracking: `GetStudentAttendanceSummaryService` | `IT-FAC-16` |
 |  | `AcademicCatalogFacade.validateTeacherScope` | Lessons: `ListTaughtLessonsHistoryService`<br>Attendance Tracking: `GetStudentAttendanceSummaryService`<br>Reports: `RequestReportService` | `IT-FAC-21`, `IT-FAC-22` |
@@ -6911,3 +6957,8 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 * **Contexto:** `PATCH /api/v1/users/:userId/inactivate` revoga só o acesso, sem passar por `InactivateMemberService`. Um professor podia perder o acesso com aulas `SCHEDULED` futuras, que o `InactivateMemberService` bloqueia. No recorte de IAM, o BC Lessons ainda não existe.
 * **Decisão:** `InactivateUserService` recebe `PeopleManagementFacade` e `LessonsFacade` (contrato `src/modules/lessons/facades/teacher-schedule-contract.ts`). Conta `TEACHER` com membro vinculado e aulas bloqueantes recebe `422 IAM_USER_BLOCKING_FUTURE_LESSONS`, sem alterar a conta nem a auditoria. Até Lessons existir, `server.ts` injeta um *stub* que responde como a *Facade* real (`hasBlockingScheduledLessons: false`); os testes usam o *stub* estrito `test-support/stub-lessons-teacher-schedule.ts`, que aceita aulas semeadas e falha injetada.
 * **Consequências:** A troca pela `LessonsFacade` real acontece só em `server.ts` (ADR-023). A revogação pedida pelo People Management (`revokeUserAccessForMember`) repete a consulta, com a mesma resposta. Falha da *Facade* de Lessons vira `500` e a conta continua ativa.
+
+### ADR-034: Eventos e replay dos comandos de matrícula
+
+* **Decisão:** Um comando de matrícula tem um evento principal, identificado por `command_event`, e pode gravar eventos adicionais associados à mesma `idempotencyKey`. Aprovar o pedido grava `EnrollmentLockRequestApproved` como principal e `EnrollmentLocked` como adicional na mesma transação da mudança de estado e da liberação da vaga. A auditoria identifica o comando separadamente do tipo de evento, pois ativação e reativação emitem `EnrollmentActivated`. O evento principal preserva o resultado original quando aplicável. No replay de solicitação de trancamento, devolve-se o estado atual da matrícula e do pedido, sem gravar outro evento.
+* **Consequências:** O índice parcial garante uma única operação por chave. O índice de chave e tipo garante que o mesmo evento não seja registrado duas vezes por operação.

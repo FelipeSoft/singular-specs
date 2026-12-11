@@ -150,7 +150,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9012"
     }
     ```
-  * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma turma ou período (`sortKey`).
+  * `409 Conflict`: Aluno já possui matrícula ativa/pendente para a mesma combinação de turma e período (`sortKey`).
     ```json
     {
       "title": "Enrollment already exists",
@@ -372,9 +372,8 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `enrollment.addSubject()` / `enrollment.removeSubject()`.
-  * A alteração da matrícula não modifica registros históricos de `Attendance`: cada chamada pertence à aula/aluno e é mantida mesmo se a disciplina for removida depois. Alunos ativos na matrícula atual são consultados por `EnrollmentsFacade` quando a aula é ministrada.
-
+  * Aplica a lista final de disciplinas como um único comando atômico, com uma chave de idempotência.
+  * A alteração da matrícula não modifica registros de Attendance. Cada chamada permanece vinculada à aula e ao aluno; ao ministrar uma aula, os alunos com matrícula ACTIVE na turma e disciplina são consultados via EnrollmentsFacade.
 ---
 
 ### 4. Trancar Matrícula
@@ -390,7 +389,7 @@
   ```
 * **Respostas:**
   * `204 No Content`: Matrícula trancada (`LOCKED`) com sucesso.
-  * `400 Bad Request`: Motivo (`reason`) ausente ou inválido.
+  * `400 Bad Request`: Motivo (`reason`) inválido quando informado. O motivo é opcional.
     ```json
     {
       "title": "Validation failed",
@@ -459,7 +458,7 @@
 * **Efeitos no Domínio:**
   * Executa `enrollment.lock(reason)` (`ACTIVE` → `LOCKED`).
   * Aciona `ClassroomGroup.releaseSeat()` liberando uma vaga na turma (`enrolledCount - 1`, `version + 1`).
-  * Registra `EnrollmentLocked` na auditoria.
+  * Registra `EnrollmentLocked` na auditoria. Se aprovou um pedido pendente, grava também `EnrollmentLockRequestApproved` com a mesma chave do comando.
 
 ---
 
@@ -707,7 +706,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9074"
     }
     ```
-  * `422 Unprocessable Entity`: Existem aulas `SCHEDULED` ou chamadas `PENDING` não finalizadas nas disciplinas da matrícula.
+  * `422 Unprocessable Entity`: Existem aulas `SCHEDULED`, chamadas `PENDING` ou frequência insuficiente para o resultado `COMPLETED`.
     ```json
     {
       "title": "Closure prerequisites not met",
@@ -2792,7 +2791,7 @@
       "updatedAt": "2026-12-05T15:30:00.000Z"
     }
     ```
-  * `400 Bad Request`: CPF/CNPJ inválido (ou ambos ausentes/preenchidos simultaneamente) ou campos obrigatórios de endereço/telefone ausentes.
+  * `400 Bad Request`: CPF obrigatório inválido, CNPJ informado inválido, ou campos obrigatórios de endereço/telefone ausentes.
     ```json
     {
       "title": "Validation failed",
@@ -2828,7 +2827,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9302"
     }
     ```
-  * `409 Conflict`: CPF, CNPJ, e-mail ou `userId` já cadastrados em outro membro.
+  * `409 Conflict`: CPF, e-mail ou `userId` já cadastrados em outro membro. CNPJ pode ser repetido.
     ```json
     {
       "title": "Duplicate member record",
@@ -3143,7 +3142,21 @@
 
 ---
 
-### 5. Consultar Membros (Paginada)
+### 5. Consultar Membro por Identificador
+* **Route Path:** `GET /api/v1/members/:memberId`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `STUDENT`/`TEACHER` somente quando `memberId` corresponde ao próprio cadastro
+* **Respostas:**
+  * `200 OK`: Snapshot completo permitido do membro.
+  * `400 Bad Request`: `memberId` fora do formato UUID.
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+  * `403 Forbidden`: Tentativa de consultar o cadastro de outro membro sem perfil administrativo.
+  * `404 Not Found`: Membro não encontrado.
+  * `500 / 502 / 503 / 504 Server Error`: Falha inesperada ou indisponibilidade temporária.
+* **Efeitos no Domínio:** Operação somente leitura.
+
+---
+
+### 6. Consultar Membros (Paginada)
 * **Route Path:** `GET /api/v1/members`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos alunos das suas turmas), `STUDENT` (restrito ao próprio perfil)
 * **Query Params:** `memberAffiliationType`, `status`, `search` (nome/CPF/e-mail), `page` (default `1`), `limit` (default `20`, max `100`)
