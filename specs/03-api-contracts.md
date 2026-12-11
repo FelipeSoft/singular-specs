@@ -373,7 +373,7 @@
     ```
 * **Efeitos no Domínio:**
   * Executa `enrollment.addSubject()` / `enrollment.removeSubject()`.
-  * Caso a matrícula já esteja `ACTIVE`, sincroniza registros futuros de `Attendance` no contexto de *Attendance Tracking*.
+  * A alteração da matrícula não modifica registros históricos de `Attendance`: cada chamada pertence à aula/aluno e é mantida mesmo se a disciplina for removida depois. Alunos ativos na matrícula atual são consultados por `EnrollmentsFacade` quando a aula é ministrada.
 
 ---
 
@@ -3808,6 +3808,7 @@
   {
     "name": "Planejamento Financeiro II",
     "workloadHours": 60,
+    "credits": 3,
     "sortKey": 2,
     "prerequisiteSubjectIds": [
       "0195a1b2-c3d4-7000-8000-000000000101"
@@ -3822,6 +3823,7 @@
       "courseId": "0195a1b2-c3d4-7000-8000-000000000010",
       "name": "Planejamento Financeiro II",
       "workloadHours": 60,
+      "credits": 3,
       "sortKey": 2,
       "prerequisiteSubjectIds": [
         "0195a1b2-c3d4-7000-8000-000000000101"
@@ -4015,6 +4017,7 @@
           "subjectId": "0195a1b2-c3d4-7000-8000-000000000101",
           "name": "Planejamento Financeiro I",
           "workloadHours": 60,
+          "credits": null,
           "sortKey": 1,
           "prerequisiteSubjectIds": []
         },
@@ -4022,6 +4025,7 @@
           "subjectId": "0195a1b2-c3d4-7000-8000-000000000102",
           "name": "Planejamento Financeiro II",
           "workloadHours": 60,
+          "credits": null,
           "sortKey": 2,
           "prerequisiteSubjectIds": ["0195a1b2-c3d4-7000-8000-000000000101"]
         }
