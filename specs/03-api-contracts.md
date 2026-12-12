@@ -2767,15 +2767,17 @@
     "addressState": "SP",
     "addressZipCode": "13800000",
     "addressCountry": "Brasil",
-    "memberAffiliationType": "STUDENT"
+    "memberAffiliationTypes": ["STUDENT"]
   }
   ```
+* **`memberAffiliationTypes` (ADR-035):** obrigatório, 1 a 4 vínculos distintos (`STUDENT`, `TEACHER`, `ADMINISTRATIVE_STAFF`, `COORDINATOR`); o primeiro é o vínculo principal. Se `userId` for informado, ele vira a conta do vínculo principal e precisa ter o `UserRole` correspondente.
 * **Respostas:**
   * `201 Created`: Membro criado com status inicial `ACTIVE`.
     ```json
     {
       "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
       "userId": null,
+      "accounts": [],
       "fullName": "John Doe",
       "cpf": "12345678900",
       "cnpj": null,
@@ -2791,7 +2793,7 @@
       "addressState": "SP",
       "addressZipCode": "13800000",
       "addressCountry": "Brasil",
-      "memberAffiliationType": "STUDENT",
+      "memberAffiliationTypes": ["STUDENT"],
       "status": "ACTIVE",
       "createdAt": "2026-12-05T15:30:00.000Z",
       "updatedAt": "2026-12-05T15:30:00.000Z"
@@ -2843,7 +2845,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9303"
     }
     ```
-  * `422 Unprocessable Entity`: Caso `userId` seja informado no cadastro, conta de usuário inexistente, inativa ou com `UserRole` incompatível com `memberAffiliationType`.
+  * `422 Unprocessable Entity`: Caso `userId` seja informado no cadastro, conta de usuário inexistente, inativa ou com `UserRole` diferente do vínculo principal (`memberAffiliationTypes[0]`).
     ```json
     {
       "title": "Incompatible user role",
@@ -2879,6 +2881,7 @@
     "userId": "0195a1b2-c3d4-7000-8000-000000000800"
   }
   ```
+* **Regra (ADR-035):** cada vínculo da pessoa tem no máximo uma conta. O `UserRole` da conta informada decide a qual vínculo ela será associada; a pessoa precisa ter esse vínculo e ele ainda não pode ter conta. Cada conta tem e-mail próprio (a senha pode se repetir) e o e-mail usado no login decide o papel.
 * **Respostas:**
   * `204 No Content`: Conta de usuário vinculada com sucesso ao membro.
   * `400 Bad Request`: `userId` ou `memberId` inválido.
@@ -2927,7 +2930,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9313"
     }
     ```
-  * `409 Conflict`: Membro já possui `userId` vinculado ou `userId` já pertence a outro membro.
+  * `409 Conflict`: O vínculo correspondente ao `UserRole` da conta já possui conta, ou `userId` já pertence a algum membro.
     ```json
     {
       "title": "User already linked",
@@ -2937,7 +2940,7 @@
       "correlationId": "c8b2e9a1-4f12-4c89-9a11-7e2b1d4c9314"
     }
     ```
-  * `422 Unprocessable Entity`: `UserRole` incompatível com `memberAffiliationType` ou usuário inativo.
+  * `422 Unprocessable Entity`: Usuário inativo ou `UserRole` que não corresponde a nenhum vínculo da pessoa.
     ```json
     {
       "title": "Incompatible user role",
@@ -2958,16 +2961,16 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `member.linkUser(userId)` e registra trilha de auditoria.
+  * Executa `member.linkUser(userId, role)` (gravando em `member_accounts`) e registra trilha de auditoria com o papel no `reason`.
 
 ---
 
 ### 3. Listar Contas Elegíveis para Vínculo
 * **Route Path:** `GET /api/v1/members/:memberId/linkable-users`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `ADMINISTRATIVE_STAFF` não pode consultar candidatos para pessoa com vínculo `COORDINATOR`.
-* **Query Parameters:** `search` obrigatório (mínimo 2 caracteres), `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`).
+* **Query Parameters:** `search` obrigatório (mínimo 2 caracteres), `role` opcional (vínculo para o qual se procura conta; padrão: o primeiro vínculo da pessoa ainda sem conta), `page` (padrão `1`) e `limit` (padrão `20`, máximo `100`).
 * **Respostas:**
-  * `200 OK`: Página de contas `ACTIVE`, sem vínculo com qualquer membro e cujo perfil corresponde ao vínculo da pessoa. A resposta contém somente `userId`, `email`, `role` e `status`; não revela o membro associado a nenhuma conta.
+  * `200 OK`: Página de contas `ACTIVE`, sem vínculo com qualquer membro e cujo perfil é o `role` escolhido. A resposta contém somente `userId`, `email`, `role` e `status`; não revela o membro associado a nenhuma conta.
     ```json
     {
       "data": [
@@ -2985,7 +2988,8 @@
   * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
   * `403 Forbidden`: Perfil sem permissão, pessoa inativa ou tentativa de `ADMINISTRATIVE_STAFF` gerir pessoa `COORDINATOR`.
   * `404 Not Found`: Membro inexistente (`MEMBER_NOT_FOUND`).
-  * `409 Conflict`: Pessoa já possui conta vinculada (`MEMBER_USER_ALREADY_LINKED`).
+  * `409 Conflict`: O vínculo escolhido já tem conta, ou todos os vínculos da pessoa já têm conta (`MEMBER_USER_ALREADY_LINKED`).
+  * `422 Unprocessable Entity`: `role` informado não é um vínculo da pessoa (`MEMBER_INCOMPATIBLE_USER_ROLE`).
 * **Efeitos no Domínio:**
   * Consulta somente leitura. O IAM filtra por busca de e-mail, perfil e status da conta, exclui contas já vinculadas e aplica paginação/total sobre o conjunto elegível.
   * A confirmação continua usando `PATCH /api/v1/members/:memberId/link-user`, que revalida a elegibilidade para tratar alterações concorrentes.
@@ -3089,6 +3093,38 @@
 
 ---
 
+### 3.1. Alterar Vínculos do Membro (ADR-035)
+* **Route Path:** `PUT /api/v1/members/:memberId/affiliations`
+* **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `ADMINISTRATIVE_STAFF` não pode adicionar nem remover o vínculo `COORDINATOR`, nem alterar vínculos de quem é `COORDINATOR`.
+* **Headers:**
+  * `X-Idempotency-Key: <uuid-v4>`
+* **Body Payload:** lista completa e final de vínculos (1 a 4, sem repetição; o primeiro é o principal).
+  ```json
+  {
+    "memberAffiliationTypes": ["TEACHER", "STUDENT"]
+  }
+  ```
+* **Respostas:**
+  * `200 OK`: Vínculos gravados. `revokedUserIds` lista as contas desvinculadas e bloqueadas no IAM porque o vínculo delas foi removido.
+    ```json
+    {
+      "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
+      "memberAffiliationTypes": ["TEACHER", "STUDENT"],
+      "revokedUserIds": [],
+      "updatedAt": "2026-12-12T15:30:00.000Z"
+    }
+    ```
+  * `400 Bad Request`: Lista vazia, com repetição, com valor fora do enum ou `memberId` inválido (`VALIDATION_ERROR`).
+  * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
+  * `403 Forbidden`: Perfil sem permissão ou `ADMINISTRATIVE_STAFF` mexendo em `COORDINATOR` (`FORBIDDEN`).
+  * `404 Not Found`: Membro inexistente (`MEMBER_NOT_FOUND`).
+  * `422 Unprocessable Entity`: Mesma `X-Idempotency-Key` reutilizada em outra operação (`MEMBER_IDEMPOTENCY_KEY_CONFLICT`), pessoa inativa (`MEMBER_INVALID_AFFILIATION_CHANGE`) ou remoção do vínculo `TEACHER` com aulas `SCHEDULED` futuras sem substituto (`MEMBER_BLOCKING_FUTURE_LESSONS`).
+* **Efeitos no Domínio:**
+  * Executa `member.replaceAffiliationTypes()`; contas cujo vínculo saiu são removidas de `member_accounts` e revogadas no IAM na mesma transação. Registra `MemberAffiliationsChanged` com `reason` no formato `"ANTES -> DEPOIS"`.
+  * Adicionar um vínculo não cria conta: a conta do novo vínculo (com e-mail próprio) é criada no IAM e vinculada por `PATCH /link-user`.
+
+---
+
 ### 4. Inativar / Reativar Membro
 * **Route Path:** `PATCH /api/v1/members/:memberId/inactivate` e `PATCH /api/v1/members/:memberId/reactivate`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
@@ -3174,7 +3210,7 @@
     }
     ```
 * **Efeitos no Domínio:**
-  * Executa `member.inactivate()` ou `member.reactivate()`; na inativação, sincroniza bloqueio da conta de acesso no contexto de *IAM* via Facade.
+  * Executa `member.inactivate()` ou `member.reactivate()`; sincroniza o bloqueio/desbloqueio de **todas** as contas da pessoa (uma por vínculo) no contexto de *IAM* via Facade.
 
 ---
 
@@ -3182,7 +3218,7 @@
 * **Route Path:** `GET /api/v1/members/:memberId`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`; `STUDENT`/`TEACHER` somente quando `memberId` corresponde ao próprio cadastro
 * **Respostas:**
-  * `200 OK`: Snapshot completo permitido do membro.
+  * `200 OK`: Snapshot completo permitido do membro, com `memberAffiliationTypes` (o primeiro é o principal), `accounts` (uma conta por vínculo: `{ userId, role }`) e `userId` (conta do vínculo principal, mantido por compatibilidade).
   * `400 Bad Request`: `memberId` fora do formato UUID.
   * `401 Unauthorized`: Sessão ausente, expirada ou inválida.
   * `403 Forbidden`: Tentativa de consultar o cadastro de outro membro sem perfil administrativo.
@@ -3195,7 +3231,7 @@
 ### 6. Consultar Membros (Paginada)
 * **Route Path:** `GET /api/v1/members`
 * **Permissões (RBAC):** `ADMINISTRATIVE_STAFF`, `COORDINATOR`, `TEACHER` (restrito aos alunos das suas turmas), `STUDENT` (restrito ao próprio perfil)
-* **Query Params:** `memberAffiliationType`, `status`, `search` (nome/CPF/e-mail), `page` (default `1`), `limit` (default `20`, max `100`)
+* **Query Params:** `memberAffiliationType` (pessoas que **possuem** esse vínculo, entre outros), `status`, `search` (nome/CPF/e-mail), `page` (default `1`), `limit` (default `20`, max `100`)
 * **Respostas:**
   * `200 OK`: Lista paginada de membros conforme escopo de autorização.
     ```json
@@ -3204,6 +3240,9 @@
         {
           "memberId": "0195a1b2-c3d4-7000-8000-000000000001",
           "userId": "0195a1b2-c3d4-7000-8000-000000000800",
+          "accounts": [
+            { "userId": "0195a1b2-c3d4-7000-8000-000000000800", "role": "STUDENT" }
+          ],
           "fullName": "John Doe",
           "cpf": "12345678900",
           "cnpj": null,
@@ -3213,7 +3252,7 @@
           "email": "john.doe@example.com",
           "addressCity": "Mogi Mirim",
           "addressState": "SP",
-          "memberAffiliationType": "STUDENT",
+          "memberAffiliationTypes": ["STUDENT"],
           "status": "ACTIVE",
           "createdAt": "2026-12-05T15:30:00.000Z",
           "updatedAt": "2026-12-05T15:30:00.000Z"
@@ -4975,4 +5014,4 @@ O `uploadUrl` aponta para o bucket do ambiente: em desenvolvimento, o MinIO do `
     ```
 * **Efeitos no Domínio:**
   * Somente leitura (`ListReportsService`, 01 Seção 4.7.19); não altera estado nem registra auditoria.
-  * O frontend usa esta lista para mostrar os relatórios do usuário e acompanha os `PENDING`/`PROCESSING` com *polling* de 15 segundos em `GET /api/v1/reports/:reportId` (01, Seção 3.4).
+  * O frontend usa esta lista para mostrar os relatórios do usuário e acompanha os `PENDING`/`PROCESSING` com *polling* de 15 segundos em `GET /api/v1/reports/:reportId` (01, Seção 3.4).

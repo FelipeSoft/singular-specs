@@ -101,6 +101,7 @@
     - [4.4.15 PeopleQueryFacade «Facade»](#4415-peoplequeryfacade-facade)
     - [4.4.16 PeopleManagementDomainError «DomainError»](#4416-peoplemanagementdomainerror-domainerror)
     - [4.4.17 ListLinkableUsersService «Application Service»](#4417-listlinkableusersservice-application-service)
+    - [4.4.18 ChangeMemberAffiliationsService «Application Service»](#4418-changememberaffiliationsservice-application-service)
   - [4.5 Bounded Context: Identity & Access Management](#45-bounded-context-identity--access-management)
     - [4.5.1 User «Aggregate Root»](#451-user-aggregate-root)
     - [4.5.2 UserProps «Snapshot»](#452-userprops-snapshot)
@@ -241,6 +242,7 @@
     - [ADR-031: Sala na Aula e Detalhe da Aula com URLs dos Materiais](#adr-031-sala-na-aula-e-detalhe-da-aula-com-urls-dos-materiais)
     - [ADR-032: Testes E2E do Frontend com Playwright](#adr-032-testes-e2e-do-frontend-com-playwright)
     - [ADR-033: Revogar Acesso de Professor Consulta Aulas Futuras](#adr-033-revogar-acesso-de-professor-consulta-aulas-futuras)
+    - [ADR-035: Pessoa com Vários Vínculos e Uma Conta por Vínculo](#adr-035-pessoa-com-vários-vínculos-e-uma-conta-por-vínculo)
 
 # 1. Contexto
 
@@ -1170,7 +1172,7 @@ Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
 Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-`Member` que decide (`decidedById` e auditoria). Se o ator não tem `Member` vinculado, a operação responde `403 FORBIDDEN`.
+`Member` que decide (`decidedById` e auditoria). Conta sem `Member` vinculado (ex.: coordenador root) também decide: `decidedById` fica `null` e a auditoria registra o `actorUserId`, como no trancamento direto.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
 
@@ -1199,7 +1201,7 @@ Identificador do usuário autenticado.
 * `+ actorRole: UserRole`
 Perfil do ator (`ADMINISTRATIVE_STAFF` ou `COORDINATOR`).
 * `+ actorMemberId: string | null`
-`Member` que decide (`decidedById` e auditoria). Se o ator não tem `Member` vinculado, a operação responde `403 FORBIDDEN`.
+`Member` que decide (`decidedById` e auditoria). Conta sem `Member` vinculado (ex.: coordenador root) também decide: `decidedById` fica `null` e a auditoria registra o `actorUserId`, como no trancamento direto.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
 
@@ -2647,16 +2649,22 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   Cria um novo membro com status inicial `ACTIVE` e identificador `UUIDv7`.
 * `+ static with(input: MemberProps): Member`  
   Reidrata os dados atuais do membro a partir do banco de dados, caso a entidade já exista.
-* `+ linkUser(userId: string): void`  
-  Associa um usuário ao membro se não tiver vinculado um ainda.
+* `+ linkUser(userId: string, role: MemberAffiliationType): void`  
+  Liga uma conta à pessoa para o vínculo `role` (ADR-035). O vínculo precisa existir na pessoa (`422 MEMBER_INCOMPATIBLE_USER_ROLE`), e não pode haver outra conta para ele nem a mesma conta já ligada (`409 MEMBER_USER_ALREADY_LINKED`).
+* `+ replaceAffiliationTypes(types: MemberAffiliationType[]): { changed: boolean; unlinkedAccounts: MemberAccount[] }`  
+  Substitui os vínculos (pelo menos um válido, sem repetição, membro `ACTIVE`; senão `400`/`422 MEMBER_INVALID_AFFILIATION_CHANGE`). Contas de vínculos retirados são desligadas e devolvidas em `unlinkedAccounts`. Lista igual: `changed = false` sem alterar `updatedAt`.
+* `+ hasAffiliation(type: MemberAffiliationType): boolean`  
+  Indica se a pessoa tem o vínculo.
+* `+ accountFor(role: MemberAffiliationType): MemberAccount | null`  
+  Conta ligada ao vínculo, se houver.
 * `+ reactivate(): void`  
   Reativa o membro.
 * `+ inactivate(): void`  
   Inativa o membro.
 * `+ get memberId(): string`  
   Retorna o identificador único do membro (`UUIDv7`).
-* `+ get userId(): string | null`  
-  Retorna o identificador do usuário (`User`) associado ao membro no contexto de *IAM*, ou `null` se ainda não vinculado.
+* `+ get accounts(): MemberAccount[]`  
+  Contas de acesso (`User` do *IAM*) ligadas à pessoa, no máximo uma por vínculo (ADR-035).
 * `+ get cpf(): string`  
   Retorna o CPF do membro.
 * `+ get cnpj(): string | null`  
@@ -2687,8 +2695,10 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   Retorna o país do endereço do membro.
 * `+ get status(): MemberStatus`  
   Retorna o estado atual do membro (`ACTIVE` ou `INACTIVE`).
-* `+ get memberAffiliationType(): MemberAffiliationType`  
-  Retorna o tipo de vínculo institucional do membro (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`).
+* `+ get memberAffiliationTypes(): MemberAffiliationType[]`  
+  Retorna os vínculos institucionais do membro (`STUDENT`, `TEACHER`, `COORDINATOR` ou `ADMINISTRATIVE_STAFF`), sem repetição; o primeiro é o principal (ADR-035).
+* `+ get primaryAffiliationType(): MemberAffiliationType`  
+  Retorna o vínculo principal.
 * `+ get createdAt(): datetime`  
   Retorna a data e a hora em que o registro do membro foi criado.
 * `+ get updatedAt(): datetime`  
@@ -2698,8 +2708,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 #### Atributos
 * `+ memberId: string`  
   Identificador único do membro (`UUIDv7`).
-* `+ userId: string | null`  
-  Referência opcional ao `User` do Bounded Context de *IAM (Identity & Access Management)* (`null` quando ainda não vinculado).
+* `+ accounts: MemberAccount[]`  
+  Contas do *IAM* ligadas à pessoa: `{ userId, role }`, no máximo uma por vínculo, e cada `userId` em uma só pessoa (tabela `member_accounts`, ADR-035). Cada conta tem e-mail próprio e um único `UserRole`, igual ao vínculo.
 * `+ fullName: string`  
   Nome completo do membro, exibido nas telas (3 a 150 caracteres após `trim`, espaços internos repetidos viram um).
 * `+ cpf: string`  
@@ -2732,8 +2742,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   País do endereço (ex.: `Brasil` ou `BR`).
 * `+ status: MemberStatus`  
   Estado atual do membro (`ACTIVE`, `INACTIVE`).
-* `+ memberAffiliationType: MemberAffiliationType`  
-  Tipo de vínculo do membro (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ memberAffiliationTypes: MemberAffiliationType[]`  
+  Vínculos do membro, pelo menos um, sem repetição; o primeiro é o principal. Ex.: professor que também cursa um curso tem `[TEACHER, STUDENT]` no mesmo cadastro (ADR-035).
 * `+ createdAt: datetime`  
   Data e hora de criação do membro.
 * `+ updatedAt: datetime`  
@@ -2742,7 +2752,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 ### 4.4.3 CreateMemberInput `«DTO»`
 #### Atributos
 * `+ userId: string | null`  
-  Referência ao `User` do Bounded Context de *IAM (Identity & Access Management)*, se vier vazio não precisa criar um usuário para o membro.
+  Conta opcional do *IAM* ligada já no cadastro, para o vínculo principal (o primeiro de `memberAffiliationTypes`). Se vier vazio, nenhuma conta é ligada.
 * `+ fullName: string`  
   Nome completo do membro, exibido nas telas (3 a 150 caracteres após `trim`, espaços internos repetidos viram um).
 * `+ cpf: string`  
@@ -2773,8 +2783,8 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
   CEP do endereço (ex.: `13800000`).
 * `+ addressCountry: string`  
   País do endereço (ex.: `Brasil` ou `BR`).
-* `+ memberAffiliationType: MemberAffiliationType`  
-  Tipo de vínculo do membro (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ memberAffiliationTypes: MemberAffiliationType[]`  
+  Vínculos do membro (pelo menos um, sem repetição; o primeiro é o principal). ADR-035.
 
 ### 4.4.4 MemberStatus `«Enum»`
 #### Valores
@@ -2799,7 +2809,7 @@ Contexto delimitado responsável pelos dados cadastrais e acadêmicos dos indiv�
 #### Atributos
 
 * `- iamFacade: IamFacade`
-Contrato para validar existência, status `ACTIVE`, ausência de vínculo prévio e compatibilidade de `role` com `memberAffiliationType` quando `userId` for informado.
+Contrato para validar existência, status `ACTIVE`, ausência de vínculo prévio e compatibilidade de `role` com o vínculo principal (`memberAffiliationTypes[0]`) quando `userId` for informado (ADR-035).
 * `- peopleQueryFacade: PeopleQueryFacade`
 Contrato interno/de leitura para verificar idempotência (`X-Idempotency-Key`) e unicidade de `cpf` e `email`.
 
@@ -2863,12 +2873,12 @@ Estado inicial do membro (`ACTIVE`).
 #### Atributos
 
 * `- iamFacade: IamFacade`
-Contrato para validar se o `userId` existe, está `ACTIVE`, não está associado a outro membro e possui `role` compatível com o `memberAffiliationType`.
+Contrato para validar se o `userId` existe e está `ACTIVE`, e para obter o `role` real da conta, que define a qual vínculo da pessoa ela será ligada (ADR-035).
 
 #### Métodos
 
 * `+ execute(input: LinkUserToMemberInput): Promise<LinkUserToMemberOutput>`
-Associa permanentemente um `User` (`ACTIVE` e compatível) a um `Member` (`ACTIVE` e sem `userId` prévio).
+Liga um `User` `ACTIVE` a um `Member` `ACTIVE` para o vínculo igual ao `role` da conta (ADR-035). A pessoa precisa ter esse vínculo (`422 MEMBER_INCOMPATIBLE_USER_ROLE`) e ainda não ter conta para ele; a conta não pode estar ligada a outra pessoa (`409 MEMBER_USER_ALREADY_LINKED`). Grava `MemberUserLinked` com `reason` = vínculo. A saída inclui `role`.
 
 #### LinkUserToMemberInput `«DTO»`
 
@@ -2904,7 +2914,7 @@ Contrato para sincronizar alteração de e-mail de contato com o IAM quando apli
 #### Métodos
 
 * `+ execute(input: UpdateMemberDetailsInput): Promise<UpdateMemberDetailsOutput>`
-Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou `memberAffiliationType` por conta própria; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`. CNPJ pode ser atualizado e não é único.
+Atualiza dados cadastrais respeitando permissões do ator (`STUDENT`/`TEACHER` restritos a contato e endereço; sem alterar `fullName`, `cpf` ou os vínculos por conta própria; vínculos mudam só por `ChangeMemberAffiliationsService`, Seção 4.4.18; `fullName` só muda por `ADMINISTRATIVE_STAFF` ou `COORDINATOR`) e validando unicidade de `email`. CNPJ pode ser atualizado e não é único.
 
 #### UpdateMemberDetailsInput `«DTO»`
 
@@ -2965,12 +2975,12 @@ Data e hora da atualização.
 * `- lessonsFacade: LessonsFacade`
 Contrato para verificar se o membro (ex.: `TEACHER`) possui aulas `SCHEDULED` futuras sem substituto definido.
 * `- iamFacade: IamFacade`
-Contrato para revogar/inativar o acesso de login quando o membro possuir `userId` vinculado.
+Contrato para revogar/inativar o acesso de login de cada conta ligada à pessoa (ADR-035).
 
 #### Métodos
 
 * `+ execute(input: InactivateMemberInput): Promise<InactivateMemberOutput>`
-Valida status `ACTIVE` e ausência de vínculos operacionais impeditivos, transita o membro para `INACTIVE` e notifica o IAM via Facade se houver `userId` vinculado.
+Valida status `ACTIVE` e ausência de vínculos operacionais impeditivos, transita o membro para `INACTIVE` e revoga no IAM todas as contas ligadas (uma chamada por conta; a 1ª usa a `idempotencyKey` da operação e as demais uma chave derivada `UUIDv5(userId, idempotencyKey)`, para cada evento do IAM ter chave própria, ADR-035).
 
 #### InactivateMemberInput `«DTO»`
 
@@ -3065,13 +3075,13 @@ Busca um membro pelo CPF para validar unicidade no cadastro ou atualização.
 * `+ findByEmail(email: string): Promise<Member | null>`
 Busca um membro pelo e-mail para validar unicidade.
 * `+ findByUserId(userId: string): Promise<Member | null>`
-Busca o membro associado a um `userId` do IAM para verificar ausência de vínculo duplicado ou resolver o titular.
+Busca o membro que tem o `userId` entre as suas contas (`member_accounts`), para verificar vínculo duplicado ou resolver o titular.
 * `+ findManyByIds(memberIds: string[]): Promise<Member[]>`
 Busca vários membros de uma vez (até 100 IDs); IDs inexistentes são ignorados. Usado no `getMemberContacts`.
 * `+ create(member: Member, idempotencyKey: string, auditMetadata: MemberAuditMetadata): Promise<Member>`
 Persiste o snapshot inicial do membro (`toSnapshot()`) com `idempotencyKey` única e o registro de auditoria correspondente.
 * `+ save(member: Member, auditMetadata?: MemberAuditMetadata): Promise<void>`
-Persiste alterações cadastrais, vínculo de `userId` ou transição de status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
+Persiste alterações cadastrais, vínculos, contas ligadas (`member_accounts`) ou transição de status (`ACTIVE` / `INACTIVE`) e grava o evento de auditoria quando informado.
 
 ### 4.4.13 DrizzleORMMemberRepository `«Repository Implementation»`
 
@@ -3114,7 +3124,7 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 - `+ validateTeacherForAssignment(input: ValidateTeacherForAssignmentInput): Promise<ValidateTeacherForAssignmentOutput>`  
   Valida se o docente (`teacherId`) existe, está com status `ACTIVE` e possui perfil `TEACHER` para alocação em disciplinas, turmas ou aulas.
 - `+ findMemberByUserId(userId: string, correlationId: string): Promise<MemberSummary | null>`  
-  Localiza o resumo do membro (`MemberSummary`: `memberId`, `userId`, `fullName`, `status`, `role`) vinculado a um `userId` autenticado, para composição do payload JWT no `AuthenticateUserService` e para o nome exibido em `GET /api/v1/auth/me` (`GetCurrentUserService`).
+  Localiza o resumo do membro (`MemberSummary`: `memberId`, `userId`, `fullName`, `status`, `roles`) que tem o `userId` autenticado entre as suas contas, para composição do payload JWT no `AuthenticateUserService` e para o nome exibido em `GET /api/v1/auth/me` (`GetCurrentUserService`).
 - `+ validateRequesterScope(input: ValidateRequesterScopeInput): Promise<ValidateRequesterScopeOutput>`  
   Valida se `requestedById` corresponde a um membro `ACTIVE` com perfil autorizado para a operação ou relatório solicitado.
 - `+ getMembersForReport(input: GetMembersForReportInput): Promise<GetMembersForReportOutput>`
@@ -3126,18 +3136,18 @@ Repositório interno de leitura/consulta de membros (`Member`) do Bounded Contex
 
 #### MemberSummary `«DTO»`
 
-Resumo público do membro devolvido pelas Facades de *People Management* (ADR-018: um único `role`).
+Resumo público do membro devolvido pelas Facades de *People Management* (ADR-018, revisto pelo ADR-035).
 
 * `+ memberId: string`
 Identificador único (`UUIDv7`) do `Member`.
 * `+ userId: string | null`
-Conta de acesso vinculada no *IAM*, ou `null` quando não houver vínculo.
+Conta do vínculo em questão: em `findMemberByUserId`, a própria conta consultada; em `validateTeacherForAssignment`, a conta de `TEACHER`; em `validateMemberForEnrollment`, a de `STUDENT`. `null` quando o vínculo não tem conta.
 * `+ fullName: string`
 Nome completo do membro.
 * `+ status: MemberStatus`
 Estado do membro (`ACTIVE`, `INACTIVE`).
-* `+ role: MemberAffiliationType`
-Vínculo institucional único (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
+* `+ roles: MemberAffiliationType[]`
+Vínculos da pessoa; o primeiro é o principal. `isTeacher`, `hasRequiredRole` e `validateStudentMembership` verificam se o vínculo está na lista (ADR-035).
 
 #### ValidateMemberForEnrollmentInput `«DTO»`
 
@@ -3221,7 +3231,8 @@ Motivo da negação quando `isAuthorized` for `false`.
 
 * `+ memberIds?: string[]`
 Lista opcional de identificadores (`UUIDv7`) de membros (`Member`) a consultar em lote.
-* `+ memberAffiliationType?: MemberAffiliationType | null`
+* `+ memberAffiliationType?: MemberAffiliationType | null`  
+  Filtra pessoas que têm este vínculo entre os seus (ADR-035).
 Filtro opcional por tipo de vínculo (`STUDENT`, `TEACHER`, `COORDINATOR`, `ADMINISTRATIVE_STAFF`).
 * `+ status?: MemberStatus | null`
 Filtro opcional por estado do membro (`ACTIVE`, `INACTIVE`).
@@ -3347,7 +3358,7 @@ Cria erro `409` (`MEMBER_USER_ALREADY_LINKED`) quando o membro (`memberId`) já 
 * `+ static invalidStatusTransition(currentStatus: string, targetStatus: string): PeopleManagementDomainError`
 Cria erro `409` (`MEMBER_INVALID_STATUS_TRANSITION`) quando a transição de status do membro viola as regras de estado ou quando o membro já se encontra no estado desejado (`ACTIVE` / `INACTIVE`).
 * `+ static incompatibleUserRole(role: string, affiliationType: string): PeopleManagementDomainError`
-Cria erro `422` (`MEMBER_INCOMPATIBLE_USER_ROLE`) quando o papel de acesso (`UserRole`) é incompatível com o tipo de vínculo (`memberAffiliationType`) ou quando a conta de usuário associada está inativa.
+Cria erro `422` (`MEMBER_INCOMPATIBLE_USER_ROLE`) quando o papel de acesso (`UserRole`) da conta não é um dos vínculos da pessoa (`memberAffiliationTypes`) ou quando a conta de usuário associada está inativa.
 * `+ static blockingFutureLessons(memberId: string, lessonIds: string[]): PeopleManagementDomainError`
 Cria erro `422` (`MEMBER_BLOCKING_FUTURE_LESSONS`) quando a inativação do docente (`memberId`) é bloqueada por existirem aulas agendadas (`SCHEDULED`) futuras sem substituto designado.
 
@@ -3363,7 +3374,7 @@ Consulta candidatos ativos e compatíveis no IAM.
 #### Métodos
 
 * `+ execute(input: ListLinkableUsersInput): Promise<ListAvailableUsersForMemberLinkOutput>`
-Exige membro existente, `ACTIVE` e sem conta vinculada; impede `ADMINISTRATIVE_STAFF` de gerir pessoa `COORDINATOR`; delega ao IAM a busca paginada de contas elegíveis.
+Exige membro existente e `ACTIVE`; usa o vínculo `role` (padrão: o primeiro vínculo ainda sem conta), que precisa existir na pessoa (`422`) e não ter conta (`409`); impede `ADMINISTRATIVE_STAFF` de gerir pessoa com `COORDINATOR`; delega ao IAM a busca paginada de contas com esse `role` (ADR-035).
 
 #### ListLinkableUsersInput `«DTO»`
 
@@ -3375,10 +3386,49 @@ Trecho do e-mail a pesquisar, com no mínimo 2 caracteres.
 Página solicitada, iniciando em 1.
 * `+ limit: number`
 Quantidade por página (1 a 100).
+* `+ role?: MemberAffiliationType`
+Vínculo para o qual se procura conta (ADR-035).
 * `+ actorRole: MemberAffiliationType`
 Perfil do ator autenticado.
 * `+ correlationId: string`
 Identificador de correlação da requisição.
+
+### 4.4.18 ChangeMemberAffiliationsService `«Application Service»`
+
+#### Atributos
+
+* `- memberRepository: MemberRepository`
+Persistência do membro, das contas ligadas e da auditoria (`MemberAffiliationsChanged`).
+* `- iamFacade: IamFacade`
+Usa `revokeUserAccessForMember` para as contas dos vínculos retirados.
+* `- lessonsFacade: LessonsFacade`
+Usa `hasScheduledLessonsForTeacher` quando o vínculo `TEACHER` é retirado.
+* `- runInTransaction: TransactionRunner`
+Abre a transação compartilhada entre *People Management* e *IAM* (ADR-016).
+
+#### Métodos
+
+* `+ execute(input: ChangeMemberAffiliationsInput): Promise<ChangeMemberAffiliationsOutput>`
+Substitui os vínculos do membro (`PUT /api/v1/members/:memberId/affiliations`, ADR-035). Ordem: valida a lista → replay pela `idempotencyKey` (mesmo membro e tipo devolve o estado atual; outro uso → `422 MEMBER_IDEMPOTENCY_KEY_CONFLICT`) → `404` se não existe → hierarquia (`ADMINISTRATIVE_STAFF` não altera pessoa com `COORDINATOR` nem concede `COORDINATOR`: `403`) → aulas futuras se `TEACHER` sai (`422 MEMBER_BLOCKING_FUTURE_LESSONS`) → `Member.replaceAffiliationTypes` (lista igual: responde sem gravar) → na mesma transação grava o membro com `MemberAffiliationsChanged` (`reason` = `antes -> depois`) e revoga no IAM cada conta desligada (chaves derivadas como no `InactivateMemberService`).
+
+#### ChangeMemberAffiliationsInput `«DTO»`
+
+* `+ idempotencyKey: string`
+* `+ memberId: string`
+* `+ memberAffiliationTypes: MemberAffiliationType[]`
+Lista completa nova (o primeiro é o principal).
+* `+ actorUserId: string`
+* `+ actorRole: UserRole`
+* `+ correlationId: string`
+* `+ transaction?: TransactionContext`
+
+#### ChangeMemberAffiliationsOutput `«DTO»`
+
+* `+ memberId: string`
+* `+ memberAffiliationTypes: MemberAffiliationType[]`
+* `+ revokedUserIds: string[]`
+Contas desligadas e com acesso revogado.
+* `+ updatedAt: datetime`
 
 ## 4.5 Bounded Context: Identity & Access Management
 Contexto delimitado responsável pela autenticação, credenciais e controle de acesso baseado em perfis (RBAC-light).
@@ -6401,7 +6451,7 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
   * Caso `cnpj` seja informado (ex.: docentes prestadores de serviço PJ), deve possuir dígitos verificadores válidos e pode ser repetido em outros membros.
   * O `email` deve possuir formato válido e ser único entre os membros cadastrados.
   * Os campos de telefone (`phoneCountryCode`, `phoneAreaCode`, `phoneNumber`) e endereço completo (`addressStreet`, `addressNumber`, `addressNeighborhood`, `addressCity`, `addressState`, `addressZipCode`, `addressCountry`) devem estar devidamente preenchidos.
-  * Caso `userId` seja informado no cadastro inicial, deve referenciar um `User` existente no contexto de *IAM* que ainda não esteja vinculado a nenhum outro membro, com `role` compatível com o `memberAffiliationType`.
+  * Caso `userId` seja informado no cadastro inicial, deve referenciar um `User` existente no contexto de *IAM* que ainda não esteja vinculado a nenhum outro membro, com `role` igual ao vínculo principal; a conta fica ligada a esse vínculo (ADR-035).
 * **Pós-condições (Garantias):**
   * Uma nova entidade `Member` é persistida com identificador `UUIDv7` e status inicial `ACTIVE`.
   * Dados sensíveis (como `cpf` e `cnpj`) são armazenados com proteção em repouso e mascarados nos logs de aplicação (conformidade LGPD).
@@ -6410,11 +6460,11 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 ### Operação: Vincular Conta de Usuário ao Membro (`Member.linkUser` / `LinkUserToMemberService.execute`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
 * **Pré-condições (Restrições):**
-  * O membro (`memberId`) deve existir, estar com status `ACTIVE` e ainda não possuir conta de acesso vinculada (`userId === null`).
+  * O membro (`memberId`) deve existir, estar com status `ACTIVE` e ainda não ter conta ligada ao vínculo igual ao `role` da conta (ADR-035: uma conta por vínculo).
   * O `userId` informado deve referenciar um `User` existente e `ACTIVE` no contexto de *IAM*, ainda não associado a outro membro.
-  * O perfil (`UserRole`) do usuário no *IAM* deve corresponder ao vínculo institucional (`MemberAffiliationType`) do membro (ex.: `STUDENT` ↔ `STUDENT`, `TEACHER` ↔ `TEACHER`).
+  * O perfil (`UserRole`) da conta no *IAM* deve ser um dos vínculos do membro (ex.: conta `STUDENT` ↔ vínculo `STUDENT` de uma pessoa `[TEACHER, STUDENT]`). Cada conta tem e-mail próprio; a senha pode se repetir.
 * **Pós-condições (Garantias):**
-  * O identificador `userId` é associado permanentemente ao `Member` e `updatedAt` é atualizado.
+  * A conta fica ligada à pessoa para aquele vínculo (`member_accounts`) e `updatedAt` é atualizado. No login, o e-mail usado define a conta e, portanto, o perfil da sessão; o `memberId` do token é o mesmo para todas as contas da pessoa.
   * O vínculo é registrado na trilha de auditoria com `actorId`, `correlationId` e timestamp.
 
 ### Operação: Atualizar Dados Cadastrais do Membro (`UpdateMemberDetailsService.execute`)
@@ -6422,10 +6472,20 @@ Cria erro `422` (`FILE_UPLOAD_IDEMPOTENCY_KEY_CONFLICT`) quando a chave já foi 
 * **Pré-condições (Restrições):**
   * O membro (`memberId`) deve existir no sistema.
   * Caso o `email` seja alterado, deve-se garantir que o novo valor não colida com outro registro já existente.
-  * O `cpf` é documento civil imutável: nenhum ator pode alterá-lo depois do cadastro. O tipo de vínculo (`memberAffiliationType`) não pode ser alterado pelo próprio titular. CNPJ é opcional e pode ser atualizado.
+  * O `cpf` é documento civil imutável: nenhum ator pode alterá-lo depois do cadastro. Os vínculos (`memberAffiliationTypes`) não mudam por esta operação; usam `ChangeMemberAffiliationsService` (Seção 4.4.18). A sincronização de e-mail com o *IAM* vale só para a conta do vínculo principal, pois cada conta tem e-mail próprio. CNPJ é opcional e pode ser atualizado.
 * **Pós-condições (Garantias):**
   * Os dados atualizados são persistidos no snapshot do `Member` e `updatedAt` é renovado.
   * Caso o e-mail de contato seja alterado mediante solicitação administrativa, a sincronização com o contexto de *IAM* pode ser acionada conforme política institucional.
+
+### Operação: Alterar Vínculos do Membro (`Member.replaceAffiliationTypes` / `ChangeMemberAffiliationsService.execute`)
+* **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
+* **Pré-condições (Restrições):**
+  * `X-Idempotency-Key` válida; membro existente e `ACTIVE`; pelo menos um vínculo válido.
+  * `ADMINISTRATIVE_STAFF` não altera pessoa com `COORDINATOR` nem concede `COORDINATOR`.
+  * Retirar `TEACHER` segue a regra de inativar professor (aulas `SCHEDULED` futuras sem substituto bloqueiam).
+* **Pós-condições (Garantias):**
+  * O mesmo cadastro (mesmo `memberId`) passa a ter os novos vínculos; nada é duplicado. Evento `MemberAffiliationsChanged`.
+  * Conta ligada a vínculo retirado é desligada e tem o acesso revogado no *IAM*, na mesma transação.
 
 ### Operação: Inativar ou Reativar Membro (`Member.inactivate` / `Member.reactivate`)
 * **Atores Autorizados:** `ADMINISTRATIVE_STAFF`, `COORDINATOR`
@@ -6993,6 +7053,7 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 * **Contexto:** O 01 citava `MemberSummary` sem defini-lo e mencionava "`role`/`roles`".
 * **Decisão:** `MemberSummary` = `{ memberId, userId, fullName, status, role }`, com um único `role` (`MemberAffiliationType`), definido na Seção 4.4. (`fullName` incluído em 2026-12-07 para o nome exibido no frontend, ADR-028.)
 * **Consequências:** Enquanto *People Management* não existir, consumidores usam um *stub* tipado com essa forma (`src/test-support/stub-people-management-facade.ts`).
+* **Revisto em 2026-12-12 pelo ADR-035:** `role` virou `roles: MemberAffiliationType[]`.
 
 ### ADR-019: Credenciais de Conta Inativa São Imutáveis (antiga B3)
 * **Contexto:** Alterar e-mail ou senha de uma conta revogada abriria caminho para reativações indevidas.
@@ -7073,3 +7134,14 @@ Quem consome um contexto que ainda não existe não espera: trabalha contra um *
 
 * **Decisão:** Um comando de matrícula tem um evento principal, identificado por `command_event`, e pode gravar eventos adicionais associados à mesma `idempotencyKey`. Aprovar o pedido grava `EnrollmentLockRequestApproved` como principal e `EnrollmentLocked` como adicional na mesma transação da mudança de estado e da liberação da vaga. A auditoria identifica o comando separadamente do tipo de evento, pois ativação e reativação emitem `EnrollmentActivated`. O evento principal preserva o resultado original quando aplicável. No replay de solicitação de trancamento, devolve-se o estado atual da matrícula e do pedido, sem gravar outro evento.
 * **Consequências:** O índice parcial garante uma única operação por chave. O índice de chave e tipo garante que o mesmo evento não seja registrado duas vezes por operação.
+
+### ADR-035: Pessoa com Vários Vínculos e Uma Conta por Vínculo
+* **Contexto:** Cada `Member` tinha um único `memberAffiliationType` e uma única conta (`members.user_id`). Com CPF e e-mail únicos, um professor não podia também ser aluno sem duplicar a pessoa.
+* **Decisão (aprovada em 2026-12-12):**
+  1. `MemberProps.memberAffiliationTypes: MemberAffiliationType[]` (coluna `members.member_affiliation_types`, array de enum com índice GIN e `CHECK (cardinality > 0)`); sem repetição, o primeiro é o principal. Vínculos mudam por `PUT /api/v1/members/:memberId/affiliations` (`ChangeMemberAffiliationsService`, Seção 4.4.18).
+  2. **Uma conta por vínculo.** `members.user_id` vira a tabela `member_accounts (member_id, user_id, role, linked_at)`, com `UNIQUE (user_id)` e `UNIQUE (member_id, role)`. Cada conta continua com um único `UserRole` (o *IAM* não muda) e e-mail próprio; a senha pode se repetir. Vincular conta liga ao vínculo igual ao `role` da conta.
+  3. **No login, o e-mail decide o perfil.** A sessão é da conta usada; o `memberId` do token é o mesmo para todas as contas da pessoa, então a matrícula (aluno) e as turmas/aulas (professor) apontam para o mesmo cadastro.
+  4. Inativar/reativar a pessoa revoga/restaura todas as contas; retirar um vínculo desliga e revoga a conta dele. Cada chamada ao *IAM* usa chave própria (`UUIDv5(userId, idempotencyKey)` a partir da 2ª conta), pois `iam_audit_events.idempotency_key` é único.
+  5. `MemberSummary.role` vira `roles` (revê o ADR-018); `userId` do resumo é a conta do vínculo em questão. As respostas de `members` trazem `accounts` e mantêm `userId` como a conta do vínculo principal.
+  6. Migração `0008_multi_affiliations`: cada pessoa fica com um vínculo; quem tinha `user_id` ganha a linha correspondente em `member_accounts`. Duplicatas antigas não são fundidas (o CPF já era único).
+* **Consequências:** Uma pessoa com dois vínculos precisa de dois e-mails para ter as duas contas. Retirar o vínculo `STUDENT` de quem tem matrícula ativa ainda não é bloqueado nesta versão.

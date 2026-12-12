@@ -39,7 +39,6 @@ erDiagram
 erDiagram
     MEMBERS {
         uuid member_id PK
-        uuid user_id UK
         varchar full_name
         varchar cpf UK
         varchar cnpj UK
@@ -56,11 +55,20 @@ erDiagram
         varchar address_zip_code
         varchar address_country
         member_status status
-        member_affiliation_type member_affiliation_type
+        member_affiliation_type_array member_affiliation_types
         uuid idempotency_key UK
         timestamptz created_at
         timestamptz updated_at
     }
+
+    MEMBER_ACCOUNTS {
+        uuid member_id FK
+        uuid user_id UK
+        member_affiliation_type role
+        timestamptz linked_at
+    }
+
+    MEMBERS ||--o{ MEMBER_ACCOUNTS : "uma conta por vínculo"
 
     MEMBER_AUDIT_EVENTS {
         uuid event_id PK
@@ -322,7 +330,7 @@ erDiagram
 ```mermaid
 %%{init: { 'er': { 'layoutDirection': 'LR', 'nodeSpacing': 45, 'rankSpacing': 90 } }}%%
 erDiagram
-    USERS ||..o| MEMBERS : "user_id (lógico)"
+    USERS ||..o| MEMBER_ACCOUNTS : "user_id (lógico)"
     MEMBERS ||..o{ ENROLLMENTS : "student_id (lógico)"
     MEMBERS ||..o{ CLASSROOM_SUBJECT_OFFERINGS : "teacher_id (lógico)"
     MEMBERS ||..o{ LESSONS : "member_id docente (lógico)"

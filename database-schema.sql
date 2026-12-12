@@ -161,7 +161,6 @@ CREATE INDEX idx_iam_audit_events_user_id ON iam_audit_events (user_id, occurred
 
 CREATE TABLE members (
     member_id               UUID PRIMARY KEY, -- UUIDv7
-    user_id                 UUID, -- Referência lógica ao BC IAM (sem FK cruzada)
     full_name               VARCHAR(150) NOT NULL, -- Nome completo exibido nas telas
     cpf                     VARCHAR(11) NOT NULL, -- Normalizado sem máscara (11 dígitos)
     cnpj                    VARCHAR(14), -- Normalizado sem máscara (14 dígitos)
@@ -178,18 +177,32 @@ CREATE TABLE members (
     address_zip_code        VARCHAR(15) NOT NULL,
     address_country         VARCHAR(60) NOT NULL,
     status                  member_status NOT NULL DEFAULT 'ACTIVE',
-    member_affiliation_type member_affiliation_type NOT NULL,
+    member_affiliation_types member_affiliation_type[] NOT NULL, -- ADR-035: vínculos da pessoa; o 1º é o principal
     idempotency_key         UUID, -- ADR-009
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
-    CONSTRAINT uq_members_user_id UNIQUE (user_id),
     CONSTRAINT uq_members_cpf UNIQUE (cpf),
     CONSTRAINT uq_members_email UNIQUE (email),
-    CONSTRAINT uq_members_idempotency_key UNIQUE (idempotency_key)
+    CONSTRAINT uq_members_idempotency_key UNIQUE (idempotency_key),
+    CONSTRAINT ck_members_affiliation_types_not_empty CHECK (cardinality(member_affiliation_types) > 0)
 );
 
-CREATE INDEX idx_members_affiliation_status ON members (member_affiliation_type, status);
+CREATE INDEX idx_members_affiliation_types ON members USING GIN (member_affiliation_types);
+CREATE INDEX idx_members_status ON members (status);
+
+-- ADR-035: uma conta de acesso (User do IAM) por vínculo da pessoa. Cada conta tem e-mail próprio
+-- e um único papel; o e-mail usado no login decide o papel. Substitui a antiga coluna members.user_id.
+CREATE TABLE member_accounts (
+    member_id   UUID NOT NULL,
+    user_id     UUID NOT NULL, -- Referência lógica ao BC IAM (sem FK cruzada)
+    role        member_affiliation_type NOT NULL, -- Vínculo atendido por esta conta
+    linked_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT fk_member_accounts_member_id FOREIGN KEY (member_id) REFERENCES members(member_id) ON DELETE RESTRICT,
+    CONSTRAINT uq_member_accounts_user_id UNIQUE (user_id),
+    CONSTRAINT uq_member_accounts_member_role UNIQUE (member_id, role)
+);
 
 CREATE TABLE member_audit_events (
     event_id        UUID PRIMARY KEY, -- UUIDv7

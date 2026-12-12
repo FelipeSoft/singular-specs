@@ -318,23 +318,26 @@ Uma tela só para pessoa (`Member`) e conta de acesso (`User`), em `/usuarios` (
 
 | Ação | Rota | Observação |
 | :--- | :--- | :--- |
-| Listar pessoas (filtros `memberAffiliationType`, `status`, `search` por nome, CPF ou e-mail) | `GET /api/v1/members` | Linha: nome (`fullName`), e-mail, vínculo, status e a coluna "Conta" |
-| Cadastrar pessoa | `POST /api/v1/members` | `fullName` obrigatório; sem `userId` |
+| Listar pessoas (filtros `memberAffiliationType`, `status`, `search` por nome, CPF ou e-mail) | `GET /api/v1/members` | Linha: nome (`fullName`), e-mail, vínculos (todos, separados por vírgula), status e a coluna "Contas" |
+| Cadastrar pessoa | `POST /api/v1/members` | `fullName` obrigatório; sem `userId`; vínculos por caixas de seleção (`memberAffiliationTypes`, ao menos um; o primeiro marcado é o principal, com ação "Tornar principal") |
 | Editar dados cadastrais (inclui `fullName`) | `PUT /api/v1/members/:memberId` | |
+| Alterar vínculos (ADR-035) | `PUT /api/v1/members/:memberId/affiliations` | No mesmo diálogo de edição, chamada só quando os vínculos mudam. Desmarcar um vínculo que tem conta mostra aviso de que a conta será desvinculada e bloqueada. `ADMINISTRATIVE_STAFF` não pode marcar/desmarcar `COORDINATOR` |
 | Inativar / reativar pessoa | `PATCH /api/v1/members/:memberId/inactivate` e `PATCH /api/v1/members/:memberId/reactivate` | A API já revoga e restaura a conta vinculada |
 | Criar conta | `POST /api/v1/users` | Botão "Criar conta" na linha (fluxo abaixo) |
 | Vincular conta à pessoa | `PATCH /api/v1/members/:memberId/link-user` | Segunda chamada do fluxo "Criar conta" |
 | Redefinir credenciais da conta | `PATCH /api/v1/users/:userId/credentials` | |
 | Revogar / reabilitar só o acesso | `PATCH /api/v1/users/:userId/inactivate` e `PATCH /api/v1/users/:userId/activate` | |
 
-**Coluna "Conta" e botão "Criar conta":**
+**Coluna "Contas" e botão "Criar conta" (uma conta por vínculo, ADR-035):**
 
-* Pessoa com `userId: null` mostra "Sem conta" e o botão **"Criar conta"** na própria linha (ícone `UserPlus` + texto), visível sem abrir menus.
-* "Criar conta" abre um diálogo com e-mail (o da pessoa, só leitura), perfil (igual ao vínculo da pessoa, só leitura, para não cair em `422` de perfil incompatível) e "Senha inicial" com confirmação. Ao confirmar:
+* A coluna mostra "Sem conta", "N de M contas" ou "Com conta(s)", conforme `accounts` cobre os `memberAffiliationTypes`.
+* Enquanto algum vínculo da pessoa não tiver conta, a linha mostra **"Vincular conta"** e **"Criar conta"** (ícone `UserPlus` + texto), visíveis sem abrir menus.
+* "Criar conta" abre um diálogo com o vínculo da conta (lista dos vínculos ainda sem conta; só leitura se houver um), e-mail da conta (pré-preenchido com o da pessoa só na primeira conta; nas demais fica vazio e precisa ser diferente, porque o e-mail do login decide o papel) e "Senha inicial" com confirmação (a senha pode repetir a de outra conta). Ao confirmar:
   1. `POST /api/v1/users` com `email`, `plainPassword` e `role` (chave de idempotência própria);
   2. `PATCH /api/v1/members/:memberId/link-user` com o `userId` devolvido (outra chave).
 * Se o passo 2 falhar, o diálogo mostra o erro e oferece "Tentar vincular de novo", repetindo só o passo 2 com a mesma chave; a conta criada não é perdida.
 * `ADMINISTRATIVE_STAFF` não vê "Criar conta" nem ações de conta em pessoas com vínculo `COORDINATOR` (ADR-014).
+* "Vincular conta" escolhe o vínculo da mesma forma e busca contas com `GET /linkable-users?role=`.
 * Pessoa com conta mostra "Com conta" e as ações de credenciais e de acesso. A coluna **não** mostra se a conta está ativa ou inativa (rodada 3): o status exibido na linha é o da pessoa (`status` do membro), e a tela não consulta `GET /api/v1/users`.
 
 **Modo provisório do recorte de IAM (Felipe, 2026-12-08):** enquanto o People Management não existe no `core`, `/usuarios` trabalha só com contas, tudo gravando no banco:
